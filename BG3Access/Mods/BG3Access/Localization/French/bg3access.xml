@@ -1314,4 +1314,12 @@
   <content contentuid="BG3AccessLiftLowerEnd" version="1">extrémité basse</content>
   <content contentuid="BG3AccessLiftUpperEnd" version="1">extrémité haute</content>
   <content contentuid="BG3AccessLiftOnPlatform" version="1">sur la plateforme</content>
+  <content contentuid="BG3AccessKeySignComma" version="1">virgule</content>
+  <content contentuid="BG3AccessKeySignSemicolon" version="1">point-virgule</content>
+  <content contentuid="BG3AccessKeySignColon" version="1">deux-points</content>
+  <content contentuid="BG3AccessKeySignExclamation" version="1">point d'exclamation</content>
+  <content contentuid="BG3AccessKeySignCaret" version="1">accent circonflexe</content>
+  <content contentuid="BG3AccessKeySignDollar" version="1">dollar</content>
+  <content contentuid="BG3AccessKeySignRightParen" version="1">parenthèse fermante</content>
+  <content contentuid="BG3AccessKeySignAsterisk" version="1">astérisque</content>
 </contentList>
