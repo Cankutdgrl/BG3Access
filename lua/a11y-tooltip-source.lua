@@ -34,11 +34,13 @@ end
 -- put on one line: "14 Armour Class", "1d8+1 Piercing".
 local WEIGHT, PRICE = "hd4969285gc8d8g41afg8e2cg12d5444acbe2", "hf9b209b9g3745g41a1g85dfg129065b9b215"
 local HIT_POINTS = "hc410bc67g130dg4ccdgbb36g42bb0a72c08e"
+local ARMOUR_CLASS = "h6d1b6256g3ea8g4e82gaa0agc7fbeb252fdf"
 local PROPERTY_NAMES = { Range = "hb984e30dgab6ag4f54g883fg2f499f03b5f5", ZoneRadius = "h1151f17bgf35fg4312g9f25g7052866afc5d" }
 local VALUE_ROWS = {
     WeightContainer = { name = WEIGHT }, GoldContainer = { name = PRICE },
     HealthTextStack = { name = HIT_POINTS, glue = "" }, -- TargetHealthBarTemplate: "26" "/26"
     HealthText = { name = HIT_POINTS }, -- a portrait's (CharacterPortraitTemplate)
+    AC = { name = ARMOUR_CLASS }, -- the armour class card's own number (VMStatTooltip)
     armorDisplay = {}, DamageListEntry = {}, PropertyContainer = { names = PROPERTY_NAMES },
     -- "Proficiency with this weapon type unlocks:", then the actions, drawn as icons only.
     ActionsPanel = { icons = true },
@@ -66,6 +68,19 @@ function M.valueRow(ui, object)
     local name = ui.read(object, "Name")
     local row = type(name) == "string" and VALUE_ROWS[name]
     if row and not tostring(object.Type or ""):match("TextBlock$") then return row end
+end
+-- One part of how a stat adds up (StatParamsTemplate): a panel without a name of its own, its
+-- number and what that number is from.
+local SUM_ROW = {}
+local function sumRow(ui, object)
+    if not tostring(object.Type or ""):match("StackPanel$") then return nil end
+    local parts = ui.children(object)
+    if #parts == 2 and ui.read(parts[1], "Name") == "Value" and ui.read(parts[2], "Name") == "Description" then return SUM_ROW end
+end
+-- The title of a stat's card, where the game writes one of its own (VMStatTooltip): the card of
+-- an item's armour class hangs on its number and explains the character's.
+local function statTitle(ui, model)
+    if ui.read(model, "IDString") == "ArmorClass" then return ui.text(ARMOUR_CLASS) end
 end
 -- That panel's pieces of text as its one line, after the value's name.
 local function valueLine(ui, object, row, parts)
@@ -195,9 +210,9 @@ function M.new(ui, pages)
             -- The pad template's picture of the pin button ("Untersuchen") above a pinnable card
             -- (DefaultTheme_c, 2026-12-03): a prompt, not part of what the card says.
             if read(object, "Name") == "uiHintContainer" then return end
-            local row = M.valueRow(ui, object)
+            local row = M.valueRow(ui, object) or sumRow(ui, object)
             if row then
-                local parts, refs = {}, {}
+                local parts, refs, whole = {}, {}, {}
                 local function pieces(part, steps, level)
                     if level > 12 or not visible(part) then return end
                     local words = M.renderedText(ui, part) or row.icons and iconName(ui, part)
@@ -208,10 +223,20 @@ function M.new(ui, pages)
                         end
                         return
                     end
+                    -- A tooltip on what surrounds a piece (armour class, around its number) is the line's.
+                    local label = level > 0 and read(part, "ToolTip") ~= nil and anchor(part, {}, 0)
+                    if label then
+                        whole[#whole + 1] = { id = tostring(part), target = { path = steps, id = tostring(part), label = label,
+                            tag = read(part, "TagTooltip"), tagType = read(part, "TagType") } }
+                    end
                     for _, edge in ipairs(descendants(part)) do pieces(edge.object, extend(steps, edge), level + 1) end
                 end
                 pieces(object, path, 0)
-                if #parts > 0 then blocks[#blocks + 1] = { text = valueLine(ui, object, row, parts), refs = refs } end
+                if #parts > 0 then
+                    local line = valueLine(ui, object, row, parts)
+                    for _, ref in ipairs(whole) do ref.label = pages.clean(line); refs[#refs + 1] = ref end
+                    blocks[#blocks + 1] = { text = line, refs = refs }
+                end
                 return
             end
             local raw = M.renderedText(ui, object)
@@ -334,17 +359,21 @@ function M.new(ui, pages)
         for _, part in ipairs(target.path or {}) do if part.field == "ToolTip" then return true end end
         return false
     end
-    -- The card of an action drawn inside another card. The game never lays out a card opened there:
+    -- The card of an action, or of armour class, drawn inside another card. The game never lays out a card opened there:
     -- it reads as open, holds its action and stays empty, whatever it is placed on, and
     -- ShowTooltipOnUIElementCommand does not open it either (2026-12-26). A row's own card builds
     -- the same page from the same action, so one is borrowed (ui.lend) and given back once read.
-    -- Whole when it is titled with this action, not the last one shown, and reads the same twice.
+    -- Whole when it is titled with what was asked for, not the last one shown, and reads the same twice.
     local function lentPage(target, model)
-        if model == nil or type(model) == "string" then return nil, "the action's card holds nothing" end
+        if model == nil or type(model) == "string" then return nil, "the card holds nothing" end
+        local stat = statTitle(ui, model)
+        local title = pages.clean(stat or target.label)
         local card = ui.lend(model)
         if not card then return nil, "no card to borrow" end
-        local page = S.capture(card, target.label, {}, true)
-        if not page or #page.lines < 2 or page.lines[1].text ~= pages.clean(target.label) then return nil, "pending" end
+        local page = S.capture(card, title, {}, true)
+        local first = page and #page.lines > 1 and page.lines[1].text
+        -- A stat's title goes on with its short form: "Armour Class (AC)".
+        if not first or first ~= title and not (stat and first:sub(1, #title) == title) then return nil, "pending" end
         local said = pageText(page)
         if said ~= lastLent then lastLent = said; return nil, "pending" end
         lastLent = nil
@@ -359,8 +388,11 @@ function M.new(ui, pages)
         if type(tip) == "string" then return pages.page(target.label, { { text = authored(tip) } }) end
         if not tip then
             local candidate = read(object, "ToolTip")
-            if ui.lend and candidate and insideCard(target) and iconName(ui, object) then
-                return lentPage(target, read(candidate, "Content"))
+            if ui.lend and candidate and insideCard(target) then
+                local model = read(candidate, "Content")
+                if iconName(ui, object) or model ~= nil and type(model) ~= "string" and statTitle(ui, model) then
+                    return lentPage(target, model)
+                end
             end
             if candidate and ui.openTooltip and ui.openTooltip(object, candidate) then
                 if ui.opened then ui.opened(target, tostring(candidate)) end

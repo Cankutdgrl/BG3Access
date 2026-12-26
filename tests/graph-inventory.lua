@@ -341,6 +341,31 @@ do
     Host.tooltip(snapshot.context, "item/potion", refs[2].target)
     got = Host.tooltip(snapshot.context, "item/potion", refs[2].target)
     check(got and got.title == "Brace" and got.lines[1].text == "Aim carefully.", "the second action reads its own card")
+    -- Armour class: the tooltip hangs around the number and is the character's (ItemsTooltip,
+    -- armorDisplay); its card is titled by the game, not with that number (2026-12-26: "No tooltip").
+    local card = potionBase.props.ToolTip
+    local stat = node("ls.VMStat", { IDString = "ArmorClass", Value = 16 })
+    local unlocks = card.children[2]
+    card.children[2] = node("StackPanel", { Name = "armorDisplay" }, {
+        node("Grid", { ToolTip = node("ls.LSTooltip", { Content = stat }) }, { text("13") }), text("Armour Class") })
+    local armour = Host.tooltip(snapshot.context, "item/potion")
+    local ref = armour.lines[#armour.lines].refs[1]
+    check(ref and ref.label == "13 Armour Class", "the tooltip around a line's number is the line's: " .. tostring(ref and ref.label))
+    for _ = 1, 3 do got, why = Host.tooltip(snapshot.context, "item/potion", ref.target) end
+    check(not got and why == "pending" and lent.props.Content == stat, "the last card's text is not read for armour class")
+    local title = tr("h6d1b6256g3ea8g4e82gaa0agc7fbeb252fdf")
+    lent.children = { text(title .. " (AC)"), node("Grid", { Name = "AC" }, { text("16") }), text("How hard you are to hit."),
+        node("StackPanel", {}, { node("TextBlock", { Name = "Value", Text = "13" }), node("TextBlock", { Name = "Description", Text = "Armour" }) }),
+        node("StackPanel", {}, { node("TextBlock", { Name = "Value", Text = "+3" }), node("TextBlock", { Name = "Description", Text = "Dexterity" }) }) }
+    Host.tooltip(snapshot.context, "item/potion", ref.target)
+    got = Host.tooltip(snapshot.context, "item/potion", ref.target)
+    local sum = {}
+    for _, line in ipairs(got and got.lines or {}) do sum[#sum + 1] = line.text end
+    sum = table.concat(sum, "|")
+    check(sum:find(title .. ": 16|How hard you are to hit.|13 Armour|+3 Dexterity", 1, true),
+        "armour class says how it adds up, each part on one row: " .. sum)
+    check(lent.props.Content == dagger and lent.props.IsOpen == false, "and that card is given back too")
+    card.children[2] = unlocks
     -- The reader closed while it waits.
     Host.tooltip(snapshot.context, "item/potion", refs[1].target)
     Host.clearTooltips()
