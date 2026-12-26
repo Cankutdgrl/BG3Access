@@ -32,6 +32,8 @@ local ORDER = {
     -- One way to log (A11y/log-<session>-<channel>-<part>.txt, nothing dropped); every module
     -- may write into it, and without it they print to the extender log alone.
     { name = "a11y-log",       global = "Log",       optional = true },
+    -- Unused memory disposed of a little every frame; without it Lua does it in bursts.
+    { name = "a11y-cleanup",   global = "Cleanup",   optional = true },
     { name = "a11y-questdata", global = "QuestData", optional = true },
     { name = "a11y-questtriggers", global = "QuestTriggers", optional = true },
     { name = "a11y-placedata", global = "PlaceData", optional = true },
@@ -217,6 +219,7 @@ end
 
 local speechWatch, speechTicks, speechLast
 local function stopLayer()
+    if G.Cleanup then soft(G.Cleanup.stop) end
     if G.WorldUI then soft(G.WorldUI.stop) end
     if G.Notices then soft(G.Notices.stop) end
     if G.GraphUI then soft(G.GraphUI.stop) end
@@ -238,6 +241,7 @@ local function startLayer()
         return false
     end
     Ext.Speech.Refresh()
+    if G.Cleanup then soft(G.Cleanup.start) end
     if G.StartupReader then
         local ok, result = pcall(G.StartupReader.start)
         if not ok or result ~= true then

@@ -104,6 +104,9 @@ set_tests_properties(graph-panels PROPERTIES TIMEOUT 15)
 add_test(NAME guide-coverage COMMAND lua-check "${ROOT}/tests/guide-coverage.lua" "${ROOT}")
 set_tests_properties(guide-coverage PROPERTIES TIMEOUT 15)
 
+add_test(NAME cleanup COMMAND lua-check "${ROOT}/tests/cleanup.lua" "${ROOT}")
+set_tests_properties(cleanup PROPERTIES TIMEOUT 30)
+
 add_test(NAME playtest COMMAND lua-check "${ROOT}/tests/playtest.lua" "${ROOT}")
 set_tests_properties(playtest PROPERTIES TIMEOUT 15)
 add_test(NAME log COMMAND lua-check "${ROOT}/tests/log.lua" "${ROOT}")
