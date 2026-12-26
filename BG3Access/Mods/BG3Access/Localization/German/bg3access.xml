@@ -668,6 +668,7 @@
   <content contentuid="BG3AccessWorldCategoryhazards" version="1">Gefahren</content>
   <content contentuid="BG3AccessWorldCategoryitems" version="1">Gegenstände</content>
   <content contentuid="BG3AccessWorldCategorymarkers" version="1">Interessante Orte</content>
+  <content contentuid="BG3AccessWorldCategoryplaces" version="1">Orte</content>
   <content contentuid="BG3AccessWorldCategoryunexplored" version="1">Unerforscht</content>
   <content contentuid="BG3AccessWorldCategoryobjects" version="1">Interaktive Objekte</content>
   <content contentuid="BG3AccessWorldSettingnorthUp" version="1">Kamera nach Norden ausgerichtet halten</content>
@@ -971,7 +972,7 @@
   <content contentuid="BG3AccessRouteDoorNamed" version="1">Weg durch eine geschlossene Tür, [1], [2] bis dorthin</content>
   <content contentuid="BG3AccessRouteDoorLocked" version="1">Weg durch eine verschlossene Tür, [1], [2] bis dorthin</content>
   <content contentuid="BG3AccessMovingToDoor" version="1">Gehe zur geschlossenen Tür auf dem Weg, [1]</content>
-  <content contentuid="BG3AccessAtShutDoor" version="1">An der geschlossenen Tür; M wählt sie, I handelt mit ihr</content>
+  <content contentuid="BG3AccessAtShutDoor" version="1">Du bist an der geschlossenen Tür. Wähle sie mit V aus und drücke dann I, um mit ihr zu interagieren.</content>
   <content contentuid="BG3AccessWorldSettingusePassages" version="1">Durchgänge auf dem Weg selbst benutzen</content>
   <content contentuid="BG3AccessRouteThroughPassageNamed" version="1">durch den Durchgang: [1]</content>
   <content contentuid="BG3AccessRouteThroughPassage" version="1">durch einen Durchgang</content>

@@ -668,6 +668,7 @@
   <content contentuid="BG3AccessWorldCategoryhazards" version="1">Zagrożenia</content>
   <content contentuid="BG3AccessWorldCategoryitems" version="1">Przedmioty</content>
   <content contentuid="BG3AccessWorldCategorymarkers" version="1">Ciekawe miejsca</content>
+  <content contentuid="BG3AccessWorldCategoryplaces" version="1">Lokacje</content>
   <content contentuid="BG3AccessWorldCategoryunexplored" version="1">Niezbadane</content>
   <content contentuid="BG3AccessWorldCategoryobjects" version="1">Obiekty interaktywne</content>
   <content contentuid="BG3AccessWorldSettingnorthUp" version="1">Kamera zawsze skierowana na północ</content>
@@ -971,7 +972,7 @@
   <content contentuid="BG3AccessRouteDoorNamed" version="1">droga przez zamknięte drzwi, [1], [2] do nich</content>
   <content contentuid="BG3AccessRouteDoorLocked" version="1">droga przez zamknięte na klucz drzwi, [1], [2] do nich</content>
   <content contentuid="BG3AccessMovingToDoor" version="1">Idę do zamkniętych drzwi na drodze, [1]</content>
-  <content contentuid="BG3AccessAtShutDoor" version="1">Przy zamkniętych drzwiach; M je wybiera, I działa na nie</content>
+  <content contentuid="BG3AccessAtShutDoor" version="1">Jesteś przy zamkniętych drzwiach. Wybierz je klawiszem V, a następnie naciśnij I, aby wykonać interakcję.</content>
   <content contentuid="BG3AccessWorldSettingusePassages" version="1">Przechodź przez przejścia na drodze</content>
   <content contentuid="BG3AccessRouteThroughPassageNamed" version="1">przez przejście: [1]</content>
   <content contentuid="BG3AccessRouteThroughPassage" version="1">przez przejście</content>

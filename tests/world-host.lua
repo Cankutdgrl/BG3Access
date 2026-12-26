@@ -2207,6 +2207,27 @@ do
     by=rows(nil,{10,0,10})
     check(not by.BIG and by.POND,"a place stood in is explored, and the place inside it comes up")
     check(ph.seenStore.places["TST_A/BIG"] and ph.seenStore.places["TST_A/HOME"],"the places stood in are kept with the playthrough")
+    -- The local list uses the cursor, even when the party is somewhere else.
+    _G.Nav=module("a11y-nav")
+    local nearby={}
+    ph.unexploredPlaces(nearby,{position={-50,0,-50}},{},{30,0,50},10)
+    local localRows={}
+    for _,item in ipairs(nearby) do
+        if item.nearbyPlace then localRows[item.nearbyPlace.id]=item end
+    end
+    check(localRows.BIG.inside and localRows.BIG.name=="Localized hbig" and not localRows.HOME,
+        "the visited place containing the cursor is named, the remote one is out of range")
+    check(localRows.POND.name=="Unexplored place" and localRows.POND.position[1]==40,
+        "the nearest edge counts at the range limit, with the unexplored name hidden")
+    ph.surface=function(p) return p end
+    local attempts=0
+    ph.path=function(_,p)
+        attempts=attempts+1
+        return {reached=true,destination=attempts==1 and {39,0,50} or p}
+    end
+    local spot,route=ph.placeApproach(localRows.POND.nearbyPlace,{position={30,0,50}})
+    check(attempts==2 and route and spot[1]>40,"a route ending outside the place is rejected")
+    _G.Nav=nav
     -- Another island: the row stands at the first door on the way, said by what stands there
     -- once the party has seen it.
     local routed=true

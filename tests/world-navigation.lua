@@ -120,6 +120,41 @@ for _,keyName in ipairs({"BACKSPACE","I"}) do
     check(a and a.move and not a.target and a.position[1]==9,
         keyName.." walks to an unexplored opening beyond sight: "..tostring(fog.spoken[#fog.spoken]))
 end
+do
+    local f=fixture()
+    local group={}
+    f.items[#f.items+1]={id="nearby/grove",name="Grove",kind="places",nearbyPlace=group,position={0,0,8},visible=true}
+    f.items[#f.items+1]={id="nearby/forest",name="Forest",kind="places",nearbyPlace={},position={0,0,0},inside=true,visible=true}
+    f.items[#f.items+1]={id="place/cave",name="Cave",kind="places",placeRow=true,position={100,0,0},visible=true}
+    f.host.placeApproach=function(g)
+        if g==group then return {2,0,10},{reached=true,cost=12,destination={2,0,10}} end
+        return {0,0,0}
+    end
+    f.tick(1)
+    check(#f.nav.view==2,"places stay out of Everything")
+    f.key("PAGEUP",2)
+    check(#f.nav.view==1 and f.nav.selected=="place/cave","Unexplored keeps its own list")
+    f.key("PAGEUP",2)
+    check(#f.nav.view==2 and f.spoken[#f.spoken]:find("^Places, Forest, here"),"the current place is first")
+    f.key("DELETE")
+    check(#f.acted==0,"no walk when already inside")
+    f.key("PAGEDOWN")
+    check(f.spoken[#f.spoken]:find("^Grove, north"),"the nearest edge gives the direction")
+    f.key("DELETE")
+    check(#f.acted==1 and f.acted[1].position[1]==2 and f.acted[1].position[3]==10,
+        "Delete walks to the reachable point inside the area")
+    f.host.placeApproach=function() return {2,0,10} end
+    f.host.doorOnWay=function(_,to)
+        check(to[1]==2 and to[3]==10,"the door search uses the interior point, not the boundary")
+        return {id="gate",position={1,0,6},entity="gate",along=6}
+    end
+    f.route({reached=true,cost=6,destination={1,0,5}})
+    f.key("DELETE")
+    check(#f.acted==2 and f.acted[2].position[3]==5,"Delete approaches the gate on the way into the place")
+    f.key("HOME")
+    f.key("BACKSPACE")
+    check(#f.acted==3 and f.acted[3].position[3]==5,"Backspace after Home uses the same entrance")
+end
 -- Delete goes onto a marker's very ground, as Home and Backspace do; I stops within its
 -- nearness (the player's wish, 2026-12-12).
 for _,keyName in ipairs({"DELETE","I"}) do
@@ -901,7 +936,8 @@ do
     check(walked and walked.move and walked.position[3]==19 and said:find("Moving to the shut door on the way",1,true),
         "I walks up to the door in the way: "..said)
     g.actor({context="A/player",position={0,0,19},entity="player",name="Player",combat=false}); g.tick(0.1)
-    check((g.spoken[#g.spoken] or ""):find("At the shut door",1,true),"arriving at the door says so and how to open it")
+    check((g.spoken[#g.spoken] or ""):find("At the shut door. Use V to select it, then I to interact.",1,true),
+        "the arrival message directs the player to the exits list and the interaction key")
 end
 -- A walk whose character goes far more than its route without getting there (live 2026-12-14:
 -- a 24 m route to an edge walked round the village for 90 s) is walked again in short legs to

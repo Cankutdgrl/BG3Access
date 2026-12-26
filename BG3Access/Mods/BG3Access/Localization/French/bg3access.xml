@@ -667,6 +667,7 @@
   <content contentuid="BG3AccessWorldCategoryhazards" version="1">Dangers</content>
   <content contentuid="BG3AccessWorldCategoryitems" version="1">Objets</content>
   <content contentuid="BG3AccessWorldCategorymarkers" version="1">Points d'intérêt</content>
+  <content contentuid="BG3AccessWorldCategoryplaces" version="1">Lieux</content>
   <content contentuid="BG3AccessWorldCategoryunexplored" version="1">Inexploré</content>
   <content contentuid="BG3AccessWorldCategoryobjects" version="1">Éléments interactifs</content>
   <content contentuid="BG3AccessWorldSettingnorthUp" version="1">Garder la caméra orientée au nord</content>
@@ -961,7 +962,7 @@
   <content contentuid="BG3AccessRouteDoorNamed" version="1">itinéraire par une porte fermée, [1], à [2]</content>
   <content contentuid="BG3AccessRouteDoorLocked" version="1">itinéraire par une porte verrouillée, [1], à [2]</content>
   <content contentuid="BG3AccessMovingToDoor" version="1">En route vers la porte fermée sur le chemin, [1]</content>
-  <content contentuid="BG3AccessAtShutDoor" version="1">Devant la porte fermée ; M la sélectionne, I agit dessus</content>
+  <content contentuid="BG3AccessAtShutDoor" version="1">Vous êtes devant la porte fermée. Sélectionnez-la avec V, puis appuyez sur I pour interagir.</content>
   <content contentuid="BG3AccessWorldSettingusePassages" version="1">Emprunter les passages en chemin</content>
   <content contentuid="BG3AccessRouteThroughPassageNamed" version="1">par [1]</content>
   <content contentuid="BG3AccessRouteThroughPassage" version="1">par un passage</content>
