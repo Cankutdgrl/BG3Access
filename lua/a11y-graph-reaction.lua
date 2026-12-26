@@ -72,14 +72,7 @@ function M.new(ui)
         end, 2048, 40)
         return out
     end
-    local function named(root, name)
-        local found
-        walk(root, function(o)
-            if found then return true end
-            if read(o, "Name") == name then found = o; return true end
-        end, 4096, 48)
-        return found
-    end
+    local function named(root, name) return ui.named(root, { [name] = true }, 4096, 48)[name] end
     local function characterName(dc)
         local character = dc and read(dc, "Character")
         return character and (text(read(character, "Name")) or text(read(character, "DisplayName")))

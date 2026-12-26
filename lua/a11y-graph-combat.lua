@@ -497,12 +497,7 @@ function M.new(ui)
     -- A named control near the root, and what its TextBlock or its TextBlocks say.
     local function named(root, wanted, cap)
         local found = {}
-        if ui.walk then
-            pcall(ui.walk, root, function(object)
-                local name = read(object, "Name")
-                if name and wanted[name] and not found[name] then found[name] = object end
-            end, cap or 4000, 32)
-        end
+        if ui.named then pcall(ui.named, root, wanted, cap or 4000, 32, found) end
         return found
     end
     local function said(object)
@@ -727,12 +722,7 @@ function M.new(ui)
         local filterName = plain(read(model, "CurrentSingleHotbarFilter")) or ""
         local filtering = filterName ~= ""
         local named = {}
-        if ui.walk then
-            pcall(ui.walk, root, function(object)
-                local name = tostring(read(object, "Name") or "")
-                if NAMED[name] and not named[name] then named[name] = object end
-            end, 6000, 80)
-        end
+        if ui.named then pcall(ui.named, root, NAMED, 6000, 80, named) end
         if not filtering then
             snapshot.mark = function(live) return barMark(read(live.object, "DataContext"), combat) end
         end

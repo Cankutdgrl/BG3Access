@@ -1555,6 +1555,14 @@ the move as any move; while the screen keeps naming the same key the player walk
 A landing on a row the screen has just said as it arrived (the roll's result) is not said again.
 The action bar uses it for a spell's variants deck and for the way back (`docs/combat.md`).
 
+A page that takes its rows from the game's data needs the tree for its named buttons alone, and
+`H.named` finds them for all of these pages (the trade window, the camp supplies, the map, the
+reward, pickpocketing, the reaction prompt, the action bar and its wheels). It looks at a list's row
+and not inside it, and stops at the last name: the trade window's six buttons had cost a walk of
+4600 elements through every bag's cells on every read (2026-12-24). A row itself can be a wanted
+name, as the action bar's section tabs are. A name inside a row's template would be missed, so a
+page that asks for one walks for itself; the names asked for today were checked in the game's XAML.
+
 A kept read holds no game object anyone touches again. The extender ends the lifetime of every
 game object it hands to Lua when the event call that fetched it returns, so a control or a view
 model is dead at the next tick, and touching it fails with "whose lifetime has expired". The first

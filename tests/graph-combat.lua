@@ -73,6 +73,10 @@ local ui = {
         return v
     end,
     walk = function(r, visit) for _, c in ipairs(r.controls or {}) do visit(c) end end,
+    named = function(r, wanted, _, _, found)
+        for _, c in ipairs(r.controls or {}) do if wanted[c.Name] and not found[c.Name] then found[c.Name] = c end end
+        return found
+    end,
     press = function(control) ran[#ran + 1] = { "click", control.Name }; return true end,
     translate = function(_, fallback) return fallback end,
     format = function(_, fallback, ...) return string.format(fallback, ...) end,
@@ -388,9 +392,9 @@ end
 -- reads, from the live widget it hands in: what the turn spends changes it, a filter has none.
 do
     local walks = 0
-    local counting = setmetatable({ walk = function(r, visit)
+    local counting = setmetatable({ named = function(r, ...)
             if r == widget.object then walks = walks + 1 end
-            for _, c in ipairs(r.controls or {}) do visit(c) end
+            return ui.named(r, ...)
         end }, { __index = ui })
     local K = CombatGraph.new(counting)
     local first = K.inspect(widget)

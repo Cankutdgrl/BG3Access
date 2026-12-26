@@ -546,6 +546,29 @@ local function walk(root, visit, cap, maxDepth)
     rec(root, 0)
     return count
 end
+-- The controls of a page known by their x:Name: name -> the first visible element that has it, for
+-- the names in wanted (a set). One finder for every page that takes its rows from the game's data
+-- and needs the tree for its buttons alone. It looks at a list's row (a ListBoxItem: the action
+-- bar's section tabs are named rows) and not inside it, and stops once every name is found: the
+-- trade window's six buttons cost a walk through every cell of every bag, 4600 elements (2026-12-24),
+-- to the end each time, since the button of the other mode is hidden and never found. A page
+-- whose rows or whose controls inside a row come from the tree walks for itself.
+-- found: a table to fill, for a caller that keeps what was found when the walk passes its limit.
+function H.named(root, wanted, cap, maxDepth, found)
+    found = found or {}
+    local missing = 0
+    for name in pairs(wanted) do if not found[name] then missing = missing + 1 end end
+    walk(root, function(object)
+        if missing == 0 then return true end
+        local name = read(object, "Name")
+        if name and wanted[name] and not found[name] then
+            found[name] = object
+            missing = missing - 1
+        end
+        return class(object):find("ListBoxItem", 1, true) ~= nil
+    end, cap, maxDepth)
+    return found
+end
 
 local function widgets()
     followCache = setmetatable({}, { __mode = "k" })
@@ -755,7 +778,7 @@ local newGameAdapter, characterAdapter, dialogueAdapter, lootAdapter, tutorialAd
 local inventoryAdapter, combatAdapter, reactionAdapter
 local function reactionAdapterFor()
     if not reactionAdapter then
-        reactionAdapter = _G.ReactionGraph.new({ read = read, text = text, walk = walk, class = class,
+        reactionAdapter = _G.ReactionGraph.new({ read = read, text = text, walk = walk, named = H.named, class = class,
             renderedText = renderedText, buttonName = padButton, promptValue = H.promptValue, promptLine = H.promptLine,
             sentences = H.sentences,
             translate = function(key, fallback) return H.translate(key, fallback) end,
@@ -767,7 +790,7 @@ local panelsAdapter
 panelFor = function(name, widget)
     if not _G.PanelsGraph then return nil end
     if not panelsAdapter then
-        panelsAdapter = _G.PanelsGraph.new({ read = read, text = text, walk = walk, class = class, characterName = characterName, statsId = statsId,
+        panelsAdapter = _G.PanelsGraph.new({ read = read, text = text, walk = walk, named = H.named, class = class, characterName = characterName, statsId = statsId,
             renderedText = renderedText, documentLines = documentLines, api = api, label = label,
             buttonName = padButton, promptValue = H.promptValue, promptLine = H.promptLine, twinClaim = H.twinClaim,
             sentences = H.sentences, time = function() return H.time() end,
@@ -786,7 +809,7 @@ end
 reactionPresent = function(widget) return reactionAdapterFor().present(widget) end
 combatAdapterFor = function()
     if not combatAdapter then
-        combatAdapter = _G.CombatGraph.new({ buttonName = padButton, promptValue = H.promptValue, promptLine = H.promptLine, read = read, text = text, walk = walk,
+        combatAdapter = _G.CombatGraph.new({ buttonName = padButton, promptValue = H.promptValue, promptLine = H.promptLine, read = read, text = text, walk = walk, named = H.named,
             time = function() return H.time() end, trace = function(line) H.trace(line) end,
             -- A real click on a game button (its Click triggers run), as the mod manager's rows.
             press = function(control) return api().Activate(control) == true end,
@@ -1017,7 +1040,7 @@ local function inspectUncached(widget)
     if inventoryWidget(widget) then return inventoryAdapterFor().inspect(widget) end
     if lootWidget(widget) then
         if not lootAdapter then
-            lootAdapter = _G.LootGraph.new({ buttonName = padButton, promptValue = H.promptValue, promptLine = H.promptLine, sentences = H.sentences, read = read, text = text, walk = walk, class = class,
+            lootAdapter = _G.LootGraph.new({ buttonName = padButton, promptValue = H.promptValue, promptLine = H.promptLine, sentences = H.sentences, read = read, text = text, walk = walk, named = H.named, class = class,
                 label = label, renderedText = renderedText, api = api,
                 translate = function(key, fallback) return H.translate(key, fallback) end,
                 format = function(key, fallback, ...) return H.format(key, fallback, ...) end,

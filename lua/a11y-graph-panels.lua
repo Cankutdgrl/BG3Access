@@ -73,14 +73,7 @@ function M.new(ui)
         end, cap or 2048, depth or 40)
         return out
     end
-    local function named(root, wanted)
-        local found = {}
-        walk(root, function(o)
-            local id = read(o, "Name")
-            if id and wanted[id] and not found[id] then found[id] = o end
-        end, 12000, 64)
-        return found
-    end
+    local function named(root, wanted) return ui.named(root, wanted, 12000, 64) end
     -- Stock SE Noesis command holders (ActionCommand), as the loot window uses them.
     function P.execute(owner, name, parameter)
         local holder = owner and read(owner, name)

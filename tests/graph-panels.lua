@@ -789,4 +789,27 @@ do
 end
 
 -- @next-panel
+-- The shared finder of named controls (a11y-graph-host H.named): a list's row is looked at, not into,
+-- a button after the lists is found, and the walk ends with the last name.
+do
+    local cells = {}
+    for i = 1, 60 do cells[i] = node("ListBoxItem", { Name = i == 1 and "ClassTab" or nil }, { node("Border", {}, { button("InCell", "x") }) }) end
+    local after = button("CloseButton", "Close")
+    local tail = node("Grid", {}, { node("Grid", {}, { textBlock("never needed") }) })
+    local page = node("Grid", {}, { node("ls.LSListBox", { Name = "Bag" }, cells), after, tail })
+    local savedChildren, opened = Ext.Graph.Children, {}
+    function Ext.Graph.Children(o) opened[o] = true; return savedChildren(o) end
+    local found = Host.named(page, { Bag = true, ClassTab = true, CloseButton = true }, 1000, 64)
+    check(found.Bag and found.ClassTab == cells[1] and found.CloseButton == after, "a list, a named row and a button after the list are found")
+    check(not opened[cells[1]] and not opened[cells[60]], "a row is not looked into")
+    check(not opened[tail], "and nothing is opened once every name is found")
+    found = Host.named(page, { CloseButton = true, InCell = true }, 1000, 64)
+    check(found.CloseButton == after and not found.InCell, "a control inside a row is the page's own to find")
+    after.props.Visibility = "Collapsed"
+    check(not Host.named(page, { CloseButton = true }, 1000, 64).CloseButton, "a hidden control is not found")
+    local kept = {}
+    check(not pcall(Host.named, page, { Bag = true, InCell = true }, 10, 64, kept) and kept.Bag,
+        "past the limit the walk raises, and what was found stays with the caller")
+    Ext.Graph.Children = savedChildren
+end
 print(string.format("%d panel graph checks passed", checks))
