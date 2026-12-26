@@ -192,6 +192,55 @@ local read = source.capture(padCard, "Chromatic Orb", nil, true)
 check(read and #read.lines == 2 and read.lines[1].text == "Chromatic Orb",
     "the pad's pin prompt is not read as a line of the card")
 
+-- An equipment tooltip draws the worn item's card beside the item's own (CompareTooltipTemplate).
+-- Its body inherits the other card's data until the game has made its own (log of 2026-12-24).
+do
+    local function data(name) local o = object({}); o.Type = name; return o end
+    local swordData, daggerData = data("ls.VMTooltipItem"), data("ls.VMTooltipItem")
+    local function card(name, bound, damage)
+        local label = object({ Text = damage })
+        local body = object({ DataContext = bound }, { object({ Name = "DamagesSection" }, { label }) })
+        return object({}, { object({ Text = name }), body }), body, label
+    end
+    local swordCard = card("Longsword", swordData, "1d8")
+    local daggerCard, daggerBody, daggerDamage = card("Dagger", swordData, "1d8")
+    local border = object({ Name = "EquippedItemPanelBorder" }, { object({ Name = "EquippedItemPanel" }, { daggerCard }) })
+    local cell = object({})
+    local both = object({ IsOpen = true, PlacementTarget = cell }, { object({ Name = "EnclosingPanel" },
+        { border, object({ Name = "HoveredItemPanel" }, { swordCard }) }) })
+    cell.props.ToolTip = both
+    local function said(page)
+        local out = {}
+        for _, line in ipairs(page and page.lines or {}) do out[#out + 1] = line.text end
+        return table.concat(out, "|")
+    end
+    local comparing = Source.new({
+        read = function(o, p) return o.props[p] end, children = function(o) return o.children end,
+        text = function(v) return v == "ha1ff7c28g1ddcg41d2g92e4g3b15371c596d" and "Equipped" or text(v) end,
+        visible = function(o) return o.props.Visibility ~= "Collapsed" end, openTooltip = function() return true end,
+    }, T)
+    local page, why = comparing.control(cell, "Sword")
+    check(why == "pending" and said(page) == "Longsword|1d8",
+        "a worn card still showing the other item's data is waited for; past the wait the item is read alone: " .. said(page))
+    -- Its own data is there, its lists not yet (2026-12-26: the worn longbow without its 1d8).
+    daggerBody.props.DataContext, daggerDamage.props.Text = daggerData, "4-7 Damage"
+    local list = object({ HasItems = true }, { object({}, {}) })
+    daggerBody.children[2] = list
+    comparing.control(cell, "Sword")
+    page, why = comparing.control(cell, "Sword")
+    check(why == "pending", "a worn card whose lists have no rows yet is waited for, however often it reads the same")
+    local row = object({}, { object({ Text = "1d4" }) }); row.Type = "ContentPresenter"
+    list.children[1].children[1] = row
+    page, why = comparing.control(cell, "Sword")
+    check(why == "pending", "a page that just changed is read once more")
+    page, why = comparing.control(cell, "Sword")
+    check(why == nil and said(page) == "Longsword|1d8|Equipped: Dagger|4-7 Damage|1d4",
+        "the item asked about comes first, then the worn one, named as worn: " .. said(page))
+    border.props.Visibility = "Collapsed"
+    page, why = comparing.control(cell, "Sword")
+    check(why == nil and said(page) == "Longsword|1d8", "with nothing worn there is one card and no wait")
+end
+
 -- A failed resolver still leaves Back available on the same page.
 local failed = T.reader(K, {
     translate = function(key, fallback) return fallback or key end, speak = function(s) said[#said + 1] = s end,

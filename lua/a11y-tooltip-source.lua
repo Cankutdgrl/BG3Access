@@ -27,6 +27,8 @@ function M.renderedText(ui, root)
     return collect(root, 0)
 end
 
+-- What the last read of a card still filling said: a source is made anew for every request.
+local lastCompared
 function M.new(ui, pages)
     local read, text, visible = ui.read, ui.text, ui.visible
     local S = {}
@@ -165,23 +167,90 @@ function M.new(ui, pages)
             or read(object, "TagType") ~= target.tagType or anchor(object, {}, 0) ~= target.label then return nil end
         return object
     end
-    local function hoveredItem(root, path)
-        local seen, count, comparison = {}, 0, false
+    -- The two cards of an equipment tooltip (CompareTooltipTemplate, Tooltips.xaml): the item the
+    -- tooltip is of, and beside it, when something is worn in its place, the worn one.
+    local function comparison(root, path)
+        local seen, count, found = {}, 0, {}
         local function find(object, steps, depth)
             local id = tostring(object)
             if seen[id] or depth > 8 or count >= 128 then return end
             seen[id], count = true, count + 1
             local name = read(object, "Name")
-            if name == "HoveredItemPanel" then return object, steps end
-            if name == "EnclosingPanel" then comparison = true end
-            if name == "EquippedItemPanelBorder" or not visible(object) then return end
-            for _, edge in ipairs(descendants(object)) do
-                local card, cardPath = find(edge.object, extend(steps, edge), depth + 1)
-                if card then return card, cardPath end
+            if name == "HoveredItemPanel" then found.hovered, found.hoveredPath = object, steps; return end
+            if name == "EnclosingPanel" then found.compares = true end
+            if not visible(object) then return end
+            if name == "EquippedItemPanelBorder" then found.worn, found.wornPath = object, steps; return end
+            for _, edge in ipairs(descendants(object)) do find(edge.object, extend(steps, edge), depth + 1) end
+        end
+        find(root, path, 0)
+        return found
+    end
+    -- What a card's body is bound to (ItemsTooltip): the ls.VMTooltipItem on the panel that holds
+    -- DamagesSection. The card's title is bound to the item itself.
+    local function cardData(card)
+        local data, count = nil, 0
+        local function find(object, depth)
+            for _, child in ipairs(ui.children(object)) do
+                count = count + 1
+                if data or count > 600 or depth > 32 then return end
+                if read(child, "Name") == "DamagesSection" then data = read(object, "DataContext"); return end
+                find(child, depth + 1)
             end
         end
-        local card, cardPath = find(root, path, 0)
-        return card, cardPath, comparison
+        find(card, 0)
+        return data ~= nil and tostring(data.Type or ""):find("VMTooltipItem", 1, true) and tostring(data) or nil
+    end
+    -- Whether each list a card draws has its rows: a list knows its items (HasItems) before the
+    -- layout has made a row for them (a ContentPresenter each), and until then draws nothing.
+    local function listsDrawn(card)
+        local count, drawn = 0, true
+        local function hasRow(object, depth)
+            for _, child in ipairs(ui.children(object)) do
+                count = count + 1
+                if count > 3000 or depth > 8 then return true end -- past the limit nothing is claimed missing
+                if tostring(child.Type or ""):find("ContentPresenter", 1, true) or hasRow(child, depth + 1) then return true end
+            end
+            return false
+        end
+        local function find(object, depth)
+            if not drawn or count > 3000 or depth > 40 or not visible(object) then return end
+            count = count + 1
+            if read(object, "HasItems") == true and not hasRow(object, 0) then drawn = false; return end
+            for _, child in ipairs(ui.children(object)) do find(child, depth + 1) end
+        end
+        find(card, 0)
+        return drawn
+    end
+    -- Both cards as one page: the item asked about first, then the worn one under the game's word
+    -- "Equipped". The template inherits the first item's data into the worn card until the game
+    -- has made the worn one's, so a card read at once had the worn item's name over the other's
+    -- damage and description (2026-12-24: "Dolch" with a longsword's 1d8). Until then it is
+    -- pending; if that never comes, the page handed along holds the first item alone. The worn
+    -- card's lists fill later still (2026-12-26: a worn longbow without its 1d8, enchantment, range
+    -- and "Two-Handed"), so the page is whole once they have their rows and it reads the same twice.
+    local EQUIPPED = "ha1ff7c28g1ddcg41d2g92e4g3b15371c596d"
+    local function pageText(page)
+        local out = {}
+        for _, line in ipairs(page.lines) do out[#out + 1] = line.text end
+        return table.concat(out, "\n")
+    end
+    local function comparedPage(title, cards)
+        local page = S.capture(cards.hovered, title, cards.hoveredPath)
+        if not page then return nil, "pending" end
+        local own, other = cardData(cards.worn), cardData(cards.hovered)
+        local worn = own and other and own ~= other and S.capture(cards.worn, "", cards.wornPath, true)
+        if not worn or #worn.lines == 0 then return page, "pending" end
+        local heading = text(EQUIPPED) or "Equipped"
+        -- The pad's template draws that word above the card.
+        if #worn.lines > 1 and worn.lines[1].text == heading then table.remove(worn.lines, 1) end
+        worn.lines[1].text = heading .. ": " .. worn.lines[1].text
+        for _, line in ipairs(worn.lines) do page.lines[#page.lines + 1] = line end
+        for _, ref in ipairs(worn.refs) do page.refs[#page.refs + 1] = ref end
+        local said = own .. "\n" .. pageText(page)
+        local settled = said == lastCompared and listsDrawn(cards.worn) and listsDrawn(cards.hovered)
+        lastCompared = said
+        if not settled then return page, "pending" end
+        return page
     end
     function S.follow(root, target)
         local object = resolve(root, target)
@@ -201,9 +270,12 @@ function M.new(ui, pages)
         if target.itemCard then
             -- CompareTooltipTemplate can put the equipped item before the hovered item.
             -- Keep the path from the real tooltip so links in the item card still resolve.
-            local item, itemPath, comparison = hoveredItem(tip, path)
-            if item then card, path = item, itemPath
-            elseif comparison then return nil, "pending" end
+            local cards = comparison(tip, path)
+            if cards.hovered then card, path = cards.hovered, cards.hoveredPath
+            elseif cards.compares then return nil, "pending" end
+        else
+            local cards = comparison(tip, path)
+            if cards.worn and cards.hovered then return comparedPage(target.label, cards) end
         end
         -- Prefer the rendered card, preserving its inline references. Static
         -- string content remains readable before a popup is materialized.
