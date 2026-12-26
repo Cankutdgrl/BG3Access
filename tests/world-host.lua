@@ -976,7 +976,7 @@ do
     wh.reach=function() calls=calls+1; return {reached=true,cost=5} end
     wh.keptRoute("reach",{0,0,0},{50,0,0},player)
     wh.keptRoute("reach",{0,0,0},{2,0,3},player,lootBody)
-    wh.reachable={far={yes=true,due=math.huge}}; wh.facts.lootBody={}
+    wh.reachable={far={yes=true,at=0}}; wh.facts.lootBody={}
     handlers.Death(lootBody)
     check(wh.facts.lootBody==nil and wh.reachable.far and calls==2,"a death keeps the openings' verdicts")
     wh.keptRoute("reach",{0,0,0},{50,0,0},player); wh.keptRoute("reach",{0,0,0},{2,0,3},player,lootBody)
@@ -1531,6 +1531,16 @@ path.DestinationReached=true
 local logged={}
 _G.Log={channel=function(name,options) return {record=function(kind,data) logged[#logged+1]={channel=name,console=options.console,kind=kind,data=data} end} end}
 check(h.act(actor,{0,0,2},item,false) and #actions==1,"action uses native controller adapter")
+do
+    local before=#actions
+    h.reachable={far={yes=true,at=0}}
+    check(h.act(actor,{0,0,2},nil,true) and h.reachable.far,"a walk alone keeps which openings the party can reach")
+    check(h.act(actor,{0,0,2},item,false) and h.reachable.far and h.reachDue,"a use, which may open a way, asks again")
+    now=now+5000; h.checkReach(); check(h.reachable.far,"but not while the character is still on its way there")
+    now=now+1000; h.checkReach(); check(not h.reachable.far and not h.reachDue,"once it had the time to get there and the door to open")
+    now=now-6000
+    while #actions>before do table.remove(actions) end
+end
 local actionReport=h.diagnostics[#h.diagnostics]
 check(actionReport.kind=="controller-action" and actionReport.data.accepted and actionReport.data.target=="item"
     and logged[#logged] and logged[#logged].channel=="world-nav" and logged[#logged].kind=="controller-action"
@@ -1828,9 +1838,22 @@ do
     seen,fogged=fogHost.surface({5,0,1})
     check(seen and fogged==true,"fogged walkable ground is browsable and reported as fog")
     check(fogHost.fogAt({5,0,1})==false and fogHost.fogAt({1,0,1})==true,"fog lookup follows the shroud cells")
+    -- Fog that only fades keeps the map; one cell explored is a new one, at the next read.
+    do
+        local savedCells,savedNow=cells,now
+        local first=fogHost.shroud()
+        cells=string.char(200,90); now=now+11000
+        check(fogHost.shroud()==first,"fog that fades without uncovering a cell is the same map")
+        cells=string.char(200,128); now=now+11000
+        local second=fogHost.shroud()
+        check(second~=first and second.Cells==cells and fogHost.fogAt({5,0,1})==true,"a single cell uncovered is a new map at once")
+        cells=string.char(200,127); now=now+11000
+        check(fogHost.shroud()~=second and fogHost.fogAt({5,0,1})==false,"and so is one covered again")
+        cells,now=savedCells,savedNow; fogHost.shroudCache=nil
+    end
     -- Whether the party reaches an opening is asked once and kept while new fog is cleared
     -- (2026-12-07: asking every opening again was 67 to 250 ms a time).
-    local asked=0
+    local asked,startOfFog=0,now
     fogHost.reaches=function() asked=asked+1; return true end
     local walker={id="player",entity=player,position={1,0,1}}
     -- The search is background work: it starts in the scan and ends over the frames after it
@@ -1849,9 +1872,21 @@ do
     check(#kept==#first,"while a search runs the scan keeps the last one's openings")
     check(#first>0 and #second>0 and asked==1 and fogHost.frontierCache.kept==1,
         "an opening's way is asked once and kept when the fog changes: "..#first..", "..asked)
-    fogHost.forgetFacts(); cells=string.char(255,0,0,1); now=now+4000
+    -- Every new map here explores or hides a cell: fog that only fades is no new map (sameExplored).
+    cells=string.char(255,0,0,255); now=now+50000
     search()
-    check(asked==2,"a scene change, jump, fight or game event asks again")
+    check(asked==1,"with nothing that opens a way it is not asked again: "..asked)
+    fogHost.actor={combat=true}; cells=string.char(255,0,0,0); now=now+200000
+    search()
+    check(asked==1,"nor for minutes of a fight: "..asked)
+    fogHost.actor=nil; cells=string.char(255,0,0,255); now=now+4000
+    search()
+    check(asked==2,"past its minute it is: "..asked)
+    -- Forgotten answers are asked again with nothing newly explored: the way a door opened can
+    -- lead onto ground long known.
+    fogHost.forgetFacts(); now=now+4000
+    search()
+    check(asked==3,"a scene change, jump, fight or game event asks again")
     -- Another character's search is its own: asked for it, and the first one's given back after.
     local mine=fogHost.frontierCache
     local companion={id="gale",entity=player,position={1,0,1}}
@@ -1889,14 +1924,26 @@ do
     local cache=fogHost.frontierCache
     asked=2 -- the count the steps below were written for
     fogHost.reaches=function() asked=asked+1; now=now+5; return true end
-    fogHost.forgetFacts(); cells=string.char(255,1,0,1); now=now+4000
+    fogHost.forgetFacts(); cells=string.char(255,0,0,0); now=now+4000
     fogHost.frontier({1,0,1},math.huge,walker); fogHost.advanceJobs()
     check(asked==3 and fogHost.jobRunning("openings") and next(fogHost.reachable)~=nil,"the route's verdict is written before the frame goes back")
     -- The next frame (the route's 5 ms ran over the 4 ms budget, paid back within a frame).
     fogHost.forgetFacts(); now=now+16; fogHost.advanceJobs()
     check(not fogHost.jobRunning("openings") and next(fogHost.reachable)==nil and fogHost.frontierCache==cache,
         "a clear meanwhile ends the search without its verdicts or its result")
-    now=now-12021
+    -- A jump onto ground with no way back is other ground: its openings are asked anew, with no
+    -- event of the game's for it. A walk is not, nor a jump beside a way round.
+    local back,steps=true,0
+    fogHost.reaches=function(_,point) if point[1]<30 and point[3]==1 and fogHost.stepping then steps=steps+1; return back end return true end
+    fogHost.stepping=true; fogHost.reachable={far={yes=false,at=0}}
+    local jumper={id="player",entity=player,position={1,0,1}}
+    fogHost.checkReach(jumper); now=now+4000; jumper.position={6,0,1}; fogHost.checkReach(jumper)
+    check(steps==1 and fogHost.reachable.far,"after a walk the answers stand")
+    now=now+4000; fogHost.checkReach(jumper)
+    check(steps==1,"a character standing still asks nothing")
+    back=false; jumper.position={12,0,1}; fogHost.checkReach(jumper)
+    check(steps==2 and not fogHost.reachable.far,"after a jump with no way back they are forgotten")
+    now=startOfFog
     Ext.Navigation.GetShroud=nil; _G.WorldFrontier=nil
 end
 -- The change-only wall radar's game side: tile flags and the layer's hazard surfaces become

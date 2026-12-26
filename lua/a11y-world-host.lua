@@ -1510,6 +1510,24 @@ function M.new()
     -- swaps the tables and keeps the epoch, so a search goes on with its own character's table.
     function h.forgetReach()
         h.reachable={}; h.reachableBy={}; h.reachEpoch=(h.reachEpoch or 0)+1
+        h.reachFrom={}; h.reachDue=nil
+    end
+    -- What makes the verdicts old without a game event for it, asked on every scan:
+    -- a use of the layer's, once the character had the time to get there and the door to open
+    -- (h.act): cleared at the order, the way was searched again while still shut;
+    -- a jump, a fall or a teleport onto other ground: the place it stood at a moment ago has no
+    -- way from here any more. The step back is a few metres, so the route costs next to nothing, and
+    -- a jump beside a way round leaves the answers as right as they were.
+    local WAY_OPENS,RUN_SPEED,STEP_BACK,STEP_WAIT=5,3,2,3
+    function h.checkReach(actor)
+        local now=h.time()
+        if h.reachDue and now>=h.reachDue then h.forgetReach() end
+        if not actor or not actor.entity or not actor.position then return end
+        h.reachFrom=h.reachFrom or {}
+        local last=h.reachFrom[actor.id]
+        if last and (now-last.at<STEP_WAIT or distance(last.position,actor.position)<STEP_BACK) then return end
+        if last and not h.reaches(actor.entity,last.position) then h.forgetReach() end
+        h.reachFrom[actor.id]={position=copy(actor.position),at=now}
     end
     -- The components record reads. Only a change in one of these, or in the name, is a miss
     -- worth logging: the first session logged 711, nearly all sound, outline, culling and
@@ -2217,6 +2235,11 @@ function M.new()
         else reason="no shroud reader" end
         local ms=h.clock()-started
         if ms>=5 then h.timing(string.format("shroud read %.1f ms, %d cells",ms,shroud and #shroud.Cells or 0)) end
+        -- The same explored cells are the same map: the read before stands, and what is kept by its
+        -- cells (the room map, the openings' search, a room's unexplored share) is not built again
+        -- for fog that only faded. Any cell explored or hidden is a new map, at this read.
+        if cache and cache.level==h.level and cache.shroud and shroud and _G.WorldFrontier
+            and _G.WorldFrontier.sameExplored(cache.shroud,shroud) then shroud=cache.shroud end
         h.shroudCache={at=now,level=h.level,from=copy(here),shroud=shroud,reason=reason}
         return shroud,reason
     end
@@ -2232,6 +2255,7 @@ function M.new()
         local openings={}
         local shroud,reason=h.shroud()
         if shroud and _G.WorldFrontier then
+            h.checkReach(actor)
             -- A search's openings are those its character can walk to: kept per character, as the
             -- verdicts are (h.reachableBy), and given back when that character is chosen again.
             local who=actor and actor.id or ""
@@ -2261,7 +2285,9 @@ function M.new()
             -- with the room build; the scan places the last finished search's openings meanwhile.
             -- Run in the scan's own frame it asked every opening's route at once: 39 routes held
             -- the game 0.85 to 0.92 s each time the kept answers had run out (2026-12-10).
-            if not running and (not cache or (now-cache.at>=3 and cache.cells~=shroud.Cells)) then
+            -- Searched again when ground was explored, and when the verdicts were forgotten: a door
+            -- that opened onto ground explored before would else wait for the next explored cell.
+            if not running and (not cache or (now-cache.at>=3 and (cache.cells~=shroud.Cells or cache.epoch~=h.reachEpoch))) then
                 local began,scene,cells,height=now,h.level,shroud.Cells,center[2]
                 _G.WorldFrontier.pace=h.pace
                 -- Taken now, not at the job's first step: a switch before that step would give
@@ -2275,7 +2301,7 @@ function M.new()
                 -- h.forgetReach) the search ends at its next step and its result is dropped: run on, it would
                 -- write answers asked before the clear into the new table, and after a level
                 -- change the old level's under fog cell keys the new level's openings share.
-                local cache={at=began,scene=scene,actor=who,cells=cells,openings=_G.WorldFrontier.openings(shroud,function(point)
+                local cache={at=began,scene=scene,actor=who,cells=cells,epoch=epoch,openings=_G.WorldFrontier.openings(shroud,function(point)
                     local p=api.SampleSurface(point); return p and copy(p) or nil
                 end,height)}
                 if h.reachEpoch~=epoch then return nil end
@@ -2289,8 +2315,12 @@ function M.new()
                 -- recedes, the rest of the opening stays. An opening any of whose cells has a
                 -- verdict takes it. Kept until a scene change, a jump, a fight ending (not its
                 -- beginning), a game event that can open or close a way, or the layer acting
-                -- (h.forgetFacts), and REACH_FOR seconds at most.
-                local REACH_FOR=30
+                -- (h.forgetFacts, h.checkReach), and REACH_FOR seconds at most: the net for a way
+                -- that opens with none of these (the pad's own A on a lever). In a fight
+                -- REACH_FOR_FIGHT: each character's verdicts are its own, and at 30 s every turn
+                -- asked all 66 openings again, 30 to 80 ms a route (2026-12-24: 1329 routes, 85 s
+                -- of a 39-minute session, most of them with no event before them).
+                local REACH_FOR,REACH_FOR_FIGHT=60,300
                 local reachable,asked,kept={},0,0
                 for _,opening in ipairs(cache.openings) do
                     local target=actor and _G.WorldFrontier.place({opening},actor.position,math.huge)[1]
@@ -2300,10 +2330,10 @@ function M.new()
                         local verdict
                         for _,key in ipairs(keys) do
                             local v=known[key]
-                            if v and h.time()<v.due then verdict=v; break end
+                            if v and h.time()-v.at<(h.actor and h.actor.combat and REACH_FOR_FIGHT or REACH_FOR) then verdict=v; break end
                         end
                         if verdict then kept=kept+1
-                        else asked=asked+1; verdict={yes=h.reaches(actor.entity,target.position),due=h.time()+REACH_FOR} end
+                        else asked=asked+1; verdict={yes=h.reaches(actor.entity,target.position),at=h.time()} end
                         for _,key in ipairs(keys) do known[key]=verdict end
                         ok=verdict.yes
                     end
@@ -2319,7 +2349,7 @@ function M.new()
                 end,function(result,err,work)
                     if err then
                         -- A failed search is not retried at once: it waits as a finished one would.
-                        local failed={at=began,scene=scene,actor=who,cells=cells,openings={},found=0,error=err}
+                        local failed={at=began,scene=scene,actor=who,cells=cells,epoch=epoch,openings={},found=0,error=err}
                         if who==h.frontierWho then h.frontierCache=failed end
                         h.diagnostic("frontier",{error=err}); return
                     end
@@ -4008,7 +4038,11 @@ function M.new()
         -- The action lands after the walk there: its target is read fresh for a while.
         local targetId=target and uuid(target)
         if ok and targetId then h.freshUntil[targetId]=h.time()+FRESH_AFTER_ACT end
-        if ok then h.routesFreshUntil=h.time()+FRESH_AFTER_ACT; h.routes={}; h.forgetReach() end
+        if ok then h.routesFreshUntil=h.time()+FRESH_AFTER_ACT; h.routes={} end
+        -- A use can open a way (a door, a lever); a walk alone opens none.
+        if ok and not moveOnly then
+            h.reachDue=math.max(h.reachDue or 0,h.time()+WAY_OPENS+distance(actor.position,point)/RUN_SPEED)
+        end
         h.diagnostic("controller-action",{accepted=ok,reason=detail,moveOnly=moveOnly,target=target and uuid(target),
             actor=actor.id,from=copy(actor.position),to=copy(point)})
         -- The game takes no order while it moves the character itself: a walk sent to the server

@@ -687,6 +687,13 @@ The same session found the two costs left in a category switch, both game route 
   the answer, a door opened or facts forgotten in between would get the old answer back, and
   after a level change an old search running on would write the old level's answers under fog
   cell keys, which carry no level, for thirty seconds.
+  On 2026-12-24 the thirty seconds and the drop at every walk cost 1329 routes, 85 s of a
+  39-minute session: nearly every opening has no way to it, and such a route searches all the
+  ground there is before it fails. The answer now stands for a minute, in a fight for five, and a
+  walk leaves it. It is dropped when something can have changed the ways (`h.checkReach`): a use,
+  once the character had the time to get there, and a character standing where its place of a
+  moment ago has no way from (a jump, a fall, a teleport), asked over the few metres back. A drop
+  starts a search of its own, as fog that only fades starts none any more.
 
 ## Object state: doors and containers (2026-11-20)
 
