@@ -159,6 +159,37 @@ slot.props.ToolTip.props.Content = slotModel
 page, why = opener.control(slot, "Jump")
 check(page == nil and why == "pending", "a hidden card that holds the row's value is waited for: " .. tostring(why))
 
+-- A card's bare values are named as the game names them, and a value drawn in pieces is one line
+-- (ItemsTooltip and TargetHealthBarTemplate; log of 2026-12-24: "2,25", "30", "1d8+1").
+do
+    local names = { hd4969285gc8d8g41afg8e2cg12d5444acbe2 = "Item Weight", hf9b209b9g3745g41a1g85dfg129065b9b215 = "Item Price",
+        hc410bc67g130dg4ccdgbb36g42bb0a72c08e = "Hit Points", hb984e30dgab6ag4f54g883fg2f499f03b5f5 = "Range" }
+    local function words(s) return object({ Text = s }) end
+    local function property(kind, s)
+        return object({ Name = "PropertyContainer", DataContext = object({ TypeId = kind }) }, { words(s) })
+    end
+    local naming = Source.new({
+        read = function(o, p) return o.props[p] end, children = function(o) return o.children end,
+        text = function(v) return names[v] or text(v) end, visible = function(o) return o.props.Visibility ~= "Collapsed" end,
+    }, T)
+    local explained = object({ Text = "Piercing", TagTooltip = "Piercing", ToolTip = object({ Content = "A damage type." }) })
+    local page = naming.capture(object({}, {
+        object({ Name = "HealthTextStack" }, { object({ Name = "HealthText", Text = "7" }), words("/26") }),
+        object({ Name = "armorDisplay" }, { object({}, { words("14") }), words("Armour Class") }),
+        object({ Name = "DamageListEntry" }, { words("1d8+1"), explained }),
+        property("Range", "18 m"), property("Range", "Melee"), property("TwoHanded", "Two-Handed"),
+        object({ Name = "WeightContainer" }, { words("2.25") }),
+        object({ Name = "GoldContainer" }, { words("30"), object({ Text = "45", Visibility = "Collapsed" }) }),
+        object({ Name = "GoldContainer", Visibility = "Collapsed" }, { words("99") }),
+    }), "", nil, true)
+    local out = {}
+    for _, line in ipairs(page.lines) do out[#out + 1] = line.text end
+    out = table.concat(out, "|")
+    check(out == "Hit Points: 7/26|14 Armour Class|1d8+1 Piercing|Range: 18 m|Melee|Two-Handed|Item Weight: 2.25|Item Price: 30",
+        "a card's numbers say what they are, one line each: " .. out)
+    check(#page.lines[3].refs == 1 and page.lines[3].refs[1].label == "Piercing", "a piece keeps its own link on the joined line")
+end
+
 -- The pad builds a spell button's card itself when its cursor lands (ShowTooltipOnUIElementCommand),
 -- placed on something other than the button, bound to the button's data (2026-12-03,
 -- tooltip-watch-1..3: whole within 0.4 s, kept). That card is the row's; the reader must not take

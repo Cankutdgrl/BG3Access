@@ -472,7 +472,8 @@ end
 -- A rendered card's lines, as the reader opens them (TooltipSource.capture): what a row says
 -- and what Back opens are then one text, never a second walk that splits it otherwise.
 local function documentLines(object)
-    local source = _G.TooltipSource.new({ read = read, text = text, visible = visible, children = children }, _G.Tooltips)
+    local source = _G.TooltipSource.new({ read = read, text = text, visible = visible, children = children,
+        format = function(key, fallback, ...) return H.format(key, fallback, ...) end }, _G.Tooltips)
     local page = object and source.capture(object, "", nil, true)
     local out = {}
     for _, line in ipairs(page and page.lines or {}) do out[#out + 1] = line.text end
@@ -1960,6 +1961,7 @@ function H.tooltip(context, key, target)
     end
     local source = _G.TooltipSource.new({ read = read, text = text, visible = visible, children = children,
         label = binding.tooltipLabel, openTooltip = openTooltip, glossary = glossaryTerm,
+        format = function(key, fallback, ...) return H.format(key, fallback, ...) end,
         opened = function(path, tip)
             for i = #openedTooltips, 1, -1 do
                 if openedTooltips[i].tip == tip then table.remove(openedTooltips, i) end

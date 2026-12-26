@@ -27,6 +27,42 @@ function M.renderedText(ui, root)
     return collect(root, 0)
 end
 
+-- Values a card draws beside an icon, or in pieces: the panel that holds one, by its x:Name, is
+-- one line. The names are the game's own for the same value: the heading of the tooltip the
+-- panel carries (weight, price), the title of the health card (IDString "Health"), a property's
+-- key by its TypeId (PropertyKeyStyle), all in Tooltips.xaml. A panel with no name here is only
+-- put on one line: "14 Armour Class", "1d8+1 Piercing".
+local WEIGHT, PRICE = "hd4969285gc8d8g41afg8e2cg12d5444acbe2", "hf9b209b9g3745g41a1g85dfg129065b9b215"
+local HIT_POINTS = "hc410bc67g130dg4ccdgbb36g42bb0a72c08e"
+local PROPERTY_NAMES = { Range = "hb984e30dgab6ag4f54g883fg2f499f03b5f5", ZoneRadius = "h1151f17bgf35fg4312g9f25g7052866afc5d" }
+local VALUE_ROWS = {
+    WeightContainer = { name = WEIGHT }, GoldContainer = { name = PRICE },
+    HealthTextStack = { name = HIT_POINTS, glue = "" }, -- TargetHealthBarTemplate: "26" "/26"
+    HealthText = { name = HIT_POINTS }, -- a portrait's (CharacterPortraitTemplate)
+    armorDisplay = {}, DamageListEntry = {}, PropertyContainer = { names = PROPERTY_NAMES },
+}
+-- The entry of a panel that is one value, or nil. A TextBlock is a piece of one, never the panel.
+function M.valueRow(ui, object)
+    local name = ui.read(object, "Name")
+    local row = type(name) == "string" and VALUE_ROWS[name]
+    if row and not tostring(object.Type or ""):match("TextBlock$") then return row end
+end
+-- That panel's pieces of text as its one line, after the value's name.
+local function valueLine(ui, object, row, parts)
+    local line = table.concat(parts, row.glue or " ")
+    local handle = row.name
+    if row.names then
+        local data = ui.read(object, "DataContext")
+        local kind = data ~= nil and ui.read(data, "TypeId")
+        handle = kind and row.names[tostring(kind):match("([%w_]+)$")]
+        -- A melee weapon's range is drawn as a word that names itself.
+        if not line:find("%d") then handle = nil end
+    end
+    local name = handle and ui.text(handle)
+    if not name then return line end
+    return ui.format and ui.format("InventoryGold", "%s: %s", name, line) or name .. ": " .. line
+end
+
 -- What the last read of a card still filling said: a source is made anew for every request.
 local lastCompared
 function M.new(ui, pages)
@@ -136,6 +172,25 @@ function M.new(ui, pages)
             -- The pad template's picture of the pin button ("Untersuchen") above a pinnable card
             -- (DefaultTheme_c, 2026-12-03): a prompt, not part of what the card says.
             if read(object, "Name") == "uiHintContainer" then return end
+            local row = M.valueRow(ui, object)
+            if row then
+                local parts, refs = {}, {}
+                local function pieces(part, steps, level)
+                    if level > 12 or not visible(part) then return end
+                    local words = M.renderedText(ui, part)
+                    if words then
+                        if pages.clean(words) then
+                            parts[#parts + 1] = words
+                            refsUnder(part, steps, refs, {}, 0)
+                        end
+                        return
+                    end
+                    for _, edge in ipairs(descendants(part)) do pieces(edge.object, extend(steps, edge), level + 1) end
+                end
+                pieces(object, path, 0)
+                if #parts > 0 then blocks[#blocks + 1] = { text = valueLine(ui, object, row, parts), refs = refs } end
+                return
+            end
             local raw = M.renderedText(ui, object)
             if raw and raw:match("^[%s%p]+$") then return end -- visual list separators
             if raw and pages.clean(raw) then
