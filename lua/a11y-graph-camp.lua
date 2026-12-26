@@ -44,7 +44,7 @@ function M.new(host, items)
         end
 
         local inventoryTitle, emptyTitle = items.sectionLabels()
-        local snapshot = { key = "CampInventory", entries = {}, openFresh = true, resetFocus = true,
+        local snapshot = { key = "CampInventory", entries = {}, resetFocus = true,
             stopTitles = { items = inventoryTitle } }
         local bindings, selected = {}, nil
         local function add(row, binding)

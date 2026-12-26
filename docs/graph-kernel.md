@@ -464,6 +464,13 @@ initial attachment. It chooses the first enabled main action on a fresh visit
 and preserves remembered focus on returns. This does not delay already active
 menu updates or settings navigation.
 
+A return is a screen uncovered again. The navigator keeps the list of screens each opened
+from the one before (`n.open`): a menu, a split or a page of options closed gives the screen
+below it back where the cursor stood. A screen the game closed is forgotten and opens on its
+first entry the next time; what the game still shows (the action bar left for the world, the
+steps of one level-up) is not closed. The game shows no screen for 0.1 to 0.25 s between
+some screens and what they open, so only a longer absence closes them all (`EMPTY_GRACE`).
+
 The menu has three Tab stops: main actions, account, and information. The account
 button precedes its explanatory text; the signed-in variant retains the rendered
 account state and username. Visible footer text becomes read-only graph entries.

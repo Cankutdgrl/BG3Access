@@ -87,6 +87,8 @@ do
     check(stops.choices and not stops.event and not stops.actions, "the keyboard prompt is one stop, with no Tab between choosing and confirming")
 end
 check(labels(s):find("Imp attacks Shadowheart: 14 to hit.", 1, true) == 1, "the event's own sentence comes first")
+check(Host.stillOpen(s.widgetId) and Host.screenUp() and not Host.stillOpen(tostring(shadowheart)) and not Host.stillOpen(nil),
+    "a screen names its widget, and the host says whether the game still shows it")
 local shieldKey, rebukeKey = "react/1/1/Shield", "react/1/1/Rebuke"
 check(entry(s, shieldKey).label == "Shadowheart: Shield" and entry(s, shieldKey).value == "1st level slot",
     "a reaction names who reacts, with what, and its cost")
