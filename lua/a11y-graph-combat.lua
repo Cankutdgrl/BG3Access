@@ -647,7 +647,7 @@ function M.new(ui)
     -- acts, and the turn order's length, health and who acts now (so a turn passing is heard at
     -- once). Left to the one-second reread: a slot's own state alone (a cooldown, a count), the
     -- reactions' switches and a caption. nil while a resource filter is on: the filtered bar
-    -- (SingleHotBar) is read whole on every scan, unchanged, while a crash there is looked into.
+    -- (SingleHotBar) is paced by its cost, and what it reads is unchanged while a crash there is looked into.
     local function barMark(model, combat)
         if (plain(read(model, "CurrentSingleHotbarFilter")) or "") ~= "" then return nil end
         local player = read(model, "CurrentPlayer")
@@ -722,7 +722,7 @@ function M.new(ui)
 
         -- The visible named controls, found by a walk on every whole read: a control is a game
         -- object, dead at the next tick, so none is kept (barMark). The host's refresh rule makes
-        -- whole reads rare instead. A filtered bar has no mark and is read whole on every scan.
+        -- whole reads rare instead. A filtered bar has no mark and is paced by its cost.
         local state = combat and combat.state and combat.state()
         local filterName = plain(read(model, "CurrentSingleHotbarFilter")) or ""
         local filtering = filterName ~= ""
