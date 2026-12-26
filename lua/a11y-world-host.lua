@@ -1064,6 +1064,32 @@ function M.new()
         end)
         return factor
     end
+    -- A walk's searches, spread over the frames. A target with no way to it is searched up to a dozen
+    -- times (the larger horizon, the ground around it, the ways through doors, the landings of
+    -- jumps), 50 to 140 ms each, and all of them in the key's own frame held the game for 0.6 to 1.2 s
+    -- (2026-12-26). h.inSteps(fn) runs fn as a coroutine: its step() runs on until SEARCH_MS are
+    -- spent and another search is due (h.betweenSearches), and says whether fn is through; step(true)
+    -- runs it to its end. A way found by the first search is never put off, and one search is never cut.
+    -- h.searchTime is the time without those pauses: what the searches' own limits count.
+    local SEARCH_MS=20
+    function h.inSteps(fn)
+        local co=coroutine.create(fn)
+        return function(whole)
+            h.searching={co=co,ends=not whole and h.clock()+SEARCH_MS or nil}
+            local ok,err=coroutine.resume(co)
+            h.searching=nil
+            if not ok then error(err,0) end
+            return coroutine.status(co)=="dead"
+        end
+    end
+    function h.betweenSearches()
+        local s=h.searching
+        if not s or not s.ends or h.clock()<s.ends or coroutine.running()~=s.co then return end
+        local left=h.time()
+        coroutine.yield()
+        h.searchPaused=(h.searchPaused or 0)+h.time()-left
+    end
+    function h.searchTime() return h.time()-(h.searchPaused or 0) end
     -- near: reach a point that is not itself walkable ground (a quest marker above a pod)
     -- within this many metres, in full 3D. horizon: the search's SearchHorizon when not the
     -- game's default 32000 (see h.reach).
@@ -1073,6 +1099,7 @@ function M.new()
     -- source: plan from that point instead of where the character stands (SourceAdjusted, which
     -- the game's search starts from; see the radar's nav.path).
     function h.path(from,to,entity,target,near,horizon,doors,source)
+        h.betweenSearches()
         local began=h.time()
         local path=Ext.Level.BeginPathfindingImmediate(entity,to)
         local weighted
@@ -1268,9 +1295,9 @@ function M.new()
             h.lastReach={to=copy(to),tried=tried,wideMs=wideMs}
             return route
         end
-        local began=h.time()
+        local began=h.searchTime()
         local function try(point)
-            if h.time()-began>RING_BUDGET then return nil end
+            if h.searchTime()-began>RING_BUDGET then return nil end
             tried=tried+1
             local r=h.path(from,point,entity,nil,1,horizon)
             if r and r.reached then r.approach=true; return r end
@@ -1445,6 +1472,7 @@ function M.new()
         if kept and now<kept.due and distance(kept.from,from)<=ROUTE_MOVE and not (h.routesFreshUntil and now<h.routesFreshUntil) then
             return kept.jump or nil
         end
+        h.betweenSearches()
         local reach=h.jumpReach()
         local heights,flags={},{}
         local grid={}
@@ -1469,9 +1497,9 @@ function M.new()
             return flags[k]
         end
         grid.wall=h.jumpWalled
-        local began=now
+        local began=h.searchTime()
         local nav={}
-        function nav.exhausted() return h.time()-began>0.6 end
+        function nav.exhausted() return h.searchTime()-began>0.6 end
         function nav.from(point,to)
             local r=h.path(point,to,entity,nil,near or 1,nil,nil,point)
             if r and not r.reached and r.errorCause==1 then r=h.path(point,to,entity,nil,near or 1,LONG_HORIZON,nil,point) end
@@ -1481,7 +1509,7 @@ function M.new()
         local jump,candidates,tried,walled=J.find(grid,nav,from,goal,{gapMax=reach.gapMax,up=reach.up})
         h.diagnostic("route-jump",{to=copy(goal),candidates=candidates,tried=tried or (jump and jump.tried),
             walled=walled or (jump and jump.walled),
-            gap=jump and jump.gap,takeoff=jump and jump.takeoff,landing=jump and jump.landing,ms=(h.time()-began)*1000})
+            gap=jump and jump.gap,takeoff=jump and jump.takeoff,landing=jump and jump.landing,ms=(h.searchTime()-began)*1000})
         h.jumpRoutes[key]={jump=jump or false,from=copy(from),due=now+ROUTE_FOR}
         return jump
     end

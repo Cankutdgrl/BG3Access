@@ -915,6 +915,39 @@ do
     _G.WorldJumps=jumps
 end
 
+-- A walk's searches are spread over the frames (live 2026-12-26: a target with no way there held
+-- the game 0.6 to 1.2 s): each frame ends once its searches took 20 ms, none is cut, and the
+-- searches' own limits do not count the pauses.
+do
+    local find,begin,micro,before=Ext.Level.FindPath,Ext.Level.BeginPathfindingImmediate,Ext.Utils.MicrosecTime,now
+    local searches,cost=0,80
+    Ext.Utils.MicrosecTime=nil
+    Ext.Level.FindPath=function() searches=searches+1; now=now+cost; return false end
+    path.ErrorCause=1
+    local route
+    local function search() route=h.reach({0,0,0},{0,0,40},player) end
+    local step=h.inSteps(search)
+    local frames,most,ended=0,0
+    repeat local had=searches; ended=step(); frames=frames+1; most=math.max(most,searches-had); now=now+16 until ended
+    check(route and not route.reached and searches==3 and most==1 and frames==3,
+        "a target with no way there is one search a frame: "..searches.." in "..frames)
+    searches=0; step=h.inSteps(search); step()
+    check(step(true) and searches==3,"run to its end, the rest is searched at once")
+    searches=0; search(); check(searches==3,"outside of it nothing pauses")
+    Ext.Level.FindPath=function() searches=searches+1; now=now+cost; return true end
+    path.ErrorCause=0; searches=0
+    step=h.inSteps(function() route=h.reach({0,0,0},{0,0,2},player) end)
+    check(step() and route.reached and searches==1,"a way found at once is never put off")
+    local began=h.searchTime()
+    step=h.inSteps(function() h.path({0,0,0},{0,0,2},player); h.path({0,0,0},{0,0,2},player) end)
+    step(); now=now+5000; step()
+    check(math.abs(h.searchTime()-began-0.16)<0.001,"the pause does not count for the searches' limits: "..h.searchTime()-began)
+    step=h.inSteps(function() error("search fault") end)
+    local ok,err=pcall(step)
+    check(not ok and tostring(err):find("search fault",1,true) and h.searching==nil,"a fault is the caller's, as before")
+    Ext.Level.FindPath,Ext.Level.BeginPathfindingImmediate,Ext.Utils.MicrosecTime=find,begin,micro
+    path.ErrorCause=nil; now=before
+end
 -- A jump across a gap (GO Mods' idea): a route can start from another point (the landing), and
 -- the search takes the game's Jump stats and keeps its answer while the party stands.
 do

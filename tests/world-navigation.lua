@@ -924,6 +924,63 @@ do
     check(#g.acted>orders and leg.move and leg.position[3]<40,"far off its route the walk goes on in a short leg of its own route: "..
         tostring(#g.acted-orders).." new orders, last at z "..tostring(leg.position[3]))
 end
+-- A walk whose searches take several frames (host.inSteps): the answer comes at their end, and what
+-- the player or the game does before it leaves the order of things as if it had come at once.
+do
+    local function slow()
+        local g=fixture()
+        local pausing
+        g.host.inSteps=function(fn)
+            local co=coroutine.create(fn)
+            return function(whole)
+                pausing=not whole
+                local ok,err=coroutine.resume(co); pausing=false
+                if not ok then error(err,0) end
+                return coroutine.status(co)=="dead"
+            end
+        end
+        g.host.path=function() return {reached=false,errorCause=1} end
+        g.host.doorOnWay=function() if pausing then coroutine.yield() end end
+        g.host.jumpToward=function() if pausing then coroutine.yield() end
+            return {takeoff={0,0,12},landing={0,0.5,17},gap=5,walk={reached=true,cost=12,nodes={{0,0,6},{0,0,12}},destination={0,0,12}}} end
+        g.tick(1); g.nav.cursor={0,0,40}
+        g.key("BACKSPACE")
+        return g
+    end
+    local g=slow()
+    check(#g.acted==0 and g.nav.walking(),"the way is still searched after the key's own frame")
+    g.tick(); check(#g.acted==0,"one search a frame, the key's own included")
+    g.tick()
+    check(#g.acted==1 and g.acted[1].position[3]==12 and (g.spoken[#g.spoken]):find("needs a jump",1,true),
+        "and the walk begins once it is found: "..tostring(g.spoken[#g.spoken]))
+    g=slow(); local before=#g.spoken; g.key("C")
+    check(#g.acted==1 and (g.spoken[before+1] or ""):find("needs a jump",1,true) and #g.spoken>before+1,
+        "another key is answered after the walk, not instead of it")
+    g=slow(); g.key("DELETE",1); g.tick(); g.tick()
+    check(#g.acted==1 and g.acted[1].position[3]==0,"stopping ends the search: only the order to stand is given")
+    g=slow(); g.actor({context="A/other",position={0,0,0},entity="other",name="Other",combat=false}); g.tick(); g.tick()
+    check(#g.acted==0 and not g.nav.walking(),"another character does not walk for the one who asked")
+    g=slow(); g.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=true}); before=#g.spoken; g.tick(); g.tick()
+    check(#g.acted==0 and #g.spoken>before,"a fight beginning ends it, and says so")
+    g=slow(); before=#g.spoken; g.actor(nil); g.tick(); g.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=false}); g.tick(); g.tick()
+    check(#g.acted==0 and #g.spoken>before,"a page opening ends it, and says so")
+    g=slow(); check(g.nav.danger()==true,"harm ends it as it ends a walk"); g.tick(); g.tick()
+    check(#g.acted==0,"and no walk begins into it")
+    -- A walk going on hop by hop knows across the pause how far was left: a next hop that gets no
+    -- closer ends it.
+    g=slow(); g.tick(); g.tick(); g.nav.walkWatch=nil
+    g.host.jumpToward=nil
+    g.host.path=function(from,to)
+        if to[3]>90 then return {reached=false,errorCause=1} end
+        local z=from[3]<1 and 50 or from[3]-1
+        return {reached=true,cost=50,nodes={{0,0,z}},destination={0,0,z}}
+    end
+    g.nav.cursor={0,0,100}; g.key("BACKSPACE"); g.tick(); g.tick()
+    local orders=#g.acted
+    check(g.acted[orders].position[3]==50,"part of the way is walked: "..tostring(g.acted[orders].position[3]))
+    g.actor({context="A/player",position={0,0,50},entity="player",name="Player",combat=false}); g.tick(0.1); g.tick(); g.tick()
+    check(#g.acted==orders and not g.nav.walking(),"a hop back is not walked: "..tostring(g.spoken[#g.spoken]))
+end
 -- No way but a jump across a gap (GO Mods' idea): I walks to the edge, and there the landing
 -- goes under the cursor; the jump itself is the player's.
 do

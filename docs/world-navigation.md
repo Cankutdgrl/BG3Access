@@ -877,6 +877,14 @@ at most eight and 0.6 s: a jump is offered when the game routes from its landing
 (a route from the landing: `SourceAdjusted`, the long horizon when the default runs out) and to
 its takeoff from the character.
 
+A walk with no plain way asks up to a dozen searches (the larger horizon, the ground around the
+target, the ways through doors, the landings), 50 to 140 ms each. They run over several frames
+(`h.inSteps`, `h.betweenSearches`): a frame takes no further search once 20 ms are spent, so the
+game stands still for one search at a time and not for all of them, 0.6 to 1.2 s (2026-12-26). A
+way the first search finds is walked in the key's own frame. A key pressed before the end is
+answered after it, with the rest searched at once; another character, another level, a page opening,
+harm or a fight beginning ends the search with no walk.
+
 It is said and walked: "The way needs a jump of 5 m; walking to the edge, 12 m". At the edge the
 landing goes under the exploration cursor. With "Jump across gaps on the way" on (autoJump, the
 default, 2026-12-14) the walk jumps itself: the combat layer's `c.useAtPoint` readies the game's

@@ -666,11 +666,12 @@ function M.new(host,keys,audio,combat,field)
         local dx,dy,dz=goal[1]-from[1],goal[2]-from[2],goal[3]-from[3]
         local flat=math.sqrt(dx*dx+dz*dz)
         if flat<15 then return nil end
-        local base,began=math.atan(dx,dz),host.time()
+        local searchTime=host.searchTime or host.time
+        local base,began=math.atan(dx,dz),searchTime()
         for _,deg in ipairs(HOP_FAN) do
             local a=base+math.rad(deg)
             for _,step in ipairs(HOPS) do
-                if deg~=0 and host.time()-began>HOP_BUDGET then return nil end
+                if deg~=0 and searchTime()-began>HOP_BUDGET then return nil end
                 if step<flat-5 then
                     local g=host.surface({from[1]+math.sin(a)*step,from[2]+dy*step/flat,from[3]+math.cos(a)*step})
                     local r=g and host.path(from,g,n.actor.entity,nil,3)
@@ -735,7 +736,12 @@ function M.new(host,keys,audio,combat,field)
     -- stands, never through its entity.
     -- Defined after walk (it is used from walk's passage branch and walks on itself).
     local usePassage
-    local function walk(target,guide)
+    local function walkNow(target,guide)
+        -- How many passages, jumps and hops the walk has behind it, set by the watchers for this
+        -- walk alone: taken now, as its searches may go on in later frames (walk, below).
+        local passageChain=n.passageChain; n.passageChain=nil
+        local jumpChain=n.jumpChain; n.jumpChain=nil
+        local chain=n.hopChain; n.hopChain=nil
         local item=target or cursorItem()
         local what={target=item and item.name or "cursor",objectKind=item and item.kind or nil,quest=item and item.quest or nil,
             guide=guide or nil}
@@ -764,9 +770,7 @@ function M.new(host,keys,audio,combat,field)
         if not exact then near=opening and opening.near or guide and fresh and not fresh.entity and (item.near or 3) or nil end
         local route=reach(n.actor.position,fresh and fresh.position or ground,n.actor.entity,fresh and fresh.entity,near)
         local hopLeft
-        -- A walk going on from the far side of a passage (watchPassage): how many it has used.
-        local passageChain=n.passageChain; n.passageChain=nil; n.passageRetry=nil
-        local jumpChain=n.jumpChain; n.jumpChain=nil; n.jumpWatch=nil
+        n.passageRetry=nil; n.jumpWatch=nil
         -- A goal on another island of the level (an interior, a cave below) that the game finds
         -- no route to: the first passage of the way there (host.passageOnWay, the game's
         -- navigation portals). The walk goes to its near end; there, with "Go through passages
@@ -884,8 +888,6 @@ function M.new(host,keys,audio,combat,field)
                 release(); return
             end
         end
-        -- A walk going on from the end of a hop (watchWalk): how far was left before it.
-        local chain=n.hopChain; n.hopChain=nil
         if not route or not route.reached then
             local goal=fresh and fresh.position or ground
             local hop,left=hopToward(goal)
@@ -944,6 +946,32 @@ function M.new(host,keys,audio,combat,field)
         else speak(ok and (T("Moving", "Moving")..onWay) or (reason or walkRefused())) end
         release()
     end
+    -- The walk's searches run over several frames when there are many (host.inSteps). Meanwhile
+    -- everything else goes on, but the walk's own order of things stays as if it had been done at once:
+    -- a key pressed before the end is answered after it (finishSearch), an earlier walk is not
+    -- followed further (tick), and another character, another level, a fight beginning or a page
+    -- opening ends the search with no walk.
+    local function walk(target,guide)
+        if not host.inSteps then return walkNow(target,guide) end
+        local step=host.inSteps(function() walkNow(target,guide) end)
+        n.search=nil
+        if not step() then n.search={step=step,combat=n.actor.combat} end
+    end
+    -- said: that there will be no walk, where nothing else tells.
+    local function dropSearch(said)
+        if not n.search then return end
+        n.search=nil
+        if said then speak(walkRefused(),false) end
+    end
+    local function advanceSearch(whole)
+        local s=n.search
+        if not s then return end
+        if n.actor.combat and not s.combat then dropSearch(true); return end
+        -- Cleared first: an error in the search ends it, as one in the key's own frame did.
+        n.search=nil
+        if not s.step(whole) then n.search=s end
+    end
+    local function finishSearch() advanceSearch(true) end
     -- At a passage on the way (walk above): with the setting on, the game's own use of it, as
     -- I on it (host.actChecked: the game's reason when it will not), then watchPassage waits
     -- for the party to come out on the far side and walks on toward the same target. Off, or
@@ -1176,8 +1204,11 @@ function M.new(host,keys,audio,combat,field)
     function n.danger(now)
         now=now or host.time()
         local w=n.walkWatch
+        -- A walk still searching its way begins no more, by the same rule.
+        local dropped=n.search~=nil and (n.lastDanger==nil or now-n.lastDanger>=DANGER_CALM)
+        if dropped then dropSearch() end
         n.lastDanger=now
-        if not w or w.underFire or not n.actor or n.actor.combat then return false end
+        if not w or w.underFire or not n.actor or n.actor.combat then return dropped end
         n.walkWatch=nil
         journal("arrive",{target=w.target,quest=w.quest,result="danger",legs=w.legs})
         if host.walkStop then host.walkStop(n.actor) end
@@ -1201,7 +1232,7 @@ function M.new(host,keys,audio,combat,field)
     -- Shift+Delete: stop a walk. The game's own move order to where the character stands now,
     -- as a player clicks at their feet; a walk in legs goes no further.
     local function stopWalk()
-        local w=n.walkWatch; n.walkWatch=nil
+        local w=n.walkWatch; n.walkWatch=nil; dropSearch()
         if w then journal("arrive",{target=w.target,quest=w.quest,result="stoppedByPlayer",legs=w.legs}) end
         if not n.actor or n.actor.combat then speak(T("MovementUnavailable", "Movement unavailable")); return end
         -- A server leg stops on the server; a controller walk by an order at the character's feet.
@@ -1869,7 +1900,10 @@ function M.new(host,keys,audio,combat,field)
     do
         local act=n.action
         local function timed(id,started,...) tally("commands",clock()-started,id); return ... end
-        function n.action(id) return timed(id,clock(),act(id)) end
+        function n.action(id)
+            if n.search and id~="stopWalk" then finishSearch() end
+            return timed(id,clock(),act(id))
+        end
     end
     -- One cell of the cursor grid (dx right, dz forward, turned to the facing's 45-degree
     -- sector), with WrathAccess's cell readout. Held step keys repeat it; on the pad, B and a
@@ -2049,12 +2083,13 @@ function M.new(host,keys,audio,combat,field)
         lap("context")
         if watch then watch.contextParts=host.contextParts end
         if not actor then
+            dropSearch(true)
             if n.actor then release(); n.audio.stop() end
             forgetPad(); n.actor=nil; n.menu=nil; n.lastTime=nil; return
         end
         local now=host.time()
         if not n.actor or actor.context~=n.actor.context then
-            release(); dropPadAim(); n.actor=actor; recenter(); n.items={}; n.view={}; n.selected=nil; n.menu=nil; n.trapsSaid={}
+            release(); dropPadAim(); dropSearch(); n.actor=actor; recenter(); n.items={}; n.view={}; n.selected=nil; n.menu=nil; n.trapsSaid={}
         else n.actor=actor end
         if host.keepNorth then host.keepNorth(n.config.northUp~=false) end
         -- On the pad the layer moves no cursor of its own: the cursor is where the game's camera
@@ -2170,9 +2205,13 @@ function M.new(host,keys,audio,combat,field)
             if not n.padEnabled and actor.keyboard==false then n.menu=nil end
         end
         local dt=math.max(0,math.min(0.05,n.lastTime and now-n.lastTime or 0)); n.lastTime=now
-        watchWalk(now)
-        watchPassage(now)
-        watchJump(now)
+        -- One begun in this tick has had its share of the frame.
+        local searching=n.search
+        if not searching then
+            watchWalk(now)
+            watchPassage(now)
+            watchJump(now)
+        end
         -- Standing in a hazard (fire, acid, a poison cloud): said once on stepping in.
         if host.hazardAt and now-(n.hazardCheckAt or -math.huge)>=0.5 then
             n.hazardCheckAt=now
@@ -2195,6 +2234,7 @@ function M.new(host,keys,audio,combat,field)
                     if binding and not binding.held and (not repeated or binding.repeatable) then
                         n.action(binding.id); diagnose("command-result",{action=binding.id,chord=chord})
                     elseif binding and binding.held and not repeated then
+                        finishSearch()
                         pressedHeld[chord]=true
                         diagnose("held-key",{action=binding.id,chord=chord})
                     end
@@ -2205,6 +2245,9 @@ function M.new(host,keys,audio,combat,field)
         lap("keys")
         if host.padPoll and n.actor then padPoll() end
         lap("pad chords")
+        -- After the keys: the search's end gives the keys back (release), which would drop one waiting.
+        if searching and n.search==searching then advanceSearch() end
+        lap("way search")
         n.held={}
         for _,chord in ipairs(host.held() or {}) do
             local binding=n.keymap[chord]; if binding then n.held[binding.id]=true end
@@ -2361,10 +2404,10 @@ function M.new(host,keys,audio,combat,field)
         elseif not n.sample then n.audio.stop() end
     end
     -- For the pad's left stick (a11y-pad onAxis): a walk the mod watches, and stopping it.
-    function n.walking() return n.walkWatch~=nil and n.actor~=nil and not n.actor.combat end
+    function n.walking() return (n.walkWatch~=nil or n.search~=nil) and n.actor~=nil and not n.actor.combat end
     function n.stopWalk() if n.walking() then stopWalk() end end
     function n.stop()
-        release(); dropPadAim(); n.audio.stop(); n.actor=nil; n.menu=nil
+        release(); dropPadAim(); n.audio.stop(); n.actor=nil; n.menu=nil; dropSearch()
         if host.keepNorth then host.keepNorth(false) end
     end
     function n.status() return {active=n.actor~=nil and n.enabled,keyboard=n.actor~=nil and n.actor.keyboard~=false,cursor=n.cursor and copy(n.cursor),selected=n.selected,
