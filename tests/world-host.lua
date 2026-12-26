@@ -1946,6 +1946,24 @@ do
     now=startOfFog
     Ext.Navigation.GetShroud=nil; _G.WorldFrontier=nil
 end
+-- A large explored area keeps a window of 512 by 512 cells, the most a list holds before Lua doubles it.
+do
+    local savedRooms,savedShroud,savedSample=_G.WorldRooms,Ext.Navigation.GetShroud,Ext.Navigation.SampleSurface
+    local asked
+    _G.WorldRooms={DX={0,0,-1,1,-1,1,-1,1},DZ={-1,1,0,0,-1,-1,1,1},pace=function() end,
+        segment=function(_,_,_,w,d)
+            asked={w,d}
+            local label={}; for i=0,w*d-1 do label[i]=-1 end
+            return {label=label,clear={},stairs={},boundaries={},regions=0}
+        end}
+    local cells=string.rep(string.char(255),100*100)
+    Ext.Navigation.GetShroud=function() return {Scale=0.125,MinX=0,MinZ=0,MaxX=800,MaxZ=800,Width=100,Height=100,Cells=cells} end
+    Ext.Navigation.SampleSurface=function() return nil end
+    local roomHost=module("a11y-world-host").new(); roomHost.context()
+    for _=1,20 do if asked then break end; now=now+1000; roomHost.advanceRooms(); roomHost.advanceJobs() end
+    check(asked and asked[1]==512 and asked[2]==512,"the room window is 512 cells a side: "..tostring(asked and asked[1]))
+    _G.WorldRooms,Ext.Navigation.GetShroud,Ext.Navigation.SampleSurface=savedRooms,savedShroud,savedSample
+end
 -- The change-only wall radar's game side: tile flags and the layer's hazard surfaces become
 -- the radar's grid, and its walk asks the pathfinder from the walk's own point, with a horizon.
 do

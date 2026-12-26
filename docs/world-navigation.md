@@ -572,7 +572,10 @@ at worst, while the player walked. The build now yields on the host's clock when
 that paced: the furniture and small-room merges, the mask morphs, the watershed's ordering and
 seeding and the filling of whole-raster tables had no pace at all, and the room part of a slow
 tick still reached 2.2 s in a fight on 2026-12-08. Every loop over the raster or a list as long
-now paces; offline a 520 by 520 build's longest slice fell from 146 ms to 10. Since 2026-12-10
+now paces; offline a 520 by 520 build's longest slice fell from 146 ms to 10. The window is 512
+cells a side since 2026-12-26 (256 m, it was 260): Lua sizes a list by powers of two, so a raster
+of 520 by 520 took twice the memory of one of 512 by 512, and a build's peak fell from 132 to
+74 MB. Since 2026-12-10
 the build is one job of the host's background work (`h.startJob`, `h.advanceJobs`): every long
 map job runs as a coroutine, and all of them share the frame's 4 ms, taking turns to start a
 frame, so the room build and the opening search below never stack their slices. The build's loops

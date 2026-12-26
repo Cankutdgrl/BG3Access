@@ -2450,7 +2450,11 @@ function M.new()
     -- sampled into a 0.5 m raster spanning the explored area of the fog grid, segmented in
     -- a coroutine a few milliseconds per frame, and rebuilt when the explored area grows.
     -- One walkable layer at the party's height: a deck far above or below is not part of it.
-    local ROOM_CELL,ROOM_LAYER,ROOM_MAX=0.5,8,520
+    -- The window is 512 cells (256 m) a side: Lua gives a list room for a power of two of entries,
+    -- and 512 by 512 is one. At 520 every raster took twice the memory, 8 MB instead of 4, and a
+    -- build holds many at once: 132 MB at its peak and 32 MB after it, against 74 and 16
+    -- (measured offline with this module, 2026-12-26).
+    local ROOM_CELL,ROOM_LAYER,ROOM_MAX=0.5,8,512
     local function roomClass(room,stair)
         if stair then return "stairs" end
         if room.elong>2.6 and room.meanClear<2.2 then return "passage" end
