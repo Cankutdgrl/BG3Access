@@ -172,11 +172,17 @@ do
         read = function(o, p) return o.props[p] end, children = function(o) return o.children end,
         text = function(v) return names[v] or text(v) end, visible = function(o) return o.props.Visibility ~= "Collapsed" end,
     }, T)
+    local function action(name)
+        local icon = object({ Name = "Icon", DataContext = object({ Name = name }), ToolTip = object({ Content = "Shoot." }) })
+        icon.Type = "Rectangle"
+        return object({}, { icon })
+    end
     local explained = object({ Text = "Piercing", TagTooltip = "Piercing", ToolTip = object({ Content = "A damage type." }) })
     local page = naming.capture(object({}, {
         object({ Name = "HealthTextStack" }, { object({ Name = "HealthText", Text = "7" }), words("/26") }),
         object({ Name = "armorDisplay" }, { object({}, { words("14") }), words("Armour Class") }),
         object({ Name = "DamageListEntry" }, { words("1d8+1"), explained }),
+        object({ Name = "ActionsPanel" }, { words("Unlocks:"), action("Piercing Shot"), action("Mobile Shot") }),
         property("Range", "18 m"), property("Range", "Melee"), property("TwoHanded", "Two-Handed"),
         object({ Name = "WeightContainer" }, { words("2.25") }),
         object({ Name = "GoldContainer" }, { words("30"), object({ Text = "45", Visibility = "Collapsed" }) }),
@@ -185,9 +191,10 @@ do
     local out = {}
     for _, line in ipairs(page.lines) do out[#out + 1] = line.text end
     out = table.concat(out, "|")
-    check(out == "Hit Points: 7/26|14 Armour Class|1d8+1 Piercing|Range: 18 m|Melee|Two-Handed|Item Weight: 2.25|Item Price: 30",
+    check(out == "Hit Points: 7/26|14 Armour Class|1d8+1 Piercing|Unlocks: Piercing Shot, Mobile Shot|Range: 18 m|Melee|Two-Handed|Item Weight: 2.25|Item Price: 30",
         "a card's numbers say what they are, one line each: " .. out)
     check(#page.lines[3].refs == 1 and page.lines[3].refs[1].label == "Piercing", "a piece keeps its own link on the joined line")
+    check(#page.lines[4].refs == 2 and page.lines[4].refs[2].label == "Mobile Shot", "each action an item unlocks opens its own card")
 end
 
 -- The pad builds a spell button's card itself when its cursor lands (ShowTooltipOnUIElementCommand),

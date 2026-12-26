@@ -526,6 +526,8 @@ do
     local function resistances() return node("Control", { Name = "ResistanceContainer" }, {
         node("Grid", { Name = "Object", ToolTip = tip(), DataContext = node("ls.VMResistance",
             { DamageType = "Fire", Full = "Immune", NonMagical = "None", Magical = "None" }) }) }) end
+    local function action(name, says) return node("Rectangle", { Name = "Icon", DataContext = node("ls.VMTooltipBoost", { Name = name }),
+        ToolTip = node("ls.LSTooltip", { Content = says }) }) end
     local creature = node("Control", { Name = "CharacterInfoPanel" }, {
         node("TabItem", { Name = "SummaryTab", IsSelected = true }), textBlock("Level 1 Beast"),
         node("Control", { Name = "HealthText" }, { textBlock("2/2") }),
@@ -537,6 +539,7 @@ do
         node("StackPanel", { Name = "HealthTextStack" }, { textBlock("26", "HealthText"), textBlock("/26", "HealthMaxText") }),
         textBlock("Iron Gate"), node("StackPanel", { Name = "armorDisplay" }, {
             node("Grid", { ToolTip = node("ls.LSTooltip", { Content = "Hard to hit." }) }, { textBlock("14") }), textBlock("Armour Class") }),
+        node("StackPanel", { Name = "ActionsPanel" }, { textBlock("Unlocks:"), action("Brace", "Aim."), action("Slash", "Cut.") }),
         node("StackPanel", { Name = "WeightContainer", ToolTip = tip() }, { textBlock("2.25") }),
         textBlock("Resistances"), resistances() })
     canvas.children = { node("ls.UIWidget", { Name = "Examine", ContextName = "Examine" }, { card, button("CloseExamine", nil), creature }) }
@@ -545,10 +548,14 @@ do
         "a creature's sheet names each value on one row: " .. labels(s))
     creature.props.Visibility, card.props.Visibility = "Collapsed", nil
     s = assert(Host.snapshot())
-    check(labels(s) == "Hit Points: 26/26|Iron Gate|14 Armour Class|Item Weight: 2.25|Resistances|Fire, immune",
+    check(labels(s) == "Hit Points: 26/26|Iron Gate|14 Armour Class|Unlocks: Brace, Slash|Item Weight: 2.25|Resistances|Fire, immune",
         "an item's sheet names its hit points and weight, and says its resistances: " .. labels(s))
     local class = Host.tooltip(s.context, "text/3")
     check(class and class.lines[1].text == "Hard to hit.", "Space on a joined line opens the tooltip that hangs on a piece of it")
+    local unlocks = Host.tooltip(s.context, "text/4")
+    local refs = unlocks and unlocks.lines[1].refs or {}
+    local slash = refs[2] and Host.tooltip(s.context, "text/4", refs[2].target)
+    check(#refs == 2 and slash and slash.lines[1].text == "Cut.", "Space on the actions a weapon unlocks opens each one's card")
     canvas.children = {}
 end
 

@@ -40,7 +40,27 @@ local VALUE_ROWS = {
     HealthTextStack = { name = HIT_POINTS, glue = "" }, -- TargetHealthBarTemplate: "26" "/26"
     HealthText = { name = HIT_POINTS }, -- a portrait's (CharacterPortraitTemplate)
     armorDisplay = {}, DamageListEntry = {}, PropertyContainer = { names = PROPERTY_NAMES },
+    -- "Proficiency with this weapon type unlocks:", then the actions, drawn as icons only.
+    ActionsPanel = { icons = true },
 }
+-- What such an icon stands for: the name its own card is titled with (SpellsTooltip), from the
+-- model it is bound to.
+local unnamed = {}
+local function iconName(ui, object)
+    if ui.read(object, "Name") ~= "Icon" or not tostring(object.Type or ""):match("Rectangle$") then return nil end
+    local model = ui.read(object, "DataContext")
+    if model == nil or type(model) == "string" then return nil end
+    local name = ui.text(ui.read(model, "Name"))
+    if not name then
+        local inner = ui.read(model, "Spell") or ui.read(model, "DataContext")
+        name = inner ~= nil and type(inner) ~= "string" and ui.text(ui.read(inner, "Name")) or nil
+    end
+    if not name and ui.recordGap and not unnamed[tostring(model.Type)] then
+        unnamed[tostring(model.Type)] = true -- once a session: Examine is read on every scan
+        ui.recordGap("card icon without a name", tostring(model.Type))
+    end
+    return name
+end
 -- The entry of a panel that is one value, or nil. A TextBlock is a piece of one, never the panel.
 function M.valueRow(ui, object)
     local name = ui.read(object, "Name")
@@ -49,6 +69,9 @@ function M.valueRow(ui, object)
 end
 -- That panel's pieces of text as its one line, after the value's name.
 local function valueLine(ui, object, row, parts)
+    if row.icons then
+        return #parts > 1 and parts[1] .. " " .. table.concat(parts, ", ", 2) or parts[1]
+    end
     local line = table.concat(parts, row.glue or " ")
     local handle = row.name
     if row.names then
@@ -64,7 +87,7 @@ local function valueLine(ui, object, row, parts)
 end
 
 -- What the last read of a card still filling said: a source is made anew for every request.
-local lastCompared
+local lastCompared, lastLent
 function M.new(ui, pages)
     local read, text, visible = ui.read, ui.text, ui.visible
     local S = {}
@@ -104,7 +127,7 @@ function M.new(ui, pages)
         seen[tostring(object)] = true
         local direct = M.renderedText(ui, object) or text(read(object, "Content"))
         if direct then return pages.clean(direct) end
-        local named = ui.label and ui.label(object)
+        local named = depth == 0 and iconName(ui, object) or ui.label and ui.label(object)
         if named then return pages.clean(named) end
         local parts = {}
         for _, edge in ipairs(descendants(object)) do
@@ -177,7 +200,7 @@ function M.new(ui, pages)
                 local parts, refs = {}, {}
                 local function pieces(part, steps, level)
                     if level > 12 or not visible(part) then return end
-                    local words = M.renderedText(ui, part)
+                    local words = M.renderedText(ui, part) or row.icons and iconName(ui, part)
                     if words then
                         if pages.clean(words) then
                             parts[#parts + 1] = words
@@ -307,6 +330,28 @@ function M.new(ui, pages)
         if not settled then return page, "pending" end
         return page
     end
+    local function insideCard(target)
+        for _, part in ipairs(target.path or {}) do if part.field == "ToolTip" then return true end end
+        return false
+    end
+    -- The card of an action drawn inside another card. The game never lays out a card opened there:
+    -- it reads as open, holds its action and stays empty, whatever it is placed on, and
+    -- ShowTooltipOnUIElementCommand does not open it either (2026-12-26). A row's own card builds
+    -- the same page from the same action, so one is borrowed (ui.lend) and given back once read.
+    -- Whole when it is titled with this action, not the last one shown, and reads the same twice.
+    local function lentPage(target, model)
+        if model == nil or type(model) == "string" then return nil, "the action's card holds nothing" end
+        local card = ui.lend(model)
+        if not card then return nil, "no card to borrow" end
+        local page = S.capture(card, target.label, {}, true)
+        if not page or #page.lines < 2 or page.lines[1].text ~= pages.clean(target.label) then return nil, "pending" end
+        local said = pageText(page)
+        if said ~= lastLent then lastLent = said; return nil, "pending" end
+        lastLent = nil
+        ui.giveBack()
+        if #page.lines[1].refs == 0 then table.remove(page.lines, 1) end
+        return page
+    end
     function S.follow(root, target)
         local object = resolve(root, target)
         if not object then return nil end
@@ -314,6 +359,9 @@ function M.new(ui, pages)
         if type(tip) == "string" then return pages.page(target.label, { { text = authored(tip) } }) end
         if not tip then
             local candidate = read(object, "ToolTip")
+            if ui.lend and candidate and insideCard(target) and iconName(ui, object) then
+                return lentPage(target, read(candidate, "Content"))
+            end
             if candidate and ui.openTooltip and ui.openTooltip(object, candidate) then
                 if ui.opened then ui.opened(target, tostring(candidate)) end
                 return nil, "pending" -- let Noesis bind and lay out the requested card

@@ -1416,13 +1416,16 @@ function M.new(ui)
                         for _, line in ipairs(ui.documentLines(o)) do
                             lines[#lines + 1] = { object = o, label = line, findTooltip = tipFinder(o) }
                         end
+                        -- Each action a weapon unlocks has a card: Space opens the line with its links.
+                        if id == "ActionsPanel" and lines[1] then lines[1].findTooltip, lines[1].document = nil, true end
                     end
                     for _, line in ipairs(lines or {}) do
                         if not line.tab then
                             n = n + 1
                             lastText = line.label
                             add({ key = "text/" .. n, label = line.label, stop = "content", role = "Text" },
-                                { passive = true, control = line.object, findTooltip = line.findTooltip })
+                                { passive = true, control = line.object, findTooltip = line.findTooltip,
+                                  document = line.document })
                         end
                     end
                     if lines then return true end
