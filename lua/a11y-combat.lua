@@ -938,7 +938,8 @@ function M.new(host)
             r = r or {}
             host.logAim({ target = c.aim and c.aim.name, spell = c.armed and c.armed.spell, from = a.from, point = a.point,
                 readings = { previewSpellFor = r.previewSpellFor,
-                    firing = r.firing and r.firing.point, launch = r.shot and r.shot.launch, waited = r.waited, gaveUp = r.gaveUp },
+                    firing = r.firing and r.firing.point, launch = r.shot and r.shot.launch,
+                    aim = r.shot and r.shot.aim, finish = r.shot and r.shot.finish, waited = r.waited, gaveUp = r.gaveUp },
                 check = crossCheck(a, r), said = said })
         end
         return said
