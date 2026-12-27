@@ -1317,6 +1317,36 @@ do
     row=nil; for _,entry in ipairs(h.scan({0,0,0},10,actor,options)) do if entry.id=="chest" then row=entry end end
     check(row and row.remembered,"lying where it was again (an older save loaded), it is listed as seen earlier again")
 end
+-- The server knows of what is gone where the client was not told (2026-12-27: the owlbear cub, off
+-- stage on its way to the camp, still stood on the client).
+do
+    local Server=module("a11y-world-server")
+    local cub=entity("cub",{0,0,5},{["ecl::Character"]=true})
+    h.forgetGone(); h.visible.cub="neutrals"; h.scan({0,0,0},10,actor,options); h.visible.cub=nil
+    local function find(id) for _,entry in ipairs(h.scan({0,0,0},10,actor,options)) do if entry.id==id then return entry end end end
+    local function asks(id) for _,asked in ipairs(h.takeGoneAsk() or {}) do if asked==id then return true end end return false end
+    check(find("cub") and find("cub").remembered,"unanswered, a remembered person stays listed")
+    check(asks("cub") and not asks("cub"),"the server is asked about them once")
+    find("cub"); check(not asks("cub"),"and not again at the next scan")
+    h.gone=Server.gone({"cub","chest"})
+    check(find("cub") and find("chest"),"still in the world: both stay")
+    cub.OffStage={}; local answer=Server.gone({"cub","chest"}); cub.OffStage=nil
+    check(answer.cub==true and answer.chest==false,"off stage on the server is gone, the chest is not")
+    h.gone=answer
+    check(find("cub")==nil and find("chest"),"the one gone is not listed, though the client holds it; the other is")
+    local clock,sightAt=h.time,h.sightAt; local later=clock()+6; h.time=function() return later end; h.sightAt=later
+    find("cub"); check(asks("cub"),"asked again after a while"); h.time,h.sightAt=clock,sightAt
+    h.gone=Server.gone({"cub"}); check(find("cub"),"back in the world, they are seen earlier again")
+    h.gone={cub=true}; h.visible.cub="neutrals"; check(find("cub") and not find("cub").remembered,"in sight they are listed whatever was answered")
+    h.visible.cub=nil; check(find("cub"),"and an old answer does not hide them afterwards")
+    cub.InventoryMember={Inventory={}}; check(Server.gone({"cub"}).cub,"in an inventory is gone"); cub.InventoryMember=nil
+    entities.cub=nil
+    local osi=Osi; Osi={}
+    Osi.Exists=function() return 0 end; check(Server.gone({"cub"}).cub==true,"what does not exist is gone")
+    Osi.Exists=function() return 1 end; check(Server.gone({"cub"}).cub==false,"what exists but cannot be read is not")
+    Osi.Exists=function() error("no story") end; check(Server.gone({"cub"}).cub==false,"nor when nobody can say")
+    Osi=osi; h.forgetGone()
+end
 -- A trader the minimap marks keeps the scan's range like anyone (2026-12-20: one 300 m off among
 -- the neutrals nearby was wrong); within it, one the client holds nameless is named by his mark.
 do

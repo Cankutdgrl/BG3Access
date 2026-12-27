@@ -133,7 +133,25 @@ function M.sides(actorId,ids)
     end
     return out
 end
-function M.snapshot(actor,user,sequence,story,quests,regions,sides)
+-- Of the remembered things the client asks about (h.askGone), which are no longer in the world:
+-- true for one that does not exist, is off stage, held invisible or in an inventory; false for
+-- one still there. The client is not always told: the owlbear cub, off stage on the server since
+-- it left for the camp, stood on the client where it was last seen (2026-12-27).
+function M.gone(ids)
+    local out={}
+    for i=1,math.min(#ids,64) do
+        local id=ids[i]
+        if type(id)=="string" then
+            local entity=soft(function() return Ext.Entity.Get(id) end)
+            if entity then
+                out[id]=soft(function() return entity.OffStage end)~=nil or soft(function() return entity.Invisibility end)~=nil
+                    or soft(function() return entity.InventoryMember.Inventory end)~=nil
+            else out[id]=soft(function() return Osi.Exists(id)==0 end)==true end
+        end
+    end
+    return out
+end
+function M.snapshot(actor,user,sequence,story,quests,regions,sides,gone)
     if not actor then return nil end
     local owner=soft(function() return actor.ServerCharacter.UserID end)
     local partyUser=soft(function() return actor.PartyMember.UserId end)
@@ -260,6 +278,7 @@ function M.snapshot(actor,user,sequence,story,quests,regions,sides)
     if quests then out.questSteps=M.questSteps(actor,quests) end
     if regions then out.regions=M.regions(regions) end
     if sides then out.sides=M.sides(uuid(actor),sides) end
+    if gone then out.gone=M.gone(gone) end
     out.sightRange=soft(function() return actor.SightData.Sight end)
         or soft(function() return actor.Sight.Sight end)
     if viewshed then
@@ -590,7 +609,8 @@ function M.listen()
         if type(request)~="table" or type(request.actor)~="string" or type(request.sequence)~="number" then return end
         local ok,snapshot=pcall(M.snapshot,Ext.Entity.Get(request.actor),event.UserID,request.sequence,request.story==true,
             type(request.quests)=="table" and request.quests or nil,type(request.regions)=="table" and request.regions or nil,
-            type(request.sides)=="table" and request.sides or nil)
+            type(request.sides)=="table" and request.sides or nil,
+            type(request.gone)=="table" and request.gone or nil)
         if not ok then
             M.error=tostring(snapshot)
             if M.error~=M.reportedError then Ext.Utils.PrintError("[a11y] world sight: "..M.error); M.reportedError=M.error end
