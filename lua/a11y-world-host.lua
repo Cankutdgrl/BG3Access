@@ -515,6 +515,7 @@ function M.new()
         h.addMinimapPeople(snapshot)
         if h.noteSeen then h.noteSeen(snapshot.entities) end
         h.states=type(snapshot.states)=="table" and snapshot.states or {}
+        h.game=type(snapshot.minigame)=="table" and snapshot.minigame or nil
         if type(snapshot.storyItems)=="table" then h.storyItems={level=h.level,list=snapshot.storyItems} end
         if type(snapshot.questSteps)=="table" then
             local set={}
@@ -1176,6 +1177,14 @@ function M.new()
         h.lastPath.durationMs=(h.time()-began)*1000
         return ok and result or nil
     end
+    -- The minigame that waits or runs, as the last sight snapshot told it: false when there is
+    -- none, nil while no snapshot of the last 3 s says (a load, a level change).
+    function h.minigame()
+        if h.time()-h.sightAt>3 then return nil end
+        return h.game or false
+    end
+    function h.positionOf(id) return vec(soft(function() return Ext.Entity.Get(id).Transform.Transform.Translate end)) end
+    function h.nameOf(id) return soft(function() return _G.Nav.nameOf(Ext.Entity.Get(id)) end) end
     -- While the character is hidden (the game's SNEAKING status), what a spot would be like for
     -- it: the light there (Obscurity 1 clear, 2 lightly, 3 heavily obscured, as the cursor's sun
     -- shows it) and, for each creature not on our side within the sneak cones' 30 m, whether the

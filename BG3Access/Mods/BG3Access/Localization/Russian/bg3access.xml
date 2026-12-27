@@ -1177,6 +1177,24 @@
   <content contentuid="BG3AccessCombatThreatRanged" version="1">Дальний бой: [1]</content>
   <content contentuid="BG3AccessWorldBindingcombatThreat" version="1">Кто достанет до точки</content>
   <content contentuid="BG3AccessWorldBindingkeyHelp" version="1">Назвать клавиши</content>
+  <content contentuid="BG3AccessWorldBindingminigameHelp" version="1">Объяснить мини-игру</content>
+  <content contentuid="BG3AccessMinigameNone" version="1">Здесь нет мини-игры, которая ждёт или идёт</content>
+  <content contentuid="BG3AccessMinigameAgain" version="1">[1] повторяет это объяснение</content>
+  <content contentuid="BG3AccessMinigameOnlyPlayer" version="1">Играть может только [1]</content>
+  <content contentuid="BG3AccessMinigameChaseWaits" version="1">Игра ждёт, когда вы её начнёте: погоня за курицей</content>
+  <content contentuid="BG3AccessMinigameChaseWaitsAgain" version="1">Погоня за курицей ждёт, когда вы её начнёте. [1] объясняет её</content>
+  <content contentuid="BG3AccessMinigameChaseGoalCub" version="1">Прогоните совомедвежонка между двумя столбами за 60 секунд</content>
+  <content contentuid="BG3AccessMinigameChaseGoalBird" version="1">Прогоните курицу между двумя столбами за 60 секунд</content>
+  <content contentuid="BG3AccessMinigameChaseBlocked" version="1">Сейчас игра не может начаться: на площадке стоит кто-то ещё из вашего отряда</content>
+  <content contentuid="BG3AccessMinigameChaseAlone" version="1">Играть нужно без остальных. Отделите своего персонажа клавишей группы самой игры, G, если вы её не меняли, и оставьте остальных подальше от площадки</content>
+  <content contentuid="BG3AccessMinigameChaseAlonePad" version="1">Играть нужно без остальных. Отделите своего персонажа: левый триггер открывает строку отряда, затем Y на персонаже. Оставьте остальных подальше от площадки</content>
+  <content contentuid="BG3AccessMinigameChaseBeginCub" version="1">Затем подойдите к совомедвежонку с северо-востока. Там игра начнётся</content>
+  <content contentuid="BG3AccessMinigameChaseBeginBird" version="1">Затем встаньте чуть южнее гоблинки, которая ведёт игру. Там игра начнётся</content>
+  <content contentuid="BG3AccessMinigameChaseSounds" version="1">Во время игры животное быстро тикает, а проход между столбами звучит медленно</content>
+  <content contentuid="BG3AccessMinigameChasePush" version="1">Когда вы подходите близко, животное отбегает на несколько шагов прямо от вас и останавливается. Подходите со стороны, противоположной столбам, и сразу идите за ним</content>
+  <content contentuid="BG3AccessMinigameChaseTipCub" version="1">Совет: [1] ставит курсор на совомедвежонка. Затем переведите своего персонажа на сторону, противоположную столбам</content>
+  <content contentuid="BG3AccessMinigameChaseTipBird" version="1">Совет: [1] ставит курсор на курицу. Затем переведите своего персонажа на сторону, противоположную столбам</content>
+  <content contentuid="BG3AccessMinigameChaseTipPad" version="1">Совет: ведите левым стиком так, чтобы животное оставалось между вами и столбами</content>
   <content contentuid="BG3AccessPadChord" version="1">[1] + [2]</content>
   <content contentuid="BG3AccessPadBothTriggers" version="1">оба триггера</content>
   <content contentuid="BG3AccessKeysCursor" version="1">[1], двигать курсор</content>

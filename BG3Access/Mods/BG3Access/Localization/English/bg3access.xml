@@ -1177,6 +1177,24 @@
   <content contentuid="BG3AccessCombatThreatRanged" version="1">Ranged: [1]</content>
   <content contentuid="BG3AccessWorldBindingcombatThreat" version="1">Who can reach the spot</content>
   <content contentuid="BG3AccessWorldBindingkeyHelp" version="1">Name the keys</content>
+  <content contentuid="BG3AccessWorldBindingminigameHelp" version="1">Explain the minigame</content>
+  <content contentuid="BG3AccessMinigameNone" version="1">No minigame is waiting or running here</content>
+  <content contentuid="BG3AccessMinigameAgain" version="1">[1] says this again</content>
+  <content contentuid="BG3AccessMinigameOnlyPlayer" version="1">Only [1] can play it</content>
+  <content contentuid="BG3AccessMinigameChaseWaits" version="1">A game is waiting for you to begin it: the chicken chase</content>
+  <content contentuid="BG3AccessMinigameChaseWaitsAgain" version="1">The chicken chase is waiting for you to begin it. [1] explains it</content>
+  <content contentuid="BG3AccessMinigameChaseGoalCub" version="1">Drive the owlbear cub between the two posts within 60 seconds</content>
+  <content contentuid="BG3AccessMinigameChaseGoalBird" version="1">Drive the chicken between the two posts within 60 seconds</content>
+  <content contentuid="BG3AccessMinigameChaseBlocked" version="1">It cannot begin now: someone else of your party is on the course</content>
+  <content contentuid="BG3AccessMinigameChaseAlone" version="1">You have to play alone. Ungroup your character with the game's group key, G unless you changed it, and leave the others well away from the course</content>
+  <content contentuid="BG3AccessMinigameChaseAlonePad" version="1">You have to play alone. Split your character off: left trigger for the party line, then Y on the character. Leave the others well away from the course</content>
+  <content contentuid="BG3AccessMinigameChaseBeginCub" version="1">Then walk up to the owlbear cub, on its northeast side. The game begins there</content>
+  <content contentuid="BG3AccessMinigameChaseBeginBird" version="1">Then walk to the south of the goblin who runs the game. The game begins there</content>
+  <content contentuid="BG3AccessMinigameChaseSounds" version="1">While it runs, the animal ticks quickly and the gap between the posts sounds slowly</content>
+  <content contentuid="BG3AccessMinigameChasePush" version="1">Come close and the animal runs a few steps straight away from you, then stops. Come from the side away from the posts, and follow at once</content>
+  <content contentuid="BG3AccessMinigameChaseTipCub" version="1">Tip: [1] puts the cursor on the owlbear cub. Then move your character to its side away from the posts</content>
+  <content contentuid="BG3AccessMinigameChaseTipBird" version="1">Tip: [1] puts the cursor on the chicken. Then move your character to its side away from the posts</content>
+  <content contentuid="BG3AccessMinigameChaseTipPad" version="1">Tip: steer with the left stick so that the animal stays between you and the posts</content>
   <content contentuid="BG3AccessPadChord" version="1">[1] + [2]</content>
   <content contentuid="BG3AccessPadBothTriggers" version="1">both triggers</content>
   <content contentuid="BG3AccessKeysCursor" version="1">[1], move the cursor</content>

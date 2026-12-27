@@ -68,6 +68,8 @@ local ORDER = {
     { name = "a11y-notices", global = "Notices" },
     { name = "a11y-world-keys", global = "WorldKeys" },
     { name = "a11y-world-audio", global = "WorldAudio" },
+    -- The game's small games in the world: what waits or runs, how it is played, its sounds.
+    { name = "a11y-minigames", global = "Minigames" },
     { name = "a11y-world", global = "WorldCore" },
     { name = "a11y-shown", global = "Shown" },
     { name = "a11y-world-frontier", global = "WorldFrontier" },

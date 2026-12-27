@@ -18,6 +18,8 @@ local EXTRA = {
     { name = "a11y-log", global = "Log" },
     -- Who the game never shows, for this side's sight as for the client's lists.
     { name = "a11y-shown", global = "Shown" },
+    -- Which minigame waits or runs, from the story's flags.
+    { name = "a11y-minigames", global = "Minigames" },
 }
 
 local ENV = _ENV

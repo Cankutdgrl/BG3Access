@@ -96,6 +96,8 @@ map, the inventory, camp, rewards, reactions and every other screen the mod read
   mods' windows.
 - Ctrl+F1: name the keys that matter here: a window's own, or the world's short list, with the
   fight's keys added in a fight.
+- Ctrl+F2: explain the minigame that waits for you or runs, such as the goblins' chicken chase:
+  how it begins, what to do and what its sounds mean. It is said once by itself when a game waits.
 
 Inside a screen every key that types a letter in your layout searches, so the game's own
 letter keys do nothing there. The other way to each:
@@ -407,6 +409,7 @@ On menus and game screens:
 - Back + X: read the button prompts on the screen.
 - LT + RT together: name the keys that matter here, as Ctrl+F1 does. B + LT + RT:
   name every B and Back chord.
+- Back + d-pad up: explain the minigame that waits or runs, as Ctrl+F2 does.
 - Back + Y: the game's own Back.
 - The party line (LT): d-pad up and down walk the characters, summons and familiars among
   them. Left and right walk the character's row: its resources and spell slots, then its
