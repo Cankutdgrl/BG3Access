@@ -46,10 +46,8 @@ M.defaults={
     -- Not numpad 5 as well: mod keys stay off the numpad, NVDA's own (the player's rule).
     bind("position","Announce cursor position",{"K"}),
     bind("partyPosition","Announce character position",{"K"},1),
-    -- Two actions on what the player touched last, the scanner's object or the spot (a11y-world
-    -- touch): Enter walks there and uses it, Backspace only walks, I opens the game's menu for
-    -- it (the player's rule, 2026-12-19). Delete, Shift+Delete and Shift+I are free.
-    bind("menuReview","Game menu for the target",{"I"}),
+    -- Match the graph's left and right clicks on the last scanner or cursor target.
+    bind("menuReview","Game menu for the target",{"BACKSPACE"}),
     bind("stopWalk","Stop walking",{"BACKSPACE"},1),
     -- With the camera following the cursor, Q and E turn the view too; this brings it back
     -- north (WrathAccess's Alt+R; Shift+C, beside C that brings the cursor home).
@@ -58,11 +56,11 @@ M.defaults={
     -- (the player's wish, 2026-12-13). End, beside Delete (the player's choice that day): the
     -- game has it only as the second camera rotate key, and the mod holds the camera north.
     bind("howFar","How far to the target",{"END"}),
-    bind("interactCursor","Walk to and use the target",{"RETURN"}),
+    bind("interactCursor","Walk to and use the target",{"RETURN","I"}),
     -- With some targets of several taken (Magic Missile, Sleep): cast with those, the game's
-    -- "cast anyway". I is the game menu.
+    -- "cast anyway".
     bind("castNow","Cast with the targets chosen",{"RETURN"},1),
-    bind("move","Walk to the target",{"BACKSPACE"}), bind("recenter","Recenter on character",{"C"}),
+    bind("move","Walk to the target",{"DELETE"}), bind("recenter","Recenter on character",{"C"}),
     bind("where","Where am I",{"Z"}), bind("describe","Describe review target",{"X"}),
     bind("describePlace","Describe current place",{"X"},1),
     bind("enemies","Review enemies",{"PERIOD"},0,true),
@@ -146,7 +144,7 @@ local function scannerA(id) return {id=id,chord=M.padChord("A"),scanner=true} en
 -- Both layouts.
 M.pad={
     pad("subcategoryNext","B","RIGHTSHOULDER"), pad("subcategoryPrevious","B","LEFTSHOULDER"),
-    -- B + A walks only, as Backspace does.
+    -- B + A walks only, as Delete does.
     scannerA("interactCursor"), pad("move","B","A"), pad("describe","B","Y"),
     pad("menuReview","B","X"), pad("exits","B","RIGHTSTICK"), pad("objects","B","BACK"), pad("reviewToCursor","B","LEFTSTICK"),
     pad("settings","B","START"), pad("combatThreat","B","LEFTTRIGGER"),

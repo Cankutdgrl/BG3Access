@@ -240,7 +240,7 @@ function M.new(host,keys,audio,combat,field,minigames)
         for _,item in ipairs(n.items) do if item.id==n.selected then return item end end
         for _,item in ipairs(n.looted or {}) do if item.id==n.selected then return item end end
     end
-    -- What Enter and Backspace act on: what the player touched last, the scanner's object
+    -- What Enter and Delete act on: what the player touched last, the scanner's object
     -- ("scanner": Page Up and Down, the quick lists, period and comma while aiming) or the
     -- spot ("spot": W, A, S, D and their steps, the surface keys; on the pad the left stick,
     -- the game's own target, its A). Only the player's own moves count: the camera the game
@@ -892,14 +892,14 @@ function M.new(host,keys,audio,combat,field,minigames)
             speak(T("UnexploredOrBlocked", "Unexplored or blocked")); return
         end
         -- Enter on it (interact, no guide): the passage is used at the walk's end, with no walk
-        -- on from the far side. Backspace (guide) only walks there.
+        -- on from the far side. Delete (guide) only walks there.
         local exitPassage=not guide and opening and portal and item.passage and {id=item.passage,name=host.passageName and host.passageName(item.passage),
             position=copy(ground),count=1,final=true}
         if exitPassage and distance(n.actor.position,ground)<=PASSAGE_AT then
             what.route="passage"; what.passage=item.passage; journal("walk",what); usePassage(exitPassage); release(); return
         end
         -- Delete on a marker (unexplored space, an exit, a place) goes onto its very ground, as
-        -- Home and Backspace do: within the marker's nearness it stopped a few metres aside (the
+        -- Home and Delete do: within the marker's nearness it stopped a few metres aside (the
         -- player's wish, 2026-12-12). I keeps that nearness, and a person stays approached.
         local exact=guide and opening and not item.questMarker
         if exact then ground=groundNear(ground) or ground end
@@ -1543,7 +1543,7 @@ function M.new(host,keys,audio,combat,field,minigames)
         release()
     end
     -- The two actions on one target (the touched pointer, touch above):
-    -- Enter (pad: A after a scanner step) walks there and uses it, Backspace (pad: B + A) only
+    -- Enter or I (pad: A after a scanner step) walks there and uses it, Delete (pad: B + A) only
     -- walks. What the scanner touched is its selection; the spot is the object under the
     -- cursor, else the ground there.
     local function touchedItem()
@@ -1641,7 +1641,7 @@ function M.new(host,keys,audio,combat,field,minigames)
     -- is kept while the map stays open (Tab to the waypoints and back); opened again, it starts at
     -- the character. Enter on a waypoint travels by the waypoint row;
     -- elsewhere it puts the world cursor there and closes the map.
-    -- Backspace walks there (in a fight, the fight's own walk).
+    -- Delete walks there (in a fight, the fight's own walk).
     -- On the pad the map cursor is the game's centre cursor (actor.mapLookat), the bare d-pad
     -- cycles, B + A walks, and A and Y stay the game's (its waypoint list and travel).
     -- Elsewhere in this file n.map changes: spatial (bearings from the map cursor), refresh (the
@@ -1778,7 +1778,7 @@ function M.new(host,keys,audio,combat,field,minigames)
             -- carries the character's.
             local spot=groundNear(point,math.huge)
             if n.config.cameraFollows==true and away>CAMERA_REACH then
-                speak(F("MapBeyondReach","%s from the character, beyond the camera's reach; Backspace walks there",length(away)))
+                speak(F("MapBeyondReach","%s from the character, beyond the camera's reach. Press %s to walk there",length(away),n.keysFor("move")))
                 result={refused="beyond reach",away=away}
             elseif not spot then
                 speak(T("MapNoGround","No walkable ground there"))
@@ -1803,7 +1803,7 @@ function M.new(host,keys,audio,combat,field,minigames)
         if id=="interactCursor" then
             result=mapEnter()
         elseif id=="move" then
-            -- In a fight Backspace is the fight's own walk (the game's movement and its cost), as
+            -- In a fight Delete is the fight's own walk (the game's movement and its cost), as
             -- in the world: toward a quest target across a long room while the fight goes on.
             if n.actor.combat and combat then return false end
             local item
@@ -1930,13 +1930,13 @@ function M.new(host,keys,audio,combat,field,minigames)
         {key="hideTargetless",label="Hide quests without a target",boolean=true},
         -- Off by default: a place's name can tell what waits there (the no-spoilers rule).
         {key="placeNames",label="Names of unexplored places",boolean=true},
-        -- On by default (the player's choice, 2026-12-13): a walk of the mod (Backspace,
+        -- On by default (the player's choice, 2026-12-13): a walk of the mod (Delete,
         -- Delete, the quest guide, an unexplored place) whose way runs through a passage the
         -- game does not route through uses it at the near end and goes on from the far side.
         -- Off, the walk stops there, as it did before.
         {key="usePassages",label="Go through passages on the way",boolean=true},
         {key="autoJump",label="Jump across gaps on the way",boolean=true},
-        -- On by default (the player's choice, 2026-12-23): in a fight Enter and Backspace say
+        -- On by default (the player's choice, 2026-12-23): in a fight Enter and Delete say
         -- first what they would do, and the same press again does it (a11y-combat, c.confirm).
         {key="confirmBattle",label="Movement keys ask for confirmation in battle",boolean=true},
         {key="rememberSeen",label="Remember seen objects",boolean=true},
@@ -2370,7 +2370,7 @@ function M.new(host,keys,audio,combat,field,minigames)
             -- the readied action on it); after a move of the spot, what Enter at the cursor was.
             local fightId=id
             if id=="interactCursor" and n.touched=="scanner" then fightId="interactReview" end
-            -- Backspace after a scanner step walks toward that object, to the end of the game's
+            -- Delete after a scanner step walks toward that object, to the end of the game's
             -- route to it, checked first (two presses); a spot the cursor rested on was checked
             -- when it settled (previewed: one press).
             local spot,spotRoute=copy(n.cursor),nil
@@ -2472,7 +2472,7 @@ function M.new(host,keys,audio,combat,field,minigames)
             switch("subcategory",#subs,id=="subcategoryNext" and 1 or -1)
             browse(1,nil,E(subs[n.subcategory]),true)
         elseif id=="recenter" then
-            -- The cursor's own move: Enter and Backspace act at the character now, not on the
+            -- The cursor's own move: Enter and Delete act at the character now, not on the
             -- scanner's object of before (review of #17, 2026-12-22).
             recenter(); touch("spot"); speak(T("CursorAtCharacter", "Cursor at character")..", "..spatial(n.cursor,n.actor.position))
         elseif id=="position" then
@@ -2491,7 +2491,7 @@ function M.new(host,keys,audio,combat,field,minigames)
                 --
                 -- A quest target, or an object with no ground at it, takes the end of the game's
                 -- own route instead: the nearest point the party can actually be brought to
-                -- (2026-11-28: on the captive's pod, 2.3 m above its floor, Backspace said "no
+                -- (2026-11-28: on the captive's pod, 2.3 m above its floor, Delete said "no
                 -- path"). The scanner then searches around where the party will stand.
                 local spot=not item.questMarker and groundNear(item.position)
                 -- In a fight the spot must be one the game can walk to: an enemy on a gallery
@@ -2519,7 +2519,7 @@ function M.new(host,keys,audio,combat,field,minigames)
                 n.followWalk=nil
                 -- On the pad the cursor is the layer's own until the stick or the camera moves,
                 -- as after a flick (padStep). In a fight the game's hover goes there too, so the
-                -- game's own A walks to it, as Backspace does: a metre short of the item, on the
+                -- game's own A walks to it, as Delete does: a metre short of the item, on the
                 -- character's side, since A on the item itself is its action (none on an ally).
                 local actor=n.actor
                 if actor and actor.keyboard==false then
@@ -3265,7 +3265,7 @@ function M.new(host,keys,audio,combat,field,minigames)
                 -- (heard 2026-12-04).
                 -- In a fight, a reachable resting place is the planned spot, with an action
                 -- readied or not (2026-12-06): a target's preview then answers from there
-                -- (a11y-combat's planSpot, the pad's first Backspace). Resting on the character
+                -- (a11y-combat's planSpot, the pad's first Delete). Resting on the character
                 -- gives it up.
                 -- With an action readied that is used at the ground (Jump), the resting place is
                 -- where it goes, not a walk: no planned spot and no route; a11y-combat's restAt
@@ -3283,7 +3283,7 @@ function M.new(host,keys,audio,combat,field,minigames)
                     -- After a step it follows the cell readout instead of cutting it off. A hazard
                     -- the walk there ends in or crosses follows, where it can still change the
                     -- choice (WH40KRTAccess's path preview).
-                    -- Said here, so with the confirmation off Backspace on this spot walks at once
+                    -- Said here, so with the confirmation off Delete on this spot walks at once
                     -- (a11y-combat planMove), while all this still holds.
                     n.previewedAt={point=copy(n.cursor),from=copy(n.actor.position),actor=n.actor.id,movement=n.actor.movement,
                         turn=combat and combat.turnKey}

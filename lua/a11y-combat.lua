@@ -539,7 +539,7 @@ function M.new(host)
         return true
     end
     -- "Movement keys ask for confirmation in battle" (c.asks, the world's setting, on by
-    -- default; the player's rule, 2026-12-23): every Enter and Backspace that does something in a
+    -- default; the player's rule, 2026-12-23): every Enter and Delete that does something in a
     -- fight says first what it would do, and the same press again does it. A guard against a
     -- press by accident and against acting on a preview heard for another place, so it asks beside
     -- the target as well. The answer holds for this turn, this spot, this movement and this
@@ -839,7 +839,7 @@ function M.new(host)
 
     -- The planned spot (Rogue Trader Access's "desired position"; docs/combat.md, "Targeting"):
     -- where the cursor came to rest in a fight with nothing readied (the pad's stick, W, A, S, D)
-    -- or the first Backspace planted a reachable move. While it stands, a target's preview is
+    -- or the first Delete planted a reachable move. While it stands, a target's preview is
     -- the game's answer from there; it goes when the character moves, the turn passes or the
     -- fight ends.
     -- The walk there is checked by the game's own move preview, as a sighted player's cursor
@@ -1147,7 +1147,7 @@ function M.new(host)
         say(v == "ok" and previewText(p) or refusalText(p), false)
     end
 
-    -- First Backspace plans, the second walks (RTAccess). Returns true when it consumed the key.
+    -- First Delete plans, the second walks (RTAccess). Returns true when it consumed the key.
     local function planMove(ctx)
         local s = c.state
         if not s or not s.inCombat or not ctx or not ctx.cursor or not ctx.route then return false end
@@ -1343,9 +1343,9 @@ function M.new(host)
 
     -- Returns true when the key was handled here (the world then does nothing more).
     function c.action(id, ctx)
-        -- Enter and Backspace each take back what the other's first press said, so the second press
-        -- does what was heard last: after a Backspace, Enter's question about an attack was
-        -- followed by a Backspace that set off at once (2026-12-28).
+        -- Enter and Delete each take back what the other's first press said, so the second press
+        -- does what was heard last: after a Delete, Enter's question about an attack was
+        -- followed by a Delete that set off at once (2026-12-28).
         if id ~= "interactReview" and id ~= "interactCursor" then c.asked = nil
         else c.plan = nil; c.partial = nil end
         if id == "move" then c.approach = nil end
@@ -1435,7 +1435,8 @@ function M.new(host)
                 q.use, q.zone, q.key = true, zone, c.armed.key
                 return true
             end
-            if id == "move" then
+            if id == "menuReview" or id == "move" then
+                -- A right click cancels targeting before it can open a menu.
                 -- The game drops the readied slot a moment after its cancel command; until it
                 -- has, the slot is not read as readied anew (tick).
                 c.cancelled = { key = c.armed.key, at = host.time() }

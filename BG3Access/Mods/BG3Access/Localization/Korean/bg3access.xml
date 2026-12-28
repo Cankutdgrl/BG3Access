@@ -1340,7 +1340,7 @@
   <content contentuid="BG3AccessMapWorldCursorThere" version="1">월드 커서 위치: [1]</content>
   <content contentuid="BG3AccessMapWorldCursorAway" version="1">월드 커서를 그곳에 놓음, 캐릭터로부터 [1]</content>
   <content contentuid="BG3AccessMapNoGround" version="1">그곳에는 걸을 수 있는 지면이 없습니다</content>
-  <content contentuid="BG3AccessMapBeyondReach" version="1">캐릭터로부터 [1], 카메라 범위 밖입니다. Backspace를 누르면 그곳으로 이동합니다</content>
+  <content contentuid="BG3AccessMapBeyondReach" version="2">캐릭터로부터 [1], 카메라 범위 밖입니다. [2] 키를 누르면 그곳으로 이동합니다.</content>
   <content contentuid="BG3AccessMapCursorAtCentre" version="1">지도 중앙</content>
   <content contentuid="BG3AccessMapEdge" version="1">지도 끝</content>
   <content contentuid="BG3AccessMapCloseFailed" version="1">지도가 닫히지 않았습니다. Esc를 누르면 닫힙니다</content>

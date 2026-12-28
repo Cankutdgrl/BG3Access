@@ -99,14 +99,14 @@ local approach=fixture(); local approachTarget
 approach.host.path=function(_,_,_,target)
     approachTarget=target; return {reached=true,cost=1,destination={0,0,1}}
 end
-approach.key("PAGEDOWN"); approach.key("HOME"); approach.key("BACKSPACE")
+approach.key("PAGEDOWN"); approach.key("HOME"); approach.key("DELETE")
 check(approachTarget=="door" and #approach.acted==1 and approach.acted[1].position[3]==1
     and approach.acted[1].move and not approach.acted[1].target,
     "walking to an object uses its approach point without activating it")
 -- An unexplored opening lies beyond the party's sight, at the edge of the fog. Walking to it
--- (Backspace with the cursor on it) or pressing I on it goes there on the game's path, even
+-- (Delete with the cursor on it) or pressing I on it goes there on the game's path, even
 -- though its ground is not yet seen; I never tries to "use" it.
-for _,keyName in ipairs({"BACKSPACE","RETURN"}) do
+for _,keyName in ipairs({"DELETE","RETURN"}) do
     local fog=fixture()
     fog.items[#fog.items+1]={id="frontier/1:1",name="Unexplored boundary",kind="unexplored",marker=true,position={9,0,0},visible=true}
     fog.block(true)
@@ -114,15 +114,15 @@ for _,keyName in ipairs({"BACKSPACE","RETURN"}) do
     fog.key("PAGEUP",2)
     check((fog.spoken[#fog.spoken] or ""):find("^Unexplored, Unexplored boundary"),
         "the Unexplored category names itself with its first opening: "..tostring(fog.spoken[#fog.spoken]))
-    if keyName=="BACKSPACE" then fog.key("HOME") end
+    if keyName=="DELETE" then fog.key("HOME") end
     fog.key(keyName)
     local a=fog.acted[1]
     check(a and a.move and not a.target and a.position[1]==9,
         keyName.." walks to an unexplored opening beyond sight: "..tostring(fog.spoken[#fog.spoken]))
 end
--- Delete goes onto a marker's very ground, as Home and Backspace do; I stops within its
+-- Delete goes onto a marker's very ground, as Home and Delete do; I stops within its
 -- nearness (the player's wish, 2026-12-12).
-for _,keyName in ipairs({"BACKSPACE","RETURN"}) do
+for _,keyName in ipairs({"DELETE","RETURN"}) do
     local g=fixture()
     g.items[#g.items+1]={id="frontier/2:2",name="Unexplored boundary",kind="unexplored",marker=true,near=3,position={9,0,0},visible=true}
     local resolve=g.host.resolve
@@ -134,7 +134,7 @@ for _,keyName in ipairs({"BACKSPACE","RETURN"}) do
     g.host.reach=function(_,to,_,_,near) asked={to=to,near=near}
         return {reached=true,cost=9,destination={to[1],to[2],to[3]}} end
     g.key("PAGEUP",2); g.key(keyName)
-    if keyName=="BACKSPACE" then
+    if keyName=="DELETE" then
         check(asked and asked.near==nil and asked.to[1]==9,"Delete walks onto the marker's own ground: near "..tostring(asked and asked.near))
     else
         check(asked and asked.near==3,"I keeps the marker's nearness: "..tostring(asked and asked.near))
@@ -178,7 +178,7 @@ check(said():find("No objects in this category",1,true),"with nothing in range t
 local staleApproach=fixture(); staleApproach.key("PAGEDOWN"); staleApproach.key("HOME")
 staleApproach.items[1].visible=false; local staleTarget
 staleApproach.host.path=function(_,_,_,target) staleTarget=target; return {reached=false} end
-staleApproach.key("BACKSPACE")
+staleApproach.key("DELETE")
 check(not staleTarget and #staleApproach.acted==0,"stale objects cannot supply a movement target")
 local onlyV=fixture(); onlyV.key("M")
 check((onlyV.spoken[#onlyV.spoken] or ""):find("No objects in this category",1,true),"M does not list doors or exits; only V does")
@@ -375,8 +375,8 @@ do
     said=q.spoken[#q.spoken] or ""
     check(said:find("Cursor on Captive, nearest reachable point, 3.0 metres from it",1,true),
         "the cursor goes to the nearest reachable point of a quest target: "..said)
-    q.key("BACKSPACE")
-    check(#q.acted==2 and q.acted[2].move and q.acted[2].position[3]==5,"and Backspace walks the party there")
+    q.key("DELETE")
+    check(#q.acted==2 and q.acted[2].move and q.acted[2].position[3]==5,"and Delete walks the party there")
     q.key("PAGEDOWN")
     said=q.spoken[#q.spoken] or ""
     check(said:find("Escape the Nautiloid, Reach the helm. Helm",1,true) and said:find("2 of 2",1,true),
@@ -420,9 +420,9 @@ f.key("PAGEDOWN"); check(f.nav.selected=="door" and f.nav.cursor[3]==0,"review c
 f.key("HOME"); check(f.nav.cursor[3]==2,"explicit transfer moves exploration cursor")
 f.key("PERIOD"); check(f.nav.selected=="upper" and f.spoken[#f.spoken]:find("above 6.0",1,true),"overlapping floor is spoken as above")
 f.key("C"); f.key("COMMA",2); check(f.nav.cursor[2]==6,"Ctrl comma moves up a floor")
-f.route({reached=false,cost=0}); f.key("BACKSPACE"); check(#f.acted==0,"partial path never dispatches movement on another floor")
+f.route({reached=false,cost=0}); f.key("DELETE"); check(#f.acted==0,"partial path never dispatches movement on another floor")
 f.key("PERIOD",2); check(f.nav.cursor[2]==0,"Ctrl period moves down a floor")
-f.route({reached=true,cost=2}); f.key("BACKSPACE"); check(#f.acted==1 and f.acted[1].move,"complete path dispatches explicit movement")
+f.route({reached=true,cost=2}); f.key("DELETE"); check(#f.acted==1 and f.acted[1].move,"complete path dispatches explicit movement")
 f.key("V"); f.items[1].visible=false; f.key("RETURN"); check(#f.acted==1,"stale target rechecked before interaction")
 f.items[1].visible=true; f.key("V"); f.key("RETURN"); f.key("RETURN",0,true); check(#f.acted==2,"activation repeat does not repeat action")
 f.key("C"); f.hold("W"); check(f.nav.cursor[3]>0 and near(f.nav.cursor[3],f.nav.config.speed*0.02),"continuous cursor uses seconds and metres")
@@ -438,7 +438,7 @@ local tappedZ=tap.nav.cursor[3]; tap.tick()
 check(tap.nav.cursor[3]==tappedZ,"released movement taps do not continue moving on later ticks")
 f.tick(0.02); check(near(f.nav.cursor[3],1.524),"held step respects initial repeat delay")
 f.unhold(); f.key("O",3); f.key("C"); f.block(true); f.hold("W"); check(near(f.nav.cursor[3],1.524),"grid cursor may inspect blocked cells")
-f.unhold(); f.key("BACKSPACE"); check(#f.acted==2,"blocked grid cell cannot move actor")
+f.unhold(); f.key("DELETE"); check(#f.acted==2,"blocked grid cell cannot move actor")
 f.key("COMMA",2); check(f.nav.cursor[2]==0,"cannot switch to unseen or blocked floor")
 f.block(false); f.key("COMMA",2); check(f.nav.cursor[2]==6,"floor browsing works in step overlay")
 f.key("M",3); local before=f.nav.cursor[3]; f.hold("W"); check(f.nav.cursor[3]==before,"settings do not move world cursor")
@@ -857,11 +857,11 @@ do
     end
     local final=hop.acted[#hop.acted]
     check(hops>=3 and final.position[3]>=97,"hop after hop until a route reaches the target: "..hops.." orders, last at "..final.position[3])
-    -- The same for a walk to the cursor (Backspace): it goes on toward the cursor's point, not
+    -- The same for a walk to the cursor (Delete): it goes on toward the cursor's point, not
     -- toward the end of its first hop (live 2026-12-14: it "arrived" there, 88 m short).
     local cur=fixture()
     cur.host.path=hop.host.path
-    cur.tick(1); cur.nav.cursor={0,0,100}; cur.key("BACKSPACE")
+    cur.tick(1); cur.nav.cursor={0,0,100}; cur.key("DELETE")
     local cursorHops=1
     for _=1,6 do
         local last=cur.acted[#cur.acted]
@@ -880,14 +880,14 @@ do
         if d>45 or to[1]>-5 then return {reached=false} end
         return {reached=true,cost=d,destination={to[1],to[2],to[3]}}
     end
-    fan.tick(1); fan.nav.cursor={0,0,100}; fan.key("BACKSPACE")
+    fan.tick(1); fan.nav.cursor={0,0,100}; fan.key("DELETE")
     local side=fan.acted[#fan.acted]
     check(side and side.move and side.position[1]<-5 and side.position[3]>30 and (fan.spoken[#fan.spoken] or ""):find("Moving toward it",1,true),
         "with the straight line blocked a hop off to one side is walked: "..(fan.spoken[#fan.spoken] or ""))
     -- A hop that stands still on the way goes on from where the character stands.
     local stall=fixture()
     stall.host.path=hop.host.path
-    stall.tick(1); stall.nav.cursor={0,0,100}; stall.key("BACKSPACE")
+    stall.tick(1); stall.nav.cursor={0,0,100}; stall.key("DELETE")
     local orders=#stall.acted
     stall.actor({context="A/player",position={0,0,15},entity="player",name="Player",combat=false})
     for _=1,25 do stall.tick(0.2) end
@@ -918,7 +918,7 @@ end
 do
     local g=fixture()
     g.host.path=function() return {reached=true,cost=30,destination={0,0,30}} end
-    g.tick(1); g.key("PAGEDOWN"); g.key("HOME"); g.key("BACKSPACE")
+    g.tick(1); g.key("PAGEDOWN"); g.key("HOME"); g.key("DELETE")
     local before=#g.acted
     g.hold("W"); g.unhold()
     check(#g.acted==before+1 and g.acted[#g.acted].position[3]==0 and (g.spoken[#g.spoken] or ""):find("Stopped",1,true),
@@ -970,7 +970,7 @@ do
         for i=1,8 do local f=i/8; nodes[i]={from[1]+(to[1]-from[1])*f,0,from[3]+(to[3]-from[3])*f} end
         return {reached=true,cost=d,destination={to[1],to[2],to[3]},nodes=nodes}
     end
-    g.tick(1); g.nav.cursor={0,0,40}; g.key("BACKSPACE")
+    g.tick(1); g.nav.cursor={0,0,40}; g.key("DELETE")
     local orders=#g.acted
     check(g.acted[orders].position[3]==40,"the walk orders the route's end")
     for x=5,110,5 do
@@ -1127,7 +1127,7 @@ for _,case in ipairs({{"locked","it is locked"},{"refused","The passage did not 
     g.host.path=function() return {reached=false} end
     local heard
     g.host.actChecked=function(_,_,_,done,said) heard=said; done(true) end
-    g.tick(1); g.key("PAGEDOWN",2); g.key("BACKSPACE")
+    g.tick(1); g.key("PAGEDOWN",2); g.key("DELETE")
     local before=#g.spoken
     check(heard and (g.spoken[before] or ""):find("Going through wooden hatch",1,true),"the passage is used: "..tostring(g.spoken[before]))
     heard(case[1]); g.tick(0.1)
@@ -1139,10 +1139,10 @@ end
 -- Enter on a way off this island (host.portalExits) walks to the ground the portal is used from
 -- and goes through there, and walks on to nothing beyond it (live 2026-12-20: a cave exit 1.5 m
 -- below the floor at a rock edge; the walk to its object stopped 5.8 m short and nothing was
--- used, twice). Backspace only walks there. Enter on the exit goes through it with "Go through
+-- used, twice). Delete only walks there. Enter on the exit goes through it with "Go through
 -- passages on the way" off too: the setting is for passages on the way to another target (the
 -- player's decision, 2026-12-21; off, it said "V lists it, Enter goes through" for ever).
-for _,case in ipairs({{"RETURN",true},{"RETURN",false},{"BACKSPACE",true},{"BACKSPACE",false}}) do
+for _,case in ipairs({{"RETURN",true},{"RETURN",false},{"DELETE",true},{"DELETE",false}}) do
     local keyName,use=case[1],case[2]
     local g=fixture()
     g.nav.config.usePassages=use
@@ -1174,7 +1174,7 @@ for _,case in ipairs({{"RETURN",true},{"RETURN",false},{"BACKSPACE",true},{"BACK
         g.tick(0.1); g.tick(2); g.tick(0.1)
         check(#g.acted==orders,"out on the far side nothing more is walked: "..(g.spoken[#g.spoken] or ""))
     else
-        check(#g.acted==orders,"Backspace only walks to the exit: "..(g.spoken[#g.spoken] or ""))
+        check(#g.acted==orders,"Delete only walks to the exit: "..(g.spoken[#g.spoken] or ""))
     end
 end
 -- Enter on an exit the world does not give (no entity, looked for five seconds): refused once, not
@@ -1464,19 +1464,19 @@ do
     -- walk and keeps the use for the arrival.
     check(#g.acted==1 and g.acted[1].move and (g.spoken[#g.spoken] or ""):find("nearest reachable spot",1,true),
         "Enter walks toward a target out of sight: "..tostring(g.spoken[#g.spoken]))
-    g.key("BACKSPACE")
+    g.key("DELETE")
     local walked=g.acted[#g.acted]; local said=g.spoken[#g.spoken] or ""
     check(walked and walked.move and not walked.target and walked.position[3]==148 and asked and asked.target==nil and asked.near==3
         and said:find("nearest reachable spot",1,true),"Delete walks toward an unseen target to the nearest ground: "..said)
     g.host.reach=function() return {reached=false} end
     g.host.path=function() return {reached=false} end
-    g.key("BACKSPACE")
+    g.key("DELETE")
     check((g.spoken[#g.spoken] or ""):find("No route toward the target",1,true),"with no route at all the guide says so")
 end
 -- Enter's walk to a target out of sight ends in its use once it is in sight
--- on arrival; out of sight there, it is said and nothing is used; Backspace never uses.
+-- on arrival; out of sight there, it is said and nothing is used; Delete never uses.
 do
-    for _,case in ipairs({{key="RETURN",seen=true},{key="RETURN",seen=false},{key="BACKSPACE",seen=true}}) do
+    for _,case in ipairs({{key="RETURN",seen=true},{key="RETURN",seen=false},{key="I",seen=true},{key="DELETE",seen=true}}) do
         local g=fixture()
         -- Listed as seen earlier (the scanner's visible), out of sight to the game (resolve).
         g.items[#g.items+1]={id="chest",entity="chest",name="Chest",kind="containers",position={0,0,20},visible=true,remembered=true}
@@ -1492,17 +1492,17 @@ do
         chest.visible=case.seen
         g.actor({context="A/player",position={0,0,19},entity="player",name="Player",combat=false}); g.tick(0.1)
         local last=g.acted[#g.acted]
-        if case.key=="BACKSPACE" then
-            check(last==walked,"Backspace walks only")
+        if case.key=="DELETE" then
+            check(last==walked,"Delete walks only")
         elseif case.seen then
-            check(last~=walked and last.target=="chest" and not last.move,"on arrival Enter uses the chest")
+            check(last~=walked and last.target=="chest" and not last.move,"on arrival "..case.key.." uses the chest")
         else
             check(last==walked and (g.spoken[#g.spoken] or ""):find("is not in sight",1,true),
                 "out of sight on arrival it is said: "..tostring(g.spoken[#g.spoken]))
         end
     end
 end
--- An Enter whose walk never starts (no route) leaves the use with nobody: the Backspace walk
+-- An Enter whose walk never starts (no route) leaves the use with nobody: the Delete walk
 -- still watched ends as its own, with its "Arrived", and uses nothing.
 do
     local g=fixture()
@@ -1514,7 +1514,7 @@ do
     g.host.resolve=function(id) return chests[id] or resolve(id) end
     g.host.reach=function(_,to) if to[3]==10 then return {reached=false} end return {reached=true,cost=19,destination={0,0,19}} end
     g.tick(1)
-    g.nav.selected="chestA"; g.nav.touched="scanner"; g.key("BACKSPACE")
+    g.nav.selected="chestA"; g.nav.touched="scanner"; g.key("DELETE")
     local walked=g.acted[#g.acted]
     g.nav.selected="chestB"; g.key("RETURN")
     check(g.acted[#g.acted]==walked and (g.spoken[#g.spoken] or ""):find("No route toward the target",1,true),
@@ -1583,7 +1583,7 @@ do
     g.actor(me)
     g.host.cameraTo=function() return true end
     g.tick(0.1)
-    g.nav.cursor={20,0,0}; g.key("BACKSPACE")
+    g.nav.cursor={20,0,0}; g.key("DELETE")
     for i=1,10 do me.position={i*0.3,0,0}; g.tick(0.05) end
     check(math.abs(g.nav.cursor[1]-me.position[1])<0.001,"the cursor follows the walking character: "..g.nav.cursor[1])
     g.key("PAGEDOWN"); g.key("HOME")
@@ -1684,7 +1684,7 @@ do
         if math.abs(p[3]-here[3])>60 then return false end
         g.acted[#g.acted+1]={position=p,target=target,move=move}; return true
     end
-    g.tick(1); g.key("PAGEDOWN",2); g.key("BACKSPACE")
+    g.tick(1); g.key("PAGEDOWN",2); g.key("DELETE")
     local first=g.acted[#g.acted]
     check(first and first.position[3]==50 and #orders==3,"a refused far order falls back to the farthest accepted point of the route: "
         ..tostring(first and first.position[3]))
@@ -1696,7 +1696,7 @@ do
     local ended; for _,e in ipairs(journal) do if e.kind=="arrive" then ended=e.detail end end
     check(ended and ended.result=="arrived" and ended.legs==2,"the journal counts the legs")
     here={0,0,0}; g.actor({context="A/player",position=here,entity="player",name="Player",combat=false}); g.tick(0.1)
-    g.key("BACKSPACE"); local before=#g.acted
+    g.key("DELETE"); local before=#g.acted
     g.key("BACKSPACE",1)
     local stopAt=g.acted[#g.acted]
     check(#g.acted==before+1 and stopAt.position[3]==0 and (g.spoken[#g.spoken] or ""):find("Stopped",1,true),
@@ -1729,7 +1729,7 @@ do
     local function last() return g.spoken[#g.spoken] or "" end
     local function at(z) g.actor({context="A/player",position={0,0,z},entity="player",name="Player",combat=false}) end
     g.tick(1); g.key("PAGEDOWN",2)
-    local quiet=#g.spoken; g.key("BACKSPACE")
+    local quiet=#g.spoken; g.key("DELETE")
     check(#legs==1 and legs[1][3]==40,"the server leg is the farthest route point within 40 m: "..tostring(legs[1] and legs[1][3]))
     check(#g.spoken==quiet and g.nav.walkWatch==nil,"nothing is said before the server has taken the walk: "..last())
     answers[1](true,1); check(#g.spoken==quiet,"nor in the network event, where the game takes no order")
@@ -1744,23 +1744,23 @@ do
     -- The event is no arrival: 2026-12-11, 17 m short of the leg's end in a web.
     ended={number=2,how="over",position={0,0,56}}; at(56); g.tick(0.1)
     check(g.nav.walkWatch==nil and last():find("The walk stopped",1,true),"a leg over short of its end says so at once: "..last())
-    at(0); g.tick(0.1); g.key("BACKSPACE"); answers[3](true,3); g.tick(0.1)
+    at(0); g.tick(0.1); g.key("DELETE"); answers[3](true,3); g.tick(0.1)
     g.key("BACKSPACE",1); check(stops==1 and not last():find("Stopped",1,true),"a stop waits for the server's word: "..last())
     answers[4](true,4); g.tick(0.1); check(last():find("Stopped",1,true),"Shift+Delete stops a server leg on the server")
     -- Refused: the shorter legs are tried, and only then is it said, once (2026-12-27: "Moving",
     -- then "Movement unavailable", four times).
-    at(0); g.tick(0.1); g.key("BACKSPACE")
+    at(0); g.tick(0.1); g.key("DELETE")
     local before=#g.spoken; local tried={}
     g.host.act=function(_,p) tried[#tried+1]=p[3]; return p[3]==30 end
     answers[5](false,5); g.tick(0.1)
     check(#g.spoken==before+1 and last():find("Moving",1,true) and g.nav.walkWatch.position[3]==30 and g.nav.walkWatch.server==nil,
         "a refused server leg goes on to the shorter ones: "..last())
     g.host.act=function() return false,"Movement unavailable" end
-    g.key("BACKSPACE",1); answers[6](true,6); g.tick(0.1); g.key("BACKSPACE"); before=#g.spoken
+    g.key("BACKSPACE",1); answers[6](true,6); g.tick(0.1); g.key("DELETE"); before=#g.spoken
     answers[7](false,7); g.tick(0.1)
     check(#g.spoken==before+1 and last()=="Movement unavailable" and g.nav.walkWatch==nil,"refused altogether, it is said once: "..last())
     -- An answer of a request the player has replaced, and one that never comes.
-    g.key("BACKSPACE"); g.key("BACKSPACE"); before=#g.spoken
+    g.key("DELETE"); g.key("DELETE"); before=#g.spoken
     answers[8](true,8); g.tick(0.1); check(#g.spoken==before and g.nav.walkWatch==nil,"an older request's answer starts nothing")
     g.tick(1.1); check(#g.spoken==before+1 and last()=="Movement unavailable" and g.nav.walkWatch==nil,"no answer is no walk: "..last())
     answers[9](true,9); g.tick(0.1); check(#g.spoken==before+1,"and one that comes after that changes nothing")
@@ -1771,7 +1771,7 @@ do
     local journal={}
     trip.host.playtest=function(kind,detail) journal[#journal+1]={kind=kind,detail=detail} end
     trip.host.path=function() return {reached=true,cost=4,destination={0,0,4}} end
-    trip.tick(1); trip.key("PAGEDOWN"); trip.key("HOME"); trip.key("BACKSPACE")
+    trip.tick(1); trip.key("PAGEDOWN"); trip.key("HOME"); trip.key("DELETE")
     local started; for _,e in ipairs(journal) do if e.kind=="walk" then started=e.detail end end
     check(started and started.route=="reached" and started.target and started.metres==4,"a walk is journaled with its route")
     trip.actor({context="A/player",position={0,0,3},entity="player",name="Player",combat=false})
@@ -1779,14 +1779,14 @@ do
     local ended; for _,e in ipairs(journal) do if e.kind=="arrive" then ended=e.detail end end
     check(ended and ended.result=="arrived","reaching the target ends the walk as arrived")
     trip.host.path=function() return {reached=true,cost=6,destination={0,0,9}} end
-    trip.key("BACKSPACE"); trip.tick(0.1)
+    trip.key("DELETE"); trip.tick(0.1)
     trip.actor({context="A/player",position={0,0,5},entity="player",name="Player",combat=false})
     for _=1,10 do trip.tick(0.5) end
     ended=nil; for _,e in ipairs(journal) do if e.kind=="arrive" then ended=e.detail end end
     check(ended and ended.result=="stopped" and ended.left>=1,"standing still short of it ends the walk as stopped")
     check(trip.spoken[#trip.spoken]=="The walk stopped, 4.0 metres to go","and says how far is left: "..tostring(trip.spoken[#trip.spoken]))
     -- A walk the game took but never began is said (the movement trial, 2026-12-19).
-    trip.key("BACKSPACE")
+    trip.key("DELETE")
     for _=1,10 do trip.tick(0.5) end
     ended=nil; for _,e in ipairs(journal) do if e.kind=="arrive" then ended=e.detail end end
     check(ended and ended.result=="notStarted" and trip.spoken[#trip.spoken]=="The walk did not start",
@@ -1798,7 +1798,7 @@ do
     trip.host.walkEnded=function() return over end
     local function arrives() local k=0; for _,e in ipairs(journal) do if e.kind=="arrive" then k=k+1 end end return k end
     trip.host.path=function() return {reached=true,cost=400,destination={0,0,400}} end
-    trip.key("BACKSPACE"); trip.tick(0.1)
+    trip.key("DELETE"); trip.tick(0.1)
     local count=arrives()
     for k=1,200 do trip.actor({context="A/player",position={0,0,5+k},entity="player",name="Player",combat=false}); trip.tick(1) end
     check(arrives()==count,"a walk of 200 s that gets on goes on being watched")
@@ -1813,7 +1813,7 @@ do
     local d=fixture()
     d.host.path=function() return {reached=true,cost=9,destination={0,0,9},nodes={{0,0,4},{0,0,9}}} end
     d.host.hazardOnRoute=function() return {name="Acid",at=9,ends=true} end
-    d.tick(1); d.key("PAGEDOWN"); d.key("HOME"); d.key("BACKSPACE")
+    d.tick(1); d.key("PAGEDOWN"); d.key("HOME"); d.key("DELETE")
     check((d.spoken[#d.spoken] or ""):find("ends in Acid",1,true),"a route ending in acid says so: "..tostring(d.spoken[#d.spoken]))
 end
 -- Danger out of a fight (2026-12-01): a walk started in calm stops at harm; one started right
@@ -1827,13 +1827,13 @@ do
     d.host.walkStop=function() stops=stops+1; return true end
     d.host.path=function() return {reached=true,cost=9,destination={0,0,9},nodes={{0,0,4},{0,0,9}}} end
     d.host.hazardOnRoute=function() return {name="Fire",at=4} end
-    d.tick(1); d.key("PAGEDOWN"); d.key("HOME"); d.key("BACKSPACE")
+    d.tick(1); d.key("PAGEDOWN"); d.key("HOME"); d.key("DELETE")
     check((d.spoken[#d.spoken] or ""):find("on the way: Fire, in 4.0 metres",1,true),"a route through fire says so: "..tostring(d.spoken[#d.spoken]))
     local acted=#d.acted
     check(d.nav.danger(d.host.time())==true and stops==1 and #d.acted==acted+1,"harm stops a walk started in calm")
     local ended; for _,e in ipairs(journal) do if e.kind=="arrive" then ended=e.detail end end
     check(ended and ended.result=="danger","the stop is journaled as danger")
-    d.key("BACKSPACE")
+    d.key("DELETE")
     check(d.nav.danger(d.host.time())==false and stops==1,"a walk started right after harm is not stopped")
     d.items[#d.items+1]={id="statue",entity="statue",name="Statue",kind="neutrals",position={0,0,-6},visible=true}
     d.items[#d.items+1]={id="plate",entity="plate",name="Pressure plate",kind="traps",position={3,0,0},visible=true}
@@ -1895,11 +1895,11 @@ do
     d.button("DPAD_RIGHT","B")
     check((d.spoken[#d.spoken] or ""):find("enemies"),"B + d-pad right is the next subcategory: "..tostring(d.spoken[#d.spoken]))
     d.button("RIGHTSTICK"); check(d.spoken[#d.spoken]=="Upper","bare R3 describes the review target")
-    -- B + X and I: the game's own menu for the target, the same command.
+    -- B + X and Backspace: the game's own menu for the target, the same command.
     local menus={}; d.host.contextMenu=function(item) menus[#menus+1]=item.id; return true end
     k.host.contextMenu=d.host.contextMenu
-    d.button("X","B"); k.key("I")
-    check(menus[1]=="upper" and menus[2]==k.nav.selected,"B + X and I open the game's menu for the target")
+    d.button("X","B"); k.key("BACKSPACE")
+    check(menus[1]=="upper" and menus[2]==k.nav.selected,"B + X and Backspace open the game's menu for the target")
     d.host.contextMenu=function() return false end
     d.button("X","B"); check(d.spoken[#d.spoken]=="Game menu unavailable","a refused menu says so")
     local spoken=#d.spoken
@@ -1950,8 +1950,8 @@ do
         h.actor(plainHud); h.tick()
         h.key("F1",2)
         local said=h.spoken[#h.spoken] or ""
-        check(said:find("^W, A, S, D, move the cursor%. Walk to and use the target, RETURN%. Walk to the target, BACKSPACE")
-            and said:find("Game menu for the target, I") and not said:find("Turn order"),"Ctrl+F1 names the world's keys: "..said)
+        check(said:find("^W, A, S, D, move the cursor%. Walk to and use the target, RETURN, I%. Walk to the target, DELETE")
+            and said:find("Game menu for the target, BACKSPACE") and not said:find("Turn order"),"Ctrl+F1 names the world's keys: "..said)
         local planned=0; h.host.path=function() planned=planned+1; return {reached=true,cost=2,straight=true} end
         h.button("TRIGGERS")
         said=h.spoken[#h.spoken] or ""
@@ -2393,7 +2393,7 @@ do
     f.nav.touched="spot"
     f.key("RETURN"); f.key("DOWN"); f.key("RETURN")
     check(not f.nav.menu and f.nav.selected=="gob2" and f.spoken[#f.spoken]:find("^Goblin"),"Enter on a member chooses it in the scanner")
-    check(f.nav.touched=="scanner","and Enter and Backspace act on it after a move of the cursor: "..tostring(f.nav.touched))
+    check(f.nav.touched=="scanner","and Enter and Delete act on it after a move of the cursor: "..tostring(f.nav.touched))
     f.key("U",1); f.key("ESCAPE")
     check(not f.nav.menu and f.spoken[#f.spoken]=="List closed","Escape closes the list")
     -- Said from the cursor when it stands away from the character.
@@ -2508,7 +2508,7 @@ do
     for _=1,250 do m.hold("D") end
     m.unhold()
     m.key("RETURN")
-    check((m.spoken[#m.spoken] or ""):find("beyond the camera's reach; Backspace walks there",1,true) and closes==0,
+    check((m.spoken[#m.spoken] or ""):find("beyond the camera's reach. Press DELETE to walk there",1,true) and closes==0,
         "Enter beyond the camera's reach says so and does nothing: "..tostring(m.spoken[#m.spoken]))
     -- The key list on the map names the map's keys.
     m.key("F1",2)
@@ -2520,11 +2520,11 @@ do
     -- The map's quest rows carry no quest to follow: Ctrl+Shift+F is not a map key.
     m.key("F",3)
     check(m.spoken[#m.spoken]=="Not on the map","following a quest is not offered on the map: "..tostring(m.spoken[#m.spoken]))
-    -- Backspace walks to the map cursor.
+    -- Delete walks to the map cursor.
     local acted=#m.acted
     m.route({reached=true,cost=60,destination={68,0,0}})
-    m.key("BACKSPACE")
-    check(#m.acted==acted+1 and m.acted[#m.acted].move,"Backspace walks toward the map cursor: "..tostring(m.spoken[#m.spoken]))
+    m.key("DELETE")
+    check(#m.acted==acted+1 and m.acted[#m.acted].move,"Delete walks toward the map cursor: "..tostring(m.spoken[#m.spoken]))
     -- Enter near by puts the world cursor there and closes the map.
     m.key("C"); m.key("N"); m.key("HOME"); m.key("RETURN")
     check(closes==1 and (m.spoken[#m.spoken] or ""):find("World cursor on Grat",1,true),"Enter within reach puts the world cursor there: "..tostring(m.spoken[#m.spoken]))
@@ -2639,27 +2639,27 @@ do
     local edges=0
     for _,line in ipairs(m.spoken) do if line=="Edge of the map" then edges=edges+1 end end
     check(near(m.nav.status().cursor[1],40) and edges==1,"the map cursor stops at the map's edge and says it once: "..m.nav.status().cursor[1])
-    -- In a fight: bearings from the map cursor, not the planned spot, and Backspace is the fight's walk.
+    -- In a fight: bearings from the map cursor, not the planned spot, and Delete is the fight's walk.
     m.key("C")
     local fighting={context="A/player",position={0,0,0},entity="player",id="player",name="Player",combat=true,map=true,keyboard=true}
     m.actor(fighting); m.tick()
     m.key("N")
     check((m.spoken[#m.spoken] or ""):find("east, 20.0 metres",1,true),"in a fight on the map, distances are from the map cursor: "..tostring(m.spoken[#m.spoken]))
-    m.key("BACKSPACE")
-    check(calls[#calls]=="move","Backspace on the map in a fight is the fight's own walk")
+    m.key("DELETE")
+    check(calls[#calls]=="move","Delete on the map in a fight is the fight's own walk")
     -- The map cursor carries the character's height: the fight is handed the ground under it,
     -- 5 m below, and no ground there is refused as Enter refuses it.
     m.key("C"); for _=1,10 do m.hold("D") end
     m.unhold()
     local surfaceBefore=m.host.surface
     m.host.surface=function(p) return {p[1],-5,p[3]} end
-    m.key("BACKSPACE")
+    m.key("DELETE")
     check(calls[#calls]=="move" and handed and handed.cursor and near(handed.cursor[2],-5),
-        "in a fight Backspace on the map hands the ground under the map cursor: "..tostring(handed and handed.cursor and handed.cursor[2]))
+        "in a fight Delete on the map hands the ground under the map cursor: "..tostring(handed and handed.cursor and handed.cursor[2]))
     local asked=#calls
     m.host.surface=function() return nil end
-    m.key("BACKSPACE")
-    check(#calls==asked and m.spoken[#m.spoken]=="No walkable ground there","in a fight Backspace on the map over no ground is refused: "..tostring(m.spoken[#m.spoken]))
+    m.key("DELETE")
+    check(#calls==asked and m.spoken[#m.spoken]=="No walkable ground there","in a fight Delete on the map over no ground is refused: "..tostring(m.spoken[#m.spoken]))
     m.host.surface=surfaceBefore
     -- The pad's centre read only after the map cursor started: the cursor goes there, and says so.
     local pad={context="A/player",position={0,0,0},entity="player",id="player",name="Player",combat=false,map=true,keyboard=false,mapLookat={-30,5}}
@@ -2757,7 +2757,7 @@ do
         "on the map the bare d-pad and B + A are ours, the game's Jump under B and bare A are not")
     m.button("DPAD_DOWN")
     check((m.spoken[#m.spoken] or ""):find("^Quest targets"),"on the map Quest targets are in the pad's cycle: "..tostring(m.spoken[#m.spoken]))
-    -- B + A on a quest walks toward its target, as Backspace does.
+    -- B + A on a quest walks toward its target, as Delete does.
     local acted=#m.acted
     m.route({reached=true,cost=40,destination={0,0,39}})
     m.button("A","B")
@@ -2791,8 +2791,8 @@ do
     g.key("PAGEDOWN"); g.key("C"); g.key("HOME"); g.key("RETURN")
     check(g.nav.touched=="scanner" and g.acted[1] and g.acted[1].target=="door","Enter after Home uses the object")
 end
--- Enter on a place says that it arrived, as Backspace does.
-for _,keyName in ipairs({"BACKSPACE","RETURN"}) do
+-- Enter on a place says that it arrived, as Delete does.
+for _,keyName in ipairs({"DELETE","RETURN"}) do
     local g=fixture()
     g.items[#g.items+1]={id="way",name="Way",kind="exits",marker=true,position={9,0,0},visible=true}
     g.tick(1); g.nav.selected="way"; g.nav.touched="scanner"; g.key(keyName)
@@ -2848,7 +2848,7 @@ do
         if d>45 then return {reached=false} end
         return {reached=true,cost=d,destination={to[1],to[2],to[3]},nodes={{from[1],0,from[3]},{to[1],0,to[3]}}}
     end
-    g.tick(1); g.nav.cursor={0,0,100}; g.key("BACKSPACE")
+    g.tick(1); g.nav.cursor={0,0,100}; g.key("DELETE")
     local first=g.acted[#g.acted]
     check(first and first.position[3]>10,"the first stage is walked: "..tostring(g.spoken[#g.spoken]))
     seen=false
