@@ -1475,6 +1475,37 @@ do
     p = h.preview()
     check(#p.info == 2 and p.info[1] == "Target cannot be healed" and p.info[2] == "Undead",
         "a target that cannot be healed says so, with the game's cause: " .. table.concat(p.info, " | "))
+    -- The answer for using what is hovered (h.hoverAnswer): taken once the preview task names that
+    -- very thing, whichever field it names it in, and nothing changes any more; the last thing's
+    -- refusal, still shown for longer than the old 0.15 s, is not this one's (2026-12-28).
+    do
+        local kept = { h.hover, h.time, _G.Ext.OnNextTick, me.ClientCharacter, me.SpellCastIsCasting }
+        me.SpellCastIsCasting = nil
+        local clock, ticks, got, times = 10, {}, nil, 0
+        _G.Ext.OnNextTick = function(fn) ticks[#ticks + 1] = fn end
+        h.hover = function() end; h.time = function() return clock end
+        local function look(count)
+            for _ = 1, count do
+                clock = clock + 0.02; h.frame(true); h.frame(false)
+                local q = ticks; ticks = {}; for _, fn in ipairs(q) do fn() end
+            end
+        end
+        local chest, lever = { Uuid = { EntityUuid = "chest" } }, { Uuid = { EntityUuid = "lever" } }
+        local use = { TaskType = "Loot", Target = chest, TaskInfo = { Texts = {} } }
+        me.ClientCharacter = { InputController = { PreviewTask = use } }
+        task.TargetCanBeHealed, task.TargetHealBlockCause = nil, nil
+        task.CanExecute, task.Info = false, { vm({ Text = "Too far" }) }
+        local function ask(what) got, times = nil, 0; h.hoverAnswer(what, function(answer) got, times = answer, times + 1 end) end
+        ask(lever); look(20)
+        check(times == 0, "the last thing's refusal is not this one's")
+        me.ClientCharacter.InputController.PreviewTask = { TaskType = "ItemUse", Item = lever, TaskInfo = { Texts = {} } }
+        task.CanExecute, task.Info = true, {}
+        look(6)
+        check(times == 1 and got and got.canExecute == true, "its own answer is, named under its own field")
+        ask(chest); look(60)
+        check(times == 1 and got == nil, "none within a second is no answer, given once")
+        h.hover, h.time, _G.Ext.OnNextTick, me.ClientCharacter, me.SpellCastIsCasting = kept[1], kept[2], kept[3], kept[4], kept[5]
+    end
     _G.Ext, _G.Nav, _G.WorldUI = saved.Ext, saved.Nav, nil
 end
 
@@ -1581,12 +1612,39 @@ do
     frame(); frame(); frame()
     check(outcome == true and table.concat(fired, " ") == "Action1+ Action1-", "and the caller is told the click went")
     fired = {}
-    -- The menu: the game's ContextMenu event, the same way.
+    -- The menu: the game's ContextMenu event, the same way out of a fight.
     fired = {}
+    local fighting = me.CombatParticipant; me.CombatParticipant = nil
     check(h.contextMenu(me), "the keyboard asks for the menu")
     frame(); frame(); frame()
+    me.CombatParticipant = fighting
     check(table.concat(fired, " ") == "ContextMenu+ ContextMenu-" and #injected == 0,
         "ContextMenu is fired, pressed then released, nothing injected: " .. table.concat(fired, " "))
+    -- In a fight it waits for the game's answer on what is hovered (the barrel of 2026-12-28,
+    -- 527721.835: preview Spell, its target only in the cast's targeting); a second press takes the
+    -- first one's place, and a target the game never answers for is still asked for its menu.
+    do
+        local clock, kept = 1000, { h.answerSettled, h.preview, h.time, me.ClientCharacter, me.CombatParticipant, me.SpellCastIsCasting }
+        local barrel = { Uuid = { EntityUuid = "barrel" } }
+        local target, still = {}, false
+        me.CombatParticipant = { CombatHandle = "fight" }
+        me.ClientCharacter = { InputController = { PreviewTask = { TaskType = "Spell" } } }
+        me.SpellCastIsCasting = { Cast = { ClientSpellCastTargeting = { Target = target } } }
+        h.time = function() clock = clock + 0.001; return clock end
+        h.answerSettled = function() return still end
+        h.preview = function() return { canExecute = true, info = {} } end
+        fired = {}
+        check(h.contextMenu(barrel), "the menu is asked for in a fight"); for _ = 1, 8 do frame() end
+        check(#fired == 0, "not while the game still works out what is hovered: " .. table.concat(fired, " "))
+        target.Target, still = barrel, true
+        check(h.contextMenu(barrel), "pressed again meanwhile"); for _ = 1, 10 do frame() end
+        check(table.concat(fired, " ") == "ContextMenu+ ContextMenu-", "once it stands the event goes, one for both presses: " .. table.concat(fired, " "))
+        fired, still = {}, false
+        h.contextMenu(barrel); frame(); clock = clock + 1.1; for _ = 1, 8 do frame() end
+        check(table.concat(fired, " ") == "ContextMenu+ ContextMenu-", "with no answer in a second it goes as before")
+        h.answerSettled, h.preview, h.time, me.ClientCharacter, me.CombatParticipant, me.SpellCastIsCasting = table.unpack(kept, 1, 6)
+        fired = {}
+    end
     -- A move in a fight: the readied action is cancelled first, then Action1 on the point.
     fired = {}
     local cancelled = 0

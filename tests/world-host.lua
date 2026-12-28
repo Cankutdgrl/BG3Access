@@ -630,9 +630,10 @@ do
     _G.WorldUI=savedUI
     check(Server.combatMove==nil and Server.combatUse==nil,"the server has no fight move and no cast")
     -- The walk leg below is walked by the story's own command out of a fight.
-    local moved
+    local moved,purged
     Osi.GetPosition=function() return 0,0,0 end
-    Osi.CharacterMoveToPosition=function(id,x,y,z,kind) moved={id=id,x=x,z=z,kind=kind} end
+    Osi.PurgeOsirisQueue=function(id) purged=id end
+    Osi.CharacterMoveToPosition=function(id,x,y,z,kind,event,move) moved={id=id,x=x,z=z,kind=kind,event=event,move=move,purged=purged} end
     player.TurnBased={IsActiveCombatTurn=false}
     -- A walk leg out of a fight (live 2026-11-30: the controller refused every point): only a
     -- short complete route the server finds again itself, and a stop by PurgeOsirisQueue.
@@ -652,9 +653,39 @@ do
     path.Nodes={{Position={0,0,30}},{Position={0,0,0}},{Position={0,0,30}},{Position={0,0,2}}}
     check(not Server.walkMove(player,65536,{0,0,2}) and not moved,"no walk leg longer than 45 m of walking")
     path.Nodes=nodes
-    check(Server.walkMove(player,65536,{0,0,2}) and moved and moved.z==2 and moved.kind=="Run","a short checked leg is walked")
-    local purged
-    Osi.PurgeOsirisQueue=function(id) purged=id end
+    check(purged==nil,"a refused leg leaves the walk under way alone")
+    check(Server.walkMove(player,65536,{0,0,2},11) and moved and moved.z==2 and moved.kind=="Run","a short checked leg is walked")
+    check(moved.purged=="player" and moved.event=="A11yGuideMove11" and moved.move==11,"in place of the one before, under its own name and number")
+    -- The end of a leg, from the story's events: EntityEvent(object, event), CharacterMoveToCancelled
+    -- (character, id). The character comes as name and uuid in one, as the Osiris log writes it.
+    do
+        local sent={}
+        local post=Ext.Net.PostMessageToUser
+        Ext.Net.PostMessageToUser=function(user,_,text) local m=Ext.Json.Parse(text); m.user=user; sent[#sent+1]=m end
+        local id="2032b5e9-0000-4000-8000-000000000001"
+        local named="Elves_Female_Drow_Seldarine_Player_"..id
+        local uuid=player.Uuid; player.Uuid={EntityUuid=id}
+        Osi.GetPosition=function() return 0,0,-15 end
+        check(Server.walkMove(player,65536,{0,0,2},12),"a leg of the logged character")
+        Server.onEvent(named,"A11yGuideMove11"); Server.onEvent("Someone_"..id:gsub("1$","2"),"A11yGuideMove12"); Server.onEvent(named,"SHA_GolemSummoned")
+        Server.onMoveCancelled(named,10)
+        check(#sent==0,"an older leg's event, another's and the game's own end nothing")
+        Server.onEvent(named,"A11yGuideMove12")
+        check(#sent==1 and sent[1].legEnded and sent[1].number==12 and sent[1].how=="over" and sent[1].position[3]==-15 and sent[1].user==65536,
+            "the leg's event goes to the player who asked, with where the character is")
+        Server.onEvent(named,"A11yGuideMove12"); check(#sent==1,"once")
+        Server.walkMove(player,65536,{0,0,2},13); Server.onMoveCancelled(named,13)
+        check(#sent==2 and sent[2].how=="cancelled" and sent[2].number==13,"a leg taken away says that")
+        h.accept(sent[1]); check(h.legEnded(12) and h.legEnded(12).position[3]==-15 and h.legEnded(13)==nil,"the client keeps the end by its number")
+        -- Answers find their own question.
+        local got={}
+        h.walkMove(actor,{0,0,2},function(ok,number) got[#got+1]={ok,number} end); local first=requests[#requests].number
+        h.walkMove(actor,{0,0,3},function(ok,number) got[#got+1]={ok,number} end); local second=requests[#requests].number
+        h.accept({moveResult=true,ok=false,why="route ends away from the point",number=first}); check(#got==0,"an older request's answer is dropped")
+        h.accept({moveResult=true,ok=true,number=second}); check(#got==1 and got[1][1]==true and got[1][2]==second,"the newest one's is handed on")
+        player.Uuid=uuid; Ext.Net.PostMessageToUser=post; Osi.GetPosition=function() return 0,0,0 end
+        Server.walkMove(player,65536,{0,0,2},14); purged=nil
+    end
     Osi.GetPosition=function() return 0,0,1 end
     player.CombatParticipant={CombatHandle={}}
     for _,fn in ipairs(ticks) do if fn then fn() end end
@@ -865,6 +896,29 @@ do
     check(not door.name and not door.seen,"a door the party has not seen is not named")
     h.doorOnWay({0,0,0},{0,0,40},player)
     check(#calls==1,"the door answer is kept while the party stands")
+    -- Two route points 21 m apart (2026-12-20, 718828) with the shut gate between them, and an open
+    -- door nearer the way's first point. A tile is what the fork's SampleTile makes: a plain table with
+    -- the flags' names; a shut door's own tile has DoorItemBlock, an open one's only Door.
+    do
+        local wide,sample=h.path,Ext.Navigation.SampleTile
+        local open={Uuid={EntityUuid="open door"},Transform={Transform={Translate={1,0,0.5}}}}
+        local get=Ext.Entity.GetAllEntitiesWithComponent
+        Ext.Entity.GetAllEntitiesWithComponent=function(name) return name=="IsDoor" and {open,far,gate} or {} end
+        h.path=function() return {reached=true,cost=21,nodes={{0,0,1},{0,0,22}},destination={0,0,22}} end
+        local shut=true
+        Ext.Navigation.SampleTile=function(p)
+            local z=p[3]
+            return {Flags=z<1 and {"Door"} or shut and math.abs(z-10)<0.5 and {"Door","DoorItemBlock"} or {},MaxHeight=0,MinHeight=0}
+        end
+        h.doorCells=nil; h.doorRoutes={}
+        local between=h.doorOnWay({0,0,0},{0,0,22},player)
+        check(between and between.id=="gate" and math.abs(between.along-10)<=0.5,
+            "a shut door between two far points is found, and the open one beside the way is not it: "..tostring(between and between.id))
+        shut=false; h.doorRoutes={}; between=h.doorOnWay({0,0,0},{0,0,22},player)
+        check(between and between.id=="open door","with no tile marked shut, the first door near a point of the route, as before")
+        Ext.Navigation.SampleTile,Ext.Entity.GetAllEntitiesWithComponent,h.path=sample,get,wide
+        h.doorCells=nil
+    end
     h.doorRoutes={}; h.visible.gate="visible"; h.states.gate={locked=true}
     door=h.doorOnWay({0,0,0},{0,0,40},player)
     check(door.name=="gate" and door.locked,"a door in sight is named, and said locked when it is")
@@ -2060,7 +2114,8 @@ do
     _G.WorldUI=_G.WorldUI or {}
     local realCombat=_G.WorldUI.combatHost
     local preview,hovered={canExecute=false,info={"Target point is unreachable"}},nil
-    _G.WorldUI.combatHost={hover=function(e) hovered=e end,preview=function() return preview end,padMode=function() return false end}
+    _G.WorldUI.combatHost={hoverAnswer=function(e,done) hovered=e; Ext.OnNextTick(function() done(preview) end) end,
+        padMode=function() return false end}
     local acted,said,result=0,nil,nil
     ih.act=function() acted=acted+1; return true end
     ih.speak=function(text) said=text end
@@ -2097,6 +2152,42 @@ do
     check(ih.actWatch==nil and said==nil,"a screen opening ends the watch unsaid")
     ih.actChecked(me,{1,0,0},"LEVER",function() end); frames()
     check(ih.actWatch==nil,"an object within reach is not followed")
+    -- What came of a use, by the story's UseFinished(character, item, success): the cage door of
+    -- 2026-12-20 (Osiris line 370889, IsLocked 1), the grove's lift lever of 12-27 (0, not locked: the
+    -- game starts a talk), and a use from the bag nobody ordered here (the toxin of 12-19).
+    do
+        local id,cage="2032b5e9-0000-4000-8000-000000000001","5c819af6-0000-4000-8000-000000000002"
+        local who,door="Elves_Female_Drow_Seldarine_Player_"..id,"S_GOB_SpiderNest_CageDoor_"..cage
+        local get,post,isLocked=Ext.Entity.Get,Ext.Net.PostMessageToUser,Osi.IsLocked
+        local game=assert(loadfile(root.."/tests/game-fixture.lua"))().new()
+        local character=game.struct("esv::Character",{UserID=65537})
+        local steered=game.entity({ServerCharacter=character})
+        Ext.Entity.Get=function(asked) if asked==id then return game.hand(steered) end return get(asked) end
+        local toUser
+        Ext.Net.PostMessageToUser=function(user,_,text) toUser=user; ih.accept(Ext.Json.Parse(text)) end
+        local locked=1; Osi.IsLocked=function(asked) return asked==cage and locked or 0 end
+        local walker={id=id,position={0,0,0}}; ih.actor=walker
+        local thing=game.hand(game.entity({Uuid=game.struct("ls::uuid::Component",{EntityUuid=cage})}))
+        ih.actChecked(walker,{6,0,0},thing,function() end); frames(); said=nil
+        Server.onUseFinished(who,"OBJ_Toxin_"..id,0)
+        check(said==nil and ih.actWatch~=nil,"a use that was not ordered here says and ends nothing")
+        Server.onUseFinished(who,door,0)
+        check(said=="locked" and ih.actWatch==nil and toUser==65537,"a locked thing says so, to whoever steers the character: "..tostring(said))
+        said=nil; Server.onUseFinished(who,door,0); check(said==nil,"once")
+        locked=0; ih.actChecked(walker,{6,0,0},thing,function() end); frames(); Server.onUseFinished(who,door,0)
+        now=now+1600; ih.followAct(false,false); frames()
+        check(said==nil and ih.actWatch==nil,"any other refusal is the game's to say, and nothing is added after it: "..tostring(said))
+        ih.actChecked(walker,{6,0,0},thing,function() end); frames(); Server.onUseFinished(who,door,1)
+        check(said==nil and ih.actWatch==nil,"done ends the watch unsaid")
+        local heard; ih.actChecked(walker,{6,0,0},thing,function() end,function(result) heard=result end); frames()
+        locked=1; Server.onUseFinished(who,door,0); check(heard=="locked" and said==nil,"a caller with its own words gets the result instead")
+        ih.actChecked(walker,{6,0,0},thing,function() end,function(result) heard=result end); frames()
+        Server.onUseFallback(who,door); check(heard=="refused","too big for a passage is a refusal")
+        character.props.UserID=-65536; ih.actChecked(walker,{6,0,0},thing,function() end); frames(); toUser=nil
+        Server.onUseFinished(who,door,0); check(toUser==nil,"a character nobody steers sends nothing")
+        Ext.Entity.Get,Ext.Net.PostMessageToUser,Osi.IsLocked=get,post,isLocked
+        ih.useOrdered,ih.actWatch,said=nil,nil,nil; ih.actor=me
+    end
     -- With no reason from the game, its pathfinder names the cause (a cocoon 2.5 m up, 2026-12-10).
     local upMe={id="me",position={0,0,0},entity="ME"}
     ih.actor=upMe; preview={canExecute=true,info={}}
@@ -2110,6 +2201,12 @@ do
     said=nil; now=now+1600; ih.followAct(false,false); frames()
     check(said=="Nothing happened","with a route and no reason, that nothing happened: "..tostring(said))
     _G.WorldUI.combatHost=realCombat; Ext.OnNextTick=onNext
+    -- The walk is over once the controller runs no task; a controller that cannot be read says nothing.
+    local controller={RunningTask={TaskType="MoveTo"}}
+    local walker={entity={ClientCharacter={InputController=controller}}}
+    check(ih.walkEnded(walker)==false,"a running task is a walk under way")
+    controller.RunningTask=nil
+    check(ih.walkEnded(walker)==true and ih.walkEnded({entity={}})==nil,"none is its end, no controller no answer")
 end
 -- The room map is one layer, sampled at the height it was built at: a character who climbs and
 -- drops between two heights it holds starts no build (2026-12-08, a fight on the spider ledges

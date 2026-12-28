@@ -1000,6 +1000,7 @@
   <content contentuid="BG3AccessJumpingAcross" version="1">Прыгаю, [1]</content>
   <content contentuid="BG3AccessJumpRefused" version="1">Прыжка не будет: [1]. [2]</content>
   <content contentuid="BG3AccessJumpNotMade" version="1">Прыжок не состоялся; место приземления под курсором. Ctrl+Z — приготовить прыжок, Enter — прыгнуть</content>
+  <content contentuid="BG3AccessWalkStoppedShort" version="1">Движение остановилось, осталось [1]</content>
   <content contentuid="BG3AccessCountLadderOne" version="1">[1] лестница</content>
   <content contentuid="BG3AccessCountLadderFew" version="1">[1] лестницы</content>
   <content contentuid="BG3AccessCountLadderMany" version="1">[1] лестниц</content>

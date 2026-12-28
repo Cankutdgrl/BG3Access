@@ -990,6 +990,7 @@
   <content contentuid="BG3AccessJumpingAcross" version="1">Saut en cours, [1]</content>
   <content contentuid="BG3AccessJumpRefused" version="1">Le saut n'est pas effectué : [1]. [2]</content>
   <content contentuid="BG3AccessJumpNotMade" version="1">Le saut n'a pas eu lieu ; le point d'atterrissage est sous le curseur. Ctrl+Z prépare le saut, Entrée saute</content>
+  <content contentuid="BG3AccessWalkStoppedShort" version="1">La marche s’est arrêtée, encore [1]</content>
   <content contentuid="BG3AccessCountLadderOne" version="1">[1] échelle</content>
   <content contentuid="BG3AccessCountLadderFew" version="1">[1] échelles</content>
   <content contentuid="BG3AccessCountLadderMany" version="1">[1] échelles</content>

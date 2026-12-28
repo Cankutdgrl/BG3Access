@@ -252,7 +252,9 @@ Installed still is not done, and the player heard no difference: on 2026-12-10 l
 for four objects, three cocoons 2 to 4 m up and a backpack, each said as "Interacting with", and
 nothing told why. So an interaction with an object on the keyboard now has the game's own answer
 around this route, as I has in a fight (`h.actChecked`). The object is hovered first, as a click
-would (the combat host's aim override), and the game's preview read: a refusal (`CanExecute`
+would (the combat host's aim override), and the game's preview read, once its preview task names
+this very object and its answer has stopped changing (`h.hoverAnswer`, a second at most; a fixed
+0.15 s until 2026-12-28, which could still read the last object's): a refusal (`CanExecute`
 false, with the game's reason lines) is said, and nothing installed, when the preview is one of
 the object's own tasks (use, loot, pick up, talk and the like). On an object the character could
 attack, the hover's preview is the default attack (`DefaultTargetAction`), and its "no" is the
@@ -269,6 +271,14 @@ The preview is for the hover's own action, which need not be the task `ActAt` ch
 twice (2026-12-10). With no reason from the game, its pathfinder is asked for a way to the object,
 as the scanner asks for reach, and "No way there", with the height when it is a metre or more,
 is said; "Nothing happened" only when a way exists. The record carries `way`.
+
+What came of the use is the story's to say: `UseFinished(character, item, 1 or 0)`, heard on the server and
+sent to whoever steers the character. Of 1389 uses by the party between 2026-11-30 and 12-28, 76 ended with 0:
+29 locked, the rest a talk the story starts, an owner stepping in, or an item from the bag that begins an aim.
+For the use the layer ordered, "locked" is said (`Osi.IsLocked`), any other refusal is left to the game,
+which speaks itself, and either way the watch ends. A passage the character is too big for raises
+`InteractionFallback` instead. At a passage on a walk both end the wait for the far side at once. Attacks,
+talk and loot have no such event and keep the watch. Not yet heard in the game.
 
 A read-only probe recorded the game's own picking state while the OS pointer
 hovered targets. `PlayerPickingHelperInner2.Flags` is a hit kind. An item hover
@@ -337,6 +347,9 @@ click before any binding while the keyboard and mouse belong to no player, which
 pad they do not. On the pad the game moves along the menu and the graph follows it; on the
 keyboard the game gives the menu no keys, so the graph drives it as it does the
 inventory's Backspace menu: the arrows move, Enter chooses, Escape closes.
+In a fight the event waits until the game has worked out its answer for the hovered thing
+(`h.hoverAnswer`, a second at most): fired two frames after a fresh hover it opened nothing
+(2026-12-28, a barrel's menu came at the third press, twice). Not yet heard.
 
 Y and apostrophe open the game's Examine page for the review and cursor target the same
 way, with the game's `UIPinTooltip` event ("Examine entity" in the key settings). Until
@@ -968,8 +981,10 @@ heard: a walk past a burning patch in calm, with `weighted=true` and its duratio
 GO Mods' finding (docs/ideas-from-go-mods.md, 4): a door the character cannot open on its way
 (their case, the grove's portcullis) fails the game's search, while the same search with
 `CheckLockedDoors` off goes through it. When a route fails, `h.doorOnWay` asks once more that
-way (the long horizon too when the default runs out) and takes the first door the route passes
-within 2 m of (the client's `IsDoor` entities, kept per scene in 4 m cells). A quest target then
+way (the long horizon too when the default runs out) and looks along the route, half a metre at a
+time, for the first tile flagged `DoorItemBlock`, which a shut door sets on its own tiles; the door is
+the nearest one within 2 m of it (the client's `IsDoor` entities, kept per scene in 4 m cells). With no
+such tile it is the first door within 2 m of one of the route's points, which lie up to 21 m apart. A quest target then
 says "route through a shut door, 20 m to it" instead of "no route": named once the party has
 seen the door, and "locked" when it is in sight and the server says so (a door's state is not
 known out of sight). I or Backspace walks up to the door (the game's approach to it as an
@@ -1182,12 +1197,25 @@ locked passage (`h.passageLocked`, the server's object states, as for doors on t
 tried: the walk says it is locked and that a key or picking the lock opens it (the old wooden
 doors c899d16c: the walk got there, used them, and the game showed that a key or lockpicking was
 needed). A passage not yet resolved when the walk gets there (the first tick after a reload) is
-asked again 1.5 s later; a walk stopped within 6 m of the passage has got there (the game's
+looked for until it is, five seconds at most; a walk stopped within 6 m of the passage has got there (the game's
 approach to the crevice stopped 3.9 m off its portal end).
 
 Heard in play 2026-12-13: the walk to the old wooden doors and their use ("Иду к проходу на
 пути: Ветхие деревянные двери, 71 м", "Прохожу: …"), and the locked answer at them. Not yet
 heard: a passage actually crossed by the walk and the walk on from the far side.
+
+**When a walk is over.** The game says so itself: the character's controller runs no task any more
+(`InputController.RunningTask`, `h.walkEnded`). A watched walk standing still short of its goal ends a
+second after that, and says "The walk stopped, 12 metres to go" (outside a fight, where the plan has
+said what is left). While the task still runs, a character held up by a door or an autosave is waited
+for, 10 s at most. A walk that gets on has no time limit.
+A leg the server walks has no task on the client. Each has an event name and a move id of its own, and
+the story's `EntityEvent` with that name says when the game is done with it, `CharacterMoveToCancelled`
+when it was taken away. The event is no arrival (a leg whose way fails raises it too: 17 m short in a web
+on 2026-12-11), so the server sends its place of the character along and the walk compares it with the
+goal. 4 s of standing are the exit for an event that never comes. "Moving" is said only once the server
+has taken the leg; when it refuses, the shorter legs are tried before the refusal is said. Until 2026-12-28 any walk ended after 4 s of
+standing or 90 s in all, and said nothing: one stood still with 43 m of 49 to go.
 
 ## The way to a target on another level (2026-11-30, goal 4)
 
