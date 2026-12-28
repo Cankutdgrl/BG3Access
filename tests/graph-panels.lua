@@ -286,6 +286,21 @@ do
     t = Host.snapshot()
     check(t and t.key == "Trade" and t.title:find("Prices: 0%", 1, true) and entry(t, "trader/empty")
         and t.initialKey == "trader/empty", "a trader with no goods at 0% is read at once: " .. tostring(t and t.title))
+    check(not t.title:find("Trader's gold", 1, true) and t.stopTitles.trader == "Trader's goods, Trader's gold: 0"
+        and t.title:find("Party gold: 50", 1, true), "a sum of 0 is not in the opening, and is in the heading of its goods: " .. t.title)
+    -- The two sums come one after the other (2026-12-27, 474551390: the trader's gold there, "Gold
+    -- der Gruppe: 0" said, 110 on Tab): the opening leaves the 0 out, the heading has the sum.
+    local halfway = node("ls.DCTrade", { Mode = "Trade", TradePartyGold = 0, TraderInventoryGold = 712,
+        PriceModifierPercentage = 100, TraderInventory = slots({ sword }),
+        PartyCharacterInventories = { node("ls.VMCharacter", { Name = "Tav", Inventory = slots({ potions }) }) } })
+    canvas.children = { hotbar, node("ls.UIWidget", { Name = "Trade", ContextName = "Trade", DataContext = halfway },
+        { button("TradeCloseBtn", nil, {}) }) }
+    t = assert(Host.snapshot())
+    check(t.title:find("Trader's gold: 712", 1, true) and not t.title:find("Party gold", 1, true),
+        "gold not filled in yet is left out of the opening: " .. t.title)
+    halfway.props.TradePartyGold = 110
+    t = assert(Host.snapshot())
+    check(t.stopTitles["party/1"] == "Tav, Party gold: 110", "and is in the heading of the party's goods: " .. t.stopTitles["party/1"])
     -- Should the party's list never come, the page is read as it stands after a second.
     local savedTime, clock = Host.time, 5000
     function Host.time() return clock end

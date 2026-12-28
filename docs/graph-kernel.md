@@ -1084,7 +1084,9 @@ mode, the rest's name, the victim's, the quest's, "Choose a reaction"). A new `t
 (another reaction's event, another reason the map refuses travel) is said whole again.
 
 - Trade: mode, party gold, trader's gold and prices open the window; the trader's gold heads
-  the trader's goods, the party's gold each member's goods, an offer's gold its offer.
+  the trader's goods, the party's gold each member's goods, an offer's gold its offer. A sum that
+  is 0 as the window opens is left out of the opening, on the pad too: the game fills the two sums
+  one after the other, and "Party gold: 0" was said over real gold. The headings say it, 0 or not.
 - Camp supplies: the count opens the page, heads the supplies, and is the value of the button
   that starts the rest.
 - Map: the region and why travel is refused open the map. The refusal also heads the

@@ -230,6 +230,9 @@ trade.children[2].children = filled
 snapshot = assert(Host.snapshot())
 check(snapshot.follow and snapshot.key == "Trade" and snapshot.focusKey == "trader/potion", "trade is followed on the focused ware")
 check(snapshot.title == "Trade mode. Party gold: 100. Trader's gold: 500", "its title is the mode and the gold: " .. snapshot.title)
+tradeModel.props.TradePartyGold = 0
+check(Host.snapshot().title == "Trade mode. Trader's gold: 500", "a sum of 0, which may not be filled in yet, is left out of it")
+tradeModel.props.TradePartyGold = 100
 check(entry(snapshot, "trader/potion").label == "Potion, 25 gold" and snapshot.stopTitles.trader == "Arron, Trader's gold: 500",
     "a ware says its price, under the trader's name and gold")
 check(snapshot.stopTitles["party/1"] == "Tav" and not entry(snapshot, "mode"),

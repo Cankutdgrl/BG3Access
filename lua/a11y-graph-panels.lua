@@ -278,13 +278,19 @@ function M.new(ui)
         local function heading(stop, line)
             if line then snapshot.stopTitles[stop] = snapshot.stopTitles[stop] .. ", " .. line end
         end
+        -- The opening leaves out a sum of 0: the two sums are filled one after the other, and "Party
+        -- gold: 0" was said with 449 and with 110 there (2026-12-24, 2026-12-27). The headings read
+        -- them again whenever Tab lands there, so a real 0 is heard there.
+        local function opening(line, field) return tonumber(read(model, field)) ~= 0 and line or nil end
+        local openingParty, openingTrader = opening(partyGold, "TradePartyGold"), opening(traderGold, "TraderInventoryGold")
+        local traderTitle = snapshot.stopTitles.trader .. (openingTrader and ", " .. openingTrader or "")
         heading("trader", traderGold)
         -- The trader's name and gold open the window with the mode, so the goods the cursor
         -- opens on are known to be the trader's (heard 2026-12-18: what was the player's and
         -- what the trader's was not clear).
         -- The pad's page keeps its opening: its cursor opens on the game's own place.
-        snapshot.title = follow and ui.sentences({ modeLabel, partyGold, traderGold, prices })
-            or ui.sentences({ modeLabel, snapshot.stopTitles.trader, partyGold, prices })
+        snapshot.title = follow and ui.sentences({ modeLabel, openingParty, openingTrader, prices })
+            or ui.sentences({ modeLabel, traderTitle, openingParty, prices })
         -- After a buy or a sale only the mode is said again; the new sums are in the headings.
         if not follow then snapshot.shortTitle = modeLabel end
         -- The price the trade asks (TradePrice, with the trader's modifier) where the game gives it.
