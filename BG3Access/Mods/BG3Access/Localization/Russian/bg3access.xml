@@ -1031,6 +1031,8 @@
   <content contentuid="BG3AccessCombatAttackOn" version="1">Атаковать: [1]</content>
   <content contentuid="BG3AccessKeyBackToDefault" version="1">Клавиша для «[1]» совпала с другой и возвращена к исходной, [2]</content>
   <content contentuid="BG3AccessJumpingAcross" version="1">Прыгаю, [1]</content>
+  <content contentuid="BG3AccessJumpApproachStopped" version="1">Остановка за [1] до места прыжка</content>
+  <content contentuid="BG3AccessJumpSearchLimit" version="1">Достигнут предел поиска пути с прыжками</content>
   <content contentuid="BG3AccessJumpRefused" version="1">Прыжка не будет: [1]. [2]</content>
   <content contentuid="BG3AccessJumpNotMade" version="2">Прыжок не состоялся; место приземления под курсором. Ctrl+[1] — приготовить прыжок, Enter — прыгнуть</content>
   <content contentuid="BG3AccessWalkStoppedShort" version="1">Движение остановилось, осталось [1]</content>

@@ -1031,6 +1031,8 @@
   <content contentuid="BG3AccessCombatAttackOn" version="1">Angriff auf [1]</content>
   <content contentuid="BG3AccessKeyBackToDefault" version="1">Die Taste für „[1]“ war doppelt belegt und steht wieder auf dem Standard, [2]</content>
   <content contentuid="BG3AccessJumpingAcross" version="1">Springe, [1]</content>
+  <content contentuid="BG3AccessJumpApproachStopped" version="1">[1] vor dem Absprungpunkt angehalten</content>
+  <content contentuid="BG3AccessJumpSearchLimit" version="1">Suchgrenze für Sprünge erreicht</content>
   <content contentuid="BG3AccessJumpRefused" version="1">Kein Sprung: [1]. [2]</content>
   <content contentuid="BG3AccessJumpNotMade" version="2">Der Sprung kam nicht zustande; der Landepunkt ist unter dem Cursor. Strg+[1] bereitet den Sprung vor, Eingabe springt</content>
   <content contentuid="BG3AccessWalkStoppedShort" version="1">Stehen geblieben, noch [1]</content>
