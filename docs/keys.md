@@ -230,9 +230,12 @@ The scanner lists what your character can see around you, nearest first, with di
 distance. Its categories: Everything, Quest targets, Marks, Characters, Interactables, Exits,
 Items, Hazards, Points of interest and Unexplored places.
 
-With "Remember seen objects" on, a person seen before stays in the list, "seen earlier", while
-they keep to the spot where they were seen; one who walks off or dies is dropped until seen
-again. Your party is never kept this way.
+With the camera following the cursor, the scanner lists what is in sight within 50 m of your
+character, the camera's reach, wherever the cursor is. A person in the camera's picture within
+that reach counts as in sight, as a sighted player sees them on screen, even when no one in your
+party sees them. With "Remember seen objects" on, a person
+seen before stays in the list, "seen earlier", while they keep to the spot where they were seen;
+one who walks off or dies is dropped until seen again. Your party is never kept this way.
 
 - Page Down and Page Up: next or previous object.
 - Ctrl+Page Down and Ctrl+Page Up: next or previous category.

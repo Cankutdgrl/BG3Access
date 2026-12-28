@@ -264,9 +264,13 @@ Le scanner liste ce que votre personnage voit autour de vous, du plus proche au 
 avec la direction et la distance. Ses catégories : Tout, Cibles de quête, Repères,
 Personnages, Éléments interactifs, Sorties, Objets, Dangers, Points d'intérêt et Inexploré.
 
-Avec « Mémoriser les objets vus » activé, une personne déjà vue reste dans la liste, « vu plus
-tôt », tant qu'elle reste à l'endroit où elle a été vue ; celle qui s'en va ou meurt disparaît
-jusqu'à ce qu'on la revoie. Votre groupe n'est jamais gardé ainsi.
+Quand la caméra suit le curseur, le scanner liste ce qui est en vue à 50 m au plus de votre
+personnage, la portée de la caméra, où que soit le curseur. Une personne dans l'image de la
+caméra, dans cette portée, compte comme en vue, comme un joueur voyant la voit à l'écran, même si
+personne de votre groupe ne la voit. Avec « Mémoriser les objets vus »
+activé, une personne déjà vue reste dans la liste, « vu plus tôt », tant qu'elle reste à
+l'endroit où elle a été vue ; celle qui s'en va ou meurt disparaît jusqu'à ce qu'on la revoie.
+Votre groupe n'est jamais gardé ainsi.
 
 - Page suivante et Page précédente : objet suivant ou précédent.
 - Ctrl+Page suivante et Ctrl+Page précédente : catégorie suivante ou précédente.

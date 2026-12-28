@@ -501,7 +501,12 @@ facing north" on, Q and E turn the camera with the listener (`RotationY` is the 
 45, as above) and Shift+C faces north; with it off the camera's turning is the game's. Out of
 a fight the cursor goes with the walking character, quietly, until the player moves it; in a
 fight nothing is written while another acts, and the cursor comes home when our turn begins
-and on a switch of character, as the game's camera does for a sighted player. A destination
+and on a switch of character, as the game's camera does for a sighted player. While the camera
+follows the cursor, what is in sight and what is remembered are kept within those 50 m of the
+character, measured across the ground as the leash is (a chest 49 m out and 12 m below, where the
+cursor goes, is listed), not within the scanner range around the cursor: that range was an estimate of the
+leash, and the leash is what a sighted player can put on screen without walking. The room, the
+hazards and the openings stay around the cursor, since they are what the camera looks at. A destination
 the game moved more than a metre from the last write is written back and logged
 (`camera-taken`), unless the game brought it onto the character itself, out of the player's
 control, as after a way out that moves the party: then the cursor comes home there
@@ -1723,6 +1728,27 @@ list of sight cut at its limit are each logged when they begin and end, and the 
 with how many were matched to a character, whenever that changes. The party's
 own markers came last (2026-12-10): without them a member no one else could see dropped out of
 the allies, lenar 11 m down in the phase spiders' pit while the others stood at its edge.
+
+The camera's picture came third, with the movement trial, where the cursor is the camera
+(2026-12-20). A sighted player who pushes the camera out sees people neither the party's sight
+nor the minimap holds: in a judged screenshot run, everyone seen but not listed stood 20 to 31 m
+from the party. What "on screen" means was settled by three runs of pictures, each creature
+marked and judged by a reader who saw only the picture. The game draws every creature in range
+the same way, so its render flags say nothing. A ray from the camera to the creature did little
+better than saying everyone was seen: of 100 creatures within reach, 75 were on screen; the
+rays agreed with the picture 72 to 81 times. The ones it let through stood behind rock walls,
+pillars and standing stones 15 to 25 m off, scenery the game marks as fadeable for the camera
+but fades only near the party. The game's own `IsOnScreen` on the overhead entries answered for
+22 of them, and the darkness at the creature for none usefully. So the rule is the plain one:
+a creature counts as seen when its feet, chest or head lands inside the picture, projected
+through the camera's own view and projection matrices (the projection matched the pictures
+within a pixel), and it stands within the camera's leash of the character (50 m across the
+ground, `MaxDistFromChar`). Walls, light and the interface are not asked; about one in four so taken
+stood behind something, and the memory keeps it as seen earlier only until it leaves its spot. The party,
+bodies, the nameless, whoever the game hides (below) and anything the client draws nothing for
+are left out. Height is no limit: Barcus on the windmill's sail is in plain sight. The
+picture is read in the world tick, at most four times a second, and joins the next answer from
+the server, as the minimap's people do; with the game's own camera there is no picture to add.
 
 Whom the game hides is decided in one place for the whole layer since 2026-12-23, `a11y-shown`:
 that filter of the marker system (ambushing, a hit proxy, invisible, sneaking, in a room not
