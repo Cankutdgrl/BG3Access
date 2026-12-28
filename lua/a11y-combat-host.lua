@@ -1432,9 +1432,27 @@ function M.new()
     end
     -- The game's own menu for an entity (Examine, Talk, Pick up...): its ContextMenu event on the
     -- keyboard, X on the pad.
+    -- In a fight the event goes only once the game has worked out what the hover names
+    -- (h.hoverAnswer), as Enter's use does. Fired two frames after the hover it opened nothing: on
+    -- 2026-12-28 a barrel's menu came at the third press, twice, when the hover of the press before
+    -- still stood, and a bear's not at all the day before. An enemy is hovered as soon as the scanner
+    -- lands on it, so there the first press mostly worked. Out of a fight two frames are enough.
+    -- A second press meanwhile takes the first one's place: two events would open and shut it.
+    local menuAsks = 0
     function h.contextMenu(entity)
         if not entity then return false end
-        return fireOn(entity, false, "ContextMenu", "X", "menu")
+        menuAsks = menuAsks + 1
+        local _, _, me = selected()
+        if padMode() or not (me and soft(function() return me.CombatParticipant.CombatHandle end)) then
+            return fireOn(entity, false, "ContextMenu", "X", "menu")
+        end
+        local ask, from = menuAsks, h.time()
+        h.hoverAnswer(entity, function(p)
+            if ask ~= menuAsks then return end
+            trace(string.format("menu hover %s after %.3f s", p and "answered" or "not answered", h.time() - from))
+            fireOn(entity, false, "ContextMenu", "X", "menu")
+        end, true)
+        return true
     end
     -- The game's Examine for an entity, as its examine key ("Examine entity", UIPinTooltip) gives
     -- it: the cursor's card (CursorText.xaml) binds that key to ExamineInput, which runs
@@ -1479,7 +1497,7 @@ function M.new()
         "h8b5b44cbga269g48b7g8525g7327bbf70376", "ha001833fgff11g4c00ga023g52757dbb4b17",
         "haef840d6g59ecg44b1gaea9g6a5e582e2e1e", "hafde27eeg294dg41c9g9aa1g5d5f2be9afea",
         "hc173e425geb02g4f20ga119g2cf1bd75643b", "hea6761cfgf10bg4bc0gb9abge1fa137da09a" }
-    local MENU_WAIT = 1.0
+    local MENU_WAIT = 2.0 -- the hover's answer in a fight (ANSWER_WAIT), then the menu
     -- The open menu of WorldContextMenu.xaml's WorldContextEntity, and its rows (MenuItems).
     local function worldMenuRows()
         local root = h.findWidget("WorldContextMenu")
@@ -1567,7 +1585,9 @@ function M.new()
     -- still be the last thing's.
     local ANSWER_WAIT = 1
     local NAMED_BY = { "Target", "Item", "HoverTarget", "TargetCharacter", "HoverCharacter", "PreviewListenTo", "HighlightTarget" }
-    function h.hoverAnswer(entity, done)
+    -- cast: the target of the cast the hover previews names it too. On an object the attack's task
+    -- leaves its own field empty (h.previewMatches).
+    function h.hoverAnswer(entity, done, cast)
         local want, from, last = uuidOf(entity), h.time(), nil
         h.hover(entity)
         local function look()
@@ -1578,6 +1598,7 @@ function M.new()
             for _, field in ipairs(task and want and NAMED_BY or {}) do
                 if uuidOf(soft(function() return task[field] end)) == want then named = true; break end
             end
+            if cast and not named and aimedAt({ entity = entity }) then named = true end
             local p = named and h.answerSettled() and h.preview() or nil
             local seen = p and tostring(p.canExecute) .. "|" .. table.concat(p.info or {}, "|") or nil
             if seen and seen == last then done(p); return end

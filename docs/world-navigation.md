@@ -347,6 +347,9 @@ click before any binding while the keyboard and mouse belong to no player, which
 pad they do not. On the pad the game moves along the menu and the graph follows it; on the
 keyboard the game gives the menu no keys, so the graph drives it as it does the
 inventory's Backspace menu: the arrows move, Enter chooses, Escape closes.
+In a fight the event waits until the game has worked out its answer for the hovered thing
+(`h.hoverAnswer`, a second at most): fired two frames after a fresh hover it opened nothing
+(2026-12-28, a barrel's menu came at the third press, twice). Not yet heard.
 
 Y and apostrophe open the game's Examine page for the review and cursor target the same
 way, with the game's `UIPinTooltip` event ("Examine entity" in the key settings). Until
