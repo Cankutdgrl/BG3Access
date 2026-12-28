@@ -331,14 +331,26 @@ function M.new()
     end
     -- A walk leg the controller refused, walked by the server (a11y-world-server, M.walkMove),
     -- which routes to the point again and refuses anything but a short complete route.
-    function h.walkMove(actor,point)
+    -- done(ok,number) gets its answer, from the network event. The number goes with the request, so
+    -- a late answer or the end of an older leg cannot be taken for this one's.
+    h.walkCount=0
+    local function askWalk(request,done)
+        h.walkCount=h.walkCount+1
+        request.number=h.walkCount
+        h.walkAsked={number=h.walkCount,done=done}
+        return soft(function() Ext.Net.PostMessageToServer(M.channel,Ext.Json.Stringify(request)); return true end)==true
+    end
+    function h.walkMove(actor,point,done)
         if not actor or not actor.id or type(point)~="table" then return false end
-        h.diagnostic("walk-move",{actor=actor.id,from=copy(actor.position),to=copy(point)})
+        h.diagnostic("walk-move",{actor=actor.id,from=copy(actor.position),to=copy(point),number=h.walkCount+1})
         h.walkSentAt=h.time()
-        return soft(function()
-            Ext.Net.PostMessageToServer(M.channel,Ext.Json.Stringify({actor=actor.id,walk={point[1],point[2],point[3]}}))
-            return true
-        end)==true
+        return askWalk({actor=actor.id,walk={point[1],point[2],point[3]}},done)
+    end
+    -- How the server's leg of this number ended, nil while it lasts: how is "over" (the game is
+    -- done with it, arrived or not), "cancelled" or "combat"; position is the server's.
+    function h.legEnded(number)
+        local over=h.legOver
+        return over and over.number==number and over or nil
     end
     -- An action of the bar put on a number key (1 to 12) or taken off every number key (0),
     -- for the character whose bar it is (character, the bar's EntityUUID; h.actor is not read
@@ -373,12 +385,9 @@ function M.new()
             return true
         end)==true
     end
-    function h.walkStop(actor)
+    function h.walkStop(actor,done)
         if not actor or not actor.id then return false end
-        return soft(function()
-            Ext.Net.PostMessageToServer(M.channel,Ext.Json.Stringify({actor=actor.id,stop=true}))
-            return true
-        end)==true
+        return askWalk({actor=actor.id,stop=true},done)
     end
     -- The people on the game's minimap join what the party sees (h.readMinimapPeople): the
     -- minimap's rule, not line of sight, is what a sighted player has of the people around.
@@ -510,8 +519,30 @@ function M.new()
             return false
         end
         if type(snapshot)=="table" and snapshot.moveResult then
-            h.diagnostic("combat-move-result",{ok=snapshot.ok,why=snapshot.why})
-            if not snapshot.ok then h.speak(h.translate("MovementUnavailable","Movement unavailable"),true) end
+            h.diagnostic("combat-move-result",{ok=snapshot.ok,why=snapshot.why,number=snapshot.number})
+            local asked=h.walkAsked
+            if asked and asked.number==snapshot.number then
+                h.walkAsked=nil
+                if asked.done then asked.done(snapshot.ok==true,snapshot.number) end
+            end
+            return false
+        end
+        -- What came of the use the layer ordered; any other use of the party's is not ours to say.
+        -- Locked is said, with the list's word: nothing else tells it (2026-12-20, Enter on a cage
+        -- door in reach, silence). Any other refusal the game speaks itself.
+        if type(snapshot)=="table" and snapshot.useResult then
+            local use=h.useOrdered
+            if not use or use.id~=snapshot.item or use.actor~=snapshot.actor then return false end
+            h.diagnostic("use-result",{target=use.id,result=snapshot.useResult,waited=h.time()-use.at})
+            h.useOrdered=nil
+            if h.actWatch and h.actWatch.id==use.id then h.actWatch=nil end
+            if use.heard then use.heard(snapshot.useResult)
+            elseif snapshot.useResult=="locked" then h.speak(h.translate("h4dd067fegad9dg4b14gbb92g7e0633b95bbe","locked"),true) end
+            return false
+        end
+        if type(snapshot)=="table" and snapshot.legEnded then
+            h.diagnostic("walk-leg-ended",{number=snapshot.number,how=snapshot.how,position=snapshot.position})
+            h.legOver={number=snapshot.number,how=snapshot.how,position=type(snapshot.position)=="table" and snapshot.position or nil}
             return false
         end
         -- What the server read of a usable object (item flags, switch variables), sent when it
@@ -1390,13 +1421,16 @@ function M.new()
         h.doorsScene,h.doorCells=h.level,cells
         return cells
     end
-    -- The first door the game's route crosses, within DOOR_NEAR metres of one of its nodes,
-    -- and how far along the route it stands.
+    -- The first shut door the game's route crosses, and how far along the route it stands. A shut
+    -- door marks its own tiles (DoorItemBlock, which the radar says doors by), so the route is looked
+    -- at tile by tile: its points can lie 21 m apart, and a door between two of them was missed
+    -- (2026-12-20, 12-21). The door is the nearest one within DOOR_NEAR metres of the tile. Whether
+    -- one far from the party has its tiles marked is not known: with none marked, the first door near
+    -- one of the route's points, as before, which can be an open one beside the way.
+    local DOOR_STEP,DOOR_LOOKS=0.5,600
     function h.firstDoorOn(nodes,from)
         local cells=h.levelDoors()
-        local walked,last=0,from
-        for _,p in ipairs(nodes or {}) do
-            walked=walked+distance(last,p); last=p
+        local function doorAt(p)
             local cx,cz=math.floor(p[1]/DOOR_CELL),math.floor(p[3]/DOOR_CELL)
             local best,bd
             for dx=-1,1 do for dz=-1,1 do
@@ -1405,7 +1439,33 @@ function M.new()
                     if d<=DOOR_NEAR and (not bd or d<bd) then best,bd=door,d end
                 end
             end end
-            if best then return best,walked end
+            return best
+        end
+        local function shutTile(p)
+            local tile=soft(function() return api.SampleTile(p) end)
+            local height=tile and tonumber(tile.MaxHeight)
+            if not height or math.abs(height-p[2])>DOOR_NEAR then return nil end
+            for _,flag in ipairs(soft(function() return tile.Flags end) or {}) do
+                if tostring(flag)=="DoorItemBlock" then return {p[1],height,p[3]} end
+            end
+        end
+        local walked,last,looks=0,from,0
+        for _,p in ipairs(api.SampleTile and nodes or {}) do
+            local stretch=distance(last,p)
+            for at=DOOR_STEP,stretch,DOOR_STEP do
+                looks=looks+1; if looks>DOOR_LOOKS then break end
+                local k=at/stretch
+                local tile=shutTile({last[1]+(p[1]-last[1])*k,last[2]+(p[2]-last[2])*k,last[3]+(p[3]-last[3])*k})
+                local door=tile and doorAt(tile)
+                if door then return door,walked+at,looks end
+            end
+            walked=walked+stretch; last=p
+        end
+        walked,last=0,from
+        for _,p in ipairs(nodes or {}) do
+            walked=walked+distance(last,p); last=p
+            local door=doorAt(p)
+            if door then return door,walked,looks end
         end
     end
     -- When the game finds no way to a point, the way through doors the character cannot open
@@ -3421,6 +3481,11 @@ function M.new()
                 end
                 if item then
                     item.roomExit=true
+                    -- The walk goes to the portal's own source on this island, the ground it is
+                    -- used from, and uses it there: its object can stand off the walkable ground
+                    -- (live 2026-12-20: a cave exit 1.5 m below the floor at a rock edge; the
+                    -- game's route to it ended 5.8 m short and nothing was used).
+                    item.passage=thing or nil; item.passageFrom=copy(src)
                     if i==backRow then item.leads=h.translate("WayYouCameIn","the way you came in")
                     else item.leads=h.translate("LeadsOutOfThisArea","leads out of this area") end
                 end
@@ -3981,6 +4046,8 @@ function M.new()
         if actor.context~=h.scene then return false,h.translate("TargetNoLongerAvailable", "Target no longer available") end
         if _G.GraphHost and _G.GraphHost.blackbox then pcall(_G.GraphHost.blackbox,"world-act",{moveOnly=moveOnly==true,target=target and uuid(target) or nil,x=point[1],y=point[2],z=point[3]}) end
         local ok,detail=api.ActAt(actor.entity,point,target,moveOnly)
+        -- Another order: what became of the use before it is no news any more.
+        if ok then h.useOrdered=nil end
         -- The action lands after the walk there: its target is read fresh for a while.
         local targetId=target and uuid(target)
         if ok and targetId then h.freshUntil[targetId]=h.time()+FRESH_AFTER_ACT end
@@ -4003,25 +4070,26 @@ function M.new()
     -- (this file's own words above): on 2026-12-10 lenar stood still for four objects, three
     -- cocoons 2 to 4 m up and a backpack, each said as "Interacting with", and nothing told why.
     -- First the object is hovered as a click would (the combat host's aim override) and the
-    -- game's preview read: a refusal with the game's reason is said and nothing installed.
+    -- game's preview read once it is that object's (hoverAnswer): a refusal with the game's
+    -- reason is said and nothing installed.
     -- Then, for an object out of reach, h.followAct watches: the character moving or a screen
     -- opening (loot, dialogue, a menu) is the interaction under way; neither within
     -- ACT_WATCH seconds and the game's reason is read again and said, or that nothing happened.
     -- An object within reach changes nothing that can be watched (a lever, a door beside the
     -- character), so it is not followed. The pad keeps the plain way: the game's own target
     -- and preview are the pad's there.
-    local ACT_LOOK,ACT_WATCH,ACT_REACH,ACT_MOVED=0.15,1.5,2.5,0.3
+    local ACT_WATCH,ACT_REACH,ACT_MOVED=1.5,2.5,0.3
     local function gameAnswer(entity,done)
         local combat=_G.WorldUI and _G.WorldUI.combatHost
-        if not (entity and combat and combat.hover and combat.preview) or (combat.padMode and combat.padMode()) then done(nil); return end
-        combat.hover(entity)
-        local at=h.time()
-        local function look()
-            if h.time()-at<ACT_LOOK then Ext.OnNextTick(look); return end
-            local ok,p=pcall(combat.preview)
-            done(ok and p or nil)
-        end
-        Ext.OnNextTick(look)
+        if not (entity and combat and combat.hoverAnswer) or (combat.padMode and combat.padMode()) then done(nil); return end
+        combat.hoverAnswer(entity,done)
+    end
+    -- Whether the game has ended the walk its controller was given: no task of its runs any more.
+    -- nil when the controller cannot be read. A leg the server walks has no task here.
+    function h.walkEnded(actor)
+        local controller=soft(function() return actor.entity.ClientCharacter.InputController end)
+        if not controller then return nil end
+        return soft(function() return controller.RunningTask end)==nil
     end
     local function reasonOf(p)
         return p and type(p.info)=="table" and #p.info>0 and table.concat(p.info,", ") or nil
@@ -4033,7 +4101,9 @@ function M.new()
     -- the rest) refuses; any other is logged and the interaction goes ahead.
     local OBJECT_TASKS={ItemUse=true,ItemUseRemotely=true,ItemInteractArea=true,Loot=true,PickUp=true,Dialog=true,
         Lockpick=true,DisarmTrap=true,Pickpocket=true,Listen=true,ClimbTo=true}
-    function h.actChecked(actor,point,target,done)
+    -- heard(result): what came of using it ("done", "locked", "refused"; h.accept), for a caller
+    -- with words of its own for that.
+    function h.actChecked(actor,point,target,done,heard)
         gameAnswer(target,function(p)
             if p and p.canExecute==false and reasonOf(p) then
                 local task=soft(function() return tostring(actor.entity.ClientCharacter.InputController.PreviewTask.TaskType) end)
@@ -4044,6 +4114,7 @@ function M.new()
                 h.diagnostic("interaction-preview-other",{target=uuid(target),task=task,reasons=p.info})
             end
             local ok,why=h.act(actor,point,target,false)
+            if ok then h.useOrdered={id=uuid(target),actor=actor.id,at=h.time(),heard=heard} end
             local far=actor.position and distance(actor.position,point)>ACT_REACH
             if ok and far then h.actWatch={at=h.time(),from=copy(actor.position),target=target,id=uuid(target),actor=actor.id,
                 entity=actor.entity,point=copy(point)} end

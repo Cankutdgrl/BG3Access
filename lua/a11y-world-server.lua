@@ -421,9 +421,47 @@ end
 -- game's own route, and the server routes to it again from where the character stands now and
 -- refuses unless the route is complete, ends at the point and is at most 45 m of walking.
 -- While the leg lasts, a jump of more than 4 m in one tick is reported, never repeated.
+-- Its end is the game's own: each leg has an event name and a move id of its own (the client's
+-- number for it), the event comes when the game is done with the order and CharacterMoveToCancelled
+-- when it was taken away. The event is no arrival: a leg whose way fails raises it too (2026-12-11,
+-- 17 m short in a web), so the place goes along and the client judges. A purged leg raises neither.
 local LEG_MAX=45
+local function guidOf(name) return type(name)=="string" and name:sub(-36) or nil end
+M.going={} -- the leg under way, by character
+local function legOver(id,how)
+    local leg=M.going[id]
+    M.endLeg(id)
+    if not leg then return end
+    local x,y,z=Osi.GetPosition(leg.id)
+    soft(function() Ext.Net.PostMessageToUser(leg.user,M.channel,Ext.Json.Stringify({legEnded=true,number=leg.number,how=how,
+        position=x and {x,y,z} or nil})) end)
+end
+function M.onEvent(object,event)
+    local id=guidOf(object)
+    local leg=id and M.going[id]
+    if leg and event==leg.event then legOver(id,"over") end
+end
+-- What came of using a thing, for whoever steers the character: "done", "locked" or "refused".
+-- UseFinished ended with 0 for 76 of 1389 uses by the party (2026-11-30 to 12-28), each time for a
+-- reason of the game's; whether it is a lock is asked as its own story does (GLO_UsedLockedItem
+-- came for exactly those). A passage the character is too big for raises InteractionFallback.
+local function useOver(character,item,result)
+    local id,thing=guidOf(character),guidOf(item)
+    local user=id and soft(function() return Ext.Entity.Get(id).ServerCharacter.UserID end)
+    if not thing or type(user)~="number" or user<=0 then return end
+    soft(function() Ext.Net.PostMessageToUser(user,M.channel,Ext.Json.Stringify({useResult=result,actor=id,item=thing})) end)
+end
+function M.onUseFinished(character,item,success)
+    useOver(character,item,success==1 and "done" or soft(function() return Osi.IsLocked(guidOf(item))==1 end) and "locked" or "refused")
+end
+function M.onUseFallback(character,item) useOver(character,item,"refused") end
+function M.onMoveCancelled(character,move)
+    local id=guidOf(character)
+    local leg=id and M.going[id]
+    if leg and move==leg.number then legOver(id,"cancelled") end
+end
 local function dist(a,b) return math.sqrt((a[1]-b[1])^2+(a[2]-b[2])^2+(a[3]-b[3])^2) end
-function M.walkMove(actor,user,point)
+function M.walkMove(actor,user,point,number)
     if not actor or type(point)~="table" then return false,"no actor" end
     if not M.sendersCharacter(actor,user) then return false,"not the sender's character" end
     if soft(function() return actor.CombatParticipant.CombatHandle end) then return false,"in a fight" end
@@ -446,8 +484,15 @@ function M.walkMove(actor,user,point)
     Ext.Level.ReleasePath(path)
     if not okPath then return false,tostring(why) end
     if why then return false,why end
-    local ok,err=pcall(function() Osi.CharacterMoveToPosition(id,x,y,z,"Run","A11yGuideMove") end)
-    if ok then M.watchLeg(id,{px,py,pz},actor) end
+    -- An order waits behind the one before it, so that one goes first, as in the game's scripts.
+    number=math.tointeger(tonumber(number)) or 0
+    local leg={number=number,id=id,user=user,event="A11yGuideMove"..number}
+    M.endLeg(id)
+    local ok,err=pcall(function()
+        Osi.PurgeOsirisQueue(id)
+        Osi.CharacterMoveToPosition(id,x,y,z,"Run",leg.event,number)
+    end)
+    if ok then M.watchLeg(id,{px,py,pz},actor); M.going[id]=leg end
     return ok,ok and nil or tostring(err)
 end
 -- Shift+Delete: stop a server leg the way the game's own scripts stop a scripted walk
@@ -467,6 +512,7 @@ M.legs={}
 function M.endLeg(id)
     local tick=id and M.legs[id]
     if tick then Ext.Events.Tick:Unsubscribe(tick); M.legs[id]=nil end
+    if id then M.going[id]=nil end
 end
 function M.watchLeg(id,from,actor)
     M.endLeg(id)
@@ -476,7 +522,7 @@ function M.watchLeg(id,from,actor)
         if actor and soft(function() return actor.CombatParticipant.CombatHandle end) then
             pcall(function() Osi.PurgeOsirisQueue(id) end)
             M.legCombat=true
-            M.endLeg(id)
+            legOver(id,"combat")
             return
         end
         local x,y,z=Osi.GetPosition(id)
@@ -488,7 +534,8 @@ function M.watchLeg(id,from,actor)
             end
             last=here
         end
-        if ticks>3600 then M.endLeg(id) end
+        -- Watched no longer; its end is still the event's to tell.
+        if ticks>3600 and M.legs[id] then Ext.Events.Tick:Unsubscribe(M.legs[id]); M.legs[id]=nil end
     end)
 end
 -- An action of the bar put on a number key, or taken off them (number 0), as the game does it
@@ -702,7 +749,24 @@ function M.timing(ms,snapshot)
     soft(function() Ext.Utils.PrintWarning(string.format("[a11y] world sight: an answer took %.1f ms (%d things)",ms,entities)) end)
     M.slow={count=0,worst=0,since=now}
 end
+-- The story's events the layer waits for. A listener stays for the session, so it is set up once and
+-- asks for the module of the moment, which a reload replaces.
+function M.hearStory()
+    if _G.A11Y_WORLD_OSI then return end
+    _G.A11Y_WORLD_OSI=true
+    for _,heard in ipairs({{"EntityEvent",2,"onEvent"},{"CharacterMoveToCancelled",2,"onMoveCancelled"},
+        {"UseFinished",3,"onUseFinished"},{"InteractionFallback",2,"onUseFallback"}}) do
+        local ok,err=pcall(function()
+            Ext.Osiris.RegisterListener(heard[1],heard[2],"after",function(...)
+                local server=_G.WorldServer
+                if server and server[heard[3]] then server[heard[3]](...) end
+            end)
+        end)
+        if not ok then Ext.Utils.PrintWarning("[a11y] "..heard[1].." listener failed: "..tostring(err)) end
+    end
+end
 function M.listen()
+    M.hearStory()
     if _G.A11Y_WORLD_SERVER then Ext.Events.NetMessage:Unsubscribe(_G.A11Y_WORLD_SERVER) end
     _G.A11Y_WORLD_SERVER=Ext.Events.NetMessage:Subscribe(function(event)
         if event.Channel~=M.channel then return end
@@ -711,11 +775,11 @@ function M.listen()
             and (type(request.walk)=="table" or request.stop==true) then
             local actor=Ext.Entity.Get(request.actor)
             local ok,why
-            if request.walk then ok,why=M.walkMove(actor,event.UserID,request.walk)
+            if request.walk then ok,why=M.walkMove(actor,event.UserID,request.walk,request.number)
             else ok,why=M.walkStop(actor,event.UserID) end
             M.lastMove={ok=ok,why=why,point=request.walk,walk=true}
             if not ok then Ext.Utils.PrintWarning("[a11y] walk refused: "..tostring(why)) end
-            soft(function() Ext.Net.PostMessageToUser(event.UserID,M.channel,Ext.Json.Stringify({moveResult=true,ok=ok,why=why})) end)
+            soft(function() Ext.Net.PostMessageToUser(event.UserID,M.channel,Ext.Json.Stringify({moveResult=true,ok=ok,why=why,number=request.number})) end)
             return
         end
         if type(request)=="table" and type(request.actor)=="string" and type(request.hotkey)=="table" then

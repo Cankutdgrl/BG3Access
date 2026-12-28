@@ -5,7 +5,7 @@ local M={}
 local defaults={speed=4.572,step=1.524,range=40,sonarRange=12,wallRange=4.572,
     volume=0.6,walls="continuous",sonar="continuous",slope=true,wallSlide=false,
     primary="continuous",units="metres",padChords=true,padLayout="dpad",hideLooted=true,hideFurnishings=true,hideTargetless=false,questHelp="hints",placeNames=false,
-    rememberSeen=true,marks=true,usePassages=true,autoJump=true,bindings={},radarSounds={},northUp=true,sayLit=false,sayCreatureRace=false,hazardCues=true,footsteps=false,footstepVolume="medium",keyboardLayout="layoutAuto"}
+    rememberSeen=true,marks=true,usePassages=true,autoJump=true,confirmBattle=true,bindings={},radarSounds={},northUp=true,sayLit=false,sayCreatureRace=false,hazardCues=true,footsteps=false,footstepVolume="medium",keyboardLayout="layoutAuto"}
 -- The quest helper, from what a sighted player sees to being led: see h.questHelp in
 -- a11y-world-host. "hints" is where the old "Story item hints" (on) stood. The ids are kept
 -- for saved configs; the player hears "guide" as "help" and "lead" as "guide" (Russian
@@ -102,8 +102,8 @@ function M.new(host,keys,audio,combat,field,minigames)
     -- The off switch is the extender's, for the graph's pad chords too: apply the saved setting
     -- when the layer starts, not only once the world first has a character.
     if host.padEnabled then n.padEnabled=n.config.padChords; host.padEnabled(n.padEnabled) end
-    n.bindings,n.keymap=keys.build(n.config.bindings)
-    if not n.bindings then n.config.bindings={}; n.bindings,n.keymap=assert(keys.build()) end
+    n.config.bindings,n.keysGivenUp=keys.restore(n.config.bindings)
+    n.bindings,n.keymap=assert(keys.build(n.config.bindings))
     n.padMenu={}
     for button,key in pairs(keys.padMenu or {}) do n.padMenu[keys.padChord(button)]=keys.chord(key) end
     n.audio=audio.new(host)
@@ -235,6 +235,16 @@ function M.new(host,keys,audio,combat,field,minigames)
     local function selected()
         for _,item in ipairs(n.items) do if item.id==n.selected then return item end end
         for _,item in ipairs(n.looted or {}) do if item.id==n.selected then return item end end
+    end
+    -- What Enter and Backspace act on: what the player touched last, the scanner's object
+    -- ("scanner": Page Up and Down, the quick lists, period and comma while aiming) or the
+    -- spot ("spot": W, A, S, D and their steps, the surface keys; on the pad the left stick,
+    -- the game's own target, its A). Only the player's own moves count: the camera the game
+    -- moves changes nothing.
+    local function touch(kind)
+        if n.touched==kind then return end
+        n.touched=kind
+        diagnose("touched",{touched=kind})
     end
     local function rebuild()
         local started=clock()
@@ -536,7 +546,7 @@ function M.new(host,keys,audio,combat,field,minigames)
         n.tour=tour
         local position=1
         for i,id in ipairs(tour) do if id==index then position=i; break end end
-        n.selected=index; n.tourAnchor=index
+        n.selected=index; n.tourAnchor=index; touch("scanner")
         describe(present[index],position,#tour,prefix,group or categories[n.category].subs[n.subcategory])
     end
     -- A creature the game itself has targeted (the pad's d-pad cycle), said with the line and
@@ -555,14 +565,14 @@ function M.new(host,keys,audio,combat,field,minigames)
             -- A searched, empty one is out of the list but not out of reach: the pad's target
             -- passing over it says it is empty.
             for _,item in ipairs(n.looted or {}) do
-                if item.entity~=nil and tostring(item.entity)==key then describe(item,nil,nil,nil,nil,noCue); return true end
+                if item.entity~=nil and tostring(item.entity)==key then touch("spot"); describe(item,nil,nil,nil,nil,noCue); return true end
             end
             local item=host.targetItem and host.targetItem(entity)
             if not item then return false end
             diagnose("target-outside-scanner",{id=item.id,name=item.name,kind=item.kind})
-            describe(item,nil,nil,nil,nil,noCue); return true
+            touch("spot"); describe(item,nil,nil,nil,nil,noCue); return true
         end
-        n.selected=found.id; describe(found,nil,nil,nil,nil,noCue)
+        n.selected=found.id; touch("spot"); describe(found,nil,nil,nil,nil,noCue)
         return true
     end
     -- Steps a category or subcategory, passing over the ones with nothing in range. When all
@@ -589,7 +599,13 @@ function M.new(host,keys,audio,combat,field,minigames)
             for _,item in ipairs(list) do
                 local d=distance(n.cursor,item.position)
                 local reach=math.min(2.5,item.radius or 0.7)
-                if math.abs(n.cursor[2]-item.position[2])<0.8 and d<=reach and (not gap or d<gap) then best,gap=item,d end
+                if math.abs(n.cursor[2]-item.position[2])<0.8 and d<=reach then
+                    -- A surface lies everywhere under what stands in it: a chest in a web is the
+                    -- chest, however near the web's own spot is (2026-12-23).
+                    local over=best~=nil and best.surfaceType~=nil and item.surfaceType==nil
+                    local under=best~=nil and best.surfaceType==nil and item.surfaceType~=nil
+                    if not under and (over or not gap or d<gap) then best,gap=item,d end
+                end
             end
         end
         return best
@@ -634,6 +650,10 @@ function M.new(host,keys,audio,combat,field,minigames)
             end
         end
     end
+    -- The camera's reach: the game keeps its camera within MaxDistFromChar of the character,
+    -- 50 m in all four camera profiles (camera probe, 2026-12-19). A sighted player sees
+    -- farther only on the map, which is another screen.
+    local CAMERA_REACH=50
     -- The live test's journal (a11y-playtest): each walk, and how it ended.
     local function journal(kind,detail) if host.playtest then host.playtest(kind,detail) end end
     -- When the game finds no route to a far point (live 2026-11-30: a quest lead 160 m off and
@@ -648,8 +668,9 @@ function M.new(host,keys,audio,combat,field,minigames)
     local MAX_PASSAGES,PASSAGE_AT,PASSAGE_JUMP,PASSAGE_WAIT,PASSAGE_SETTLE=4,2.5,8,15,1.5
     -- A walk to a passage that stopped within this many metres of it has got there.
     local PASSAGE_NEAR=6
-    -- A passage not yet in the scan when the walk reaches it is asked again this much later.
-    local PASSAGE_RETRY=1.5
+    -- A passage not yet in the world when the walk reaches it is looked for every PASSAGE_LOOK s,
+    -- PASSAGE_FIND s at most.
+    local PASSAGE_LOOK,PASSAGE_FIND=0.4,5
     -- The walk's own jumps (autoJump): the game's Jump, at most MAX_JUMPS in one walk; landed
     -- within JUMP_LANDED m of the landing, standing JUMP_STILL s; JUMP_WAIT s without that is a
     -- jump that was not made; the walk goes on JUMP_SETTLE s after, once a scan has run there.
@@ -709,38 +730,72 @@ function M.new(host,keys,audio,combat,field,minigames)
         end
         return pick
     end
-    local function order(route,ground)
+    -- What the server was asked (host.walkMove, host.walkStop) and has not answered yet. Its answer
+    -- comes with a network event, in which the game takes no order, so it is acted on in the next
+    -- tick. One question at a time: a newer one drops the older, whose answer then touches nothing.
+    local ANSWER_WAIT=1
+    local function ask(send,answer)
+        local asked={at=host.time(),answer=answer}
+        n.asking=asked
+        if send(function(ok,leg) asked.heard,asked.ok,asked.leg=true,ok==true,leg end) then return true end
+        n.asking=nil
+        return false
+    end
+    local function hearAnswer(now)
+        local a=n.asking
+        if not a or not a.heard and now-a.at<=ANSWER_WAIT then return end
+        n.asking=nil
+        if not a.heard then diagnose("server-silent",{waited=now-a.at}) end
+        a.answer(a.ok==true,a.leg,a.heard)
+    end
+    -- answer(ok,stop,reason,leg,number): at once for the game's own order, with the server's word for
+    -- a leg it walks (number: which one, for host.legEnded). Until 2026-12-28 the sent message counted
+    -- as taken: "Moving" and then "Movement unavailable", four times on 2026-12-27, and the shorter
+    -- legs were never tried after the server's refusal.
+    local function order(route,ground,answer)
+        n.asking=nil
         local ok,reason=host.act(n.actor,ground,nil,true)
-        if ok then return true,ground end
+        if ok then answer(true,ground); return end
         local nodes=route and route.nodes
-        if not nodes or #nodes<2 then return false,nil,reason end
+        if not nodes or #nodes<2 then answer(false,nil,reason); return end
         local from=n.actor.position
+        local function shorter()
+            for _,limit in ipairs(LEGS) do
+                if limit<(route.cost or math.huge) then
+                    local pick=farthest(nodes,from,limit)
+                    if pick and distance(pick,from)>2 and host.act(n.actor,pick,nil,true) then answer(true,copy(pick),nil,limit); return end
+                end
+            end
+            answer(false,nil,reason)
+        end
         if host.walkMove and not n.actor.combat then
             local pick=(route.cost or math.huge)<=SERVER_LEG and ground or farthest(nodes,from,SERVER_LEG)
-            if pick and distance(pick,from)>1 and host.walkMove(n.actor,pick) then return true,copy(pick),nil,"server" end
+            if pick and distance(pick,from)>1 and ask(function(heard) return host.walkMove(n.actor,pick,heard) end,
+                function(taken,number,heard)
+                    if taken then answer(true,copy(pick),nil,"server",number)
+                    -- No word from the server, or a fight begun since: no other order after it.
+                    elseif not heard or n.actor.combat then answer(false,nil,reason)
+                    else shorter() end
+                end) then return end
         end
-        for _,limit in ipairs(LEGS) do
-            if limit<(route.cost or math.huge) then
-                local walked,last,pick=0,from,nil
-                for _,p in ipairs(nodes) do
-                    walked=walked+distance(last,p); last=p
-                    if walked>limit then break end
-                    pick=p
-                end
-                if pick and distance(pick,from)>2 and host.act(n.actor,pick,nil,true) then return true,copy(pick),nil,limit end
-            end
-        end
-        return false,nil,reason
+        shorter()
     end
     -- guide: Delete (the quest guide) goes toward a target out of sight too, to where it
     -- stands, never through its entity.
     -- Defined after walk (it is used from walk's passage branch and walks on itself).
     local usePassage
+    -- Enter's use at the end of the mod's walk (useTarget, below), called from watchWalk.
+    local useOnArrival
+    -- A walk nobody takes: said, and the use that waited for its end goes with it.
+    local function refused(reason) n.useOnArrival=nil; speak(reason or walkRefused()) end
     local function walk(target,guide)
         local item=target or cursorItem()
         local what={target=item and item.name or "cursor",objectKind=item and item.kind or nil,quest=item and item.quest or nil,
             guide=guide or nil}
-        local fresh=item and item.entity and host.resolve(item.id,n.actor)
+        -- A way off this island (host.portalExits) is gone to at the ground it is used from,
+        -- never at its object, which can stand off the walkable ground.
+        local portal=item and item.portal and item.passageFrom
+        local fresh=not portal and item and item.entity and host.resolve(item.id,n.actor)
         if fresh and (fresh.visible~=true or not fresh.entity) then
             fresh=guide and fresh.position and {position=copy(fresh.position)} or nil
         end
@@ -748,10 +803,17 @@ function M.new(host,keys,audio,combat,field,minigames)
         -- An unexplored opening or a room exit is walked to on the game's own path; the
         -- host checks it is still walkable navigation ground.
         local opening=not fresh and item and item.marker and host.resolve(item.id,n.actor)
-        local ground=not fresh and (opening and copy(opening.position) or surface(n.cursor,0.4))
+        local ground=not fresh and (opening and copy(portal and opening.passageFrom or opening.position) or surface(n.cursor,0.4))
         if not fresh and not ground then
             what.route="blocked"; journal("walk",what)
             speak(T("UnexploredOrBlocked", "Unexplored or blocked")); return
+        end
+        -- Enter on it (interact, no guide): the passage is used at the walk's end, with no walk
+        -- on from the far side. Backspace (guide) only walks there.
+        local exitPassage=not guide and opening and portal and item.passage and {id=item.passage,name=host.passageName and host.passageName(item.passage),
+            position=copy(ground),count=1,final=true}
+        if exitPassage and distance(n.actor.position,ground)<=PASSAGE_AT then
+            what.route="passage"; what.passage=item.passage; journal("walk",what); usePassage(exitPassage); release(); return
         end
         -- Delete on a marker (unexplored space, an exit, a place) goes onto its very ground, as
         -- Home and Backspace do: within the marker's nearness it stopped a few metres aside (the
@@ -800,19 +862,20 @@ function M.new(host,keys,audio,combat,field,minigames)
                 local toPass=entity and reach(n.actor.position,pass.position,n.actor.entity,entity)
                 if not (toPass and toPass.reached) then toPass=reach(n.actor.position,pass.position,n.actor.entity,nil,1.5) end
                 if toPass and toPass.reached and toPass.destination then
-                    local ok,stop,reason,leg=order(toPass,toPass.destination)
-                    what.metres=toPass.cost and math.floor(toPass.cost+0.5) or nil; what.leg=leg
-                    if not ok then what.route="refused" end
-                    journal("walk",what)
-                    if ok then
-                        if n.walkWatch then journal("arrive",{target=n.walkWatch.target,quest=n.walkWatch.quest,result="replaced"}) end
-                        n.walkWatch={target=what.target,quest=what.quest,goal=aim,goalNear=near,named=item~=nil,position=copy(stop),started=host.time(),expect=toPass.cost,
-                            still=host.time(),last=copy(n.actor.position),final=leg and copy(toPass.destination) or nil,legs=leg and 1 or nil,
-                            passage=onward}
-                        local metres=length(toPass.cost or 0)
-                        speak(pass.name and F("MovingToPassageNamed","Moving to %s on the way, %s",pass.name,metres)
-                            or F("MovingToPassage","Moving to the passage on the way, %s",metres))
-                    else speak(reason or walkRefused()) end
+                    order(toPass,toPass.destination,function(ok,stop,reason,leg,number)
+                        what.metres=toPass.cost and math.floor(toPass.cost+0.5) or nil; what.leg=leg
+                        if not ok then what.route="refused" end
+                        journal("walk",what)
+                        if ok then
+                            if n.walkWatch then journal("arrive",{target=n.walkWatch.target,quest=n.walkWatch.quest,result="replaced"}) end
+                            n.walkWatch={target=what.target,quest=what.quest,goal=aim,goalNear=near,named=item~=nil,position=copy(stop),started=host.time(),expect=toPass.cost,
+                                still=host.time(),last=copy(n.actor.position),final=leg and copy(toPass.destination) or nil,legs=leg and 1 or nil,
+                                server=number,passage=onward}
+                            local metres=length(toPass.cost or 0)
+                            speak(pass.name and F("MovingToPassageNamed","Moving to %s on the way, %s",pass.name,metres)
+                                or F("MovingToPassage","Moving to the passage on the way, %s",metres))
+                        else refused(reason) end
+                    end)
                     release(); return
                 end
             end
@@ -825,16 +888,17 @@ function M.new(host,keys,audio,combat,field,minigames)
             -- A door the game will not approach as an object is gone up to as ground.
             if door and not (toDoor and toDoor.reached) then toDoor=reach(n.actor.position,door.position,n.actor.entity,nil,1.5) end
             if toDoor and toDoor.reached and toDoor.destination then
-                local ok,stop,reason,leg=order(toDoor,toDoor.destination)
-                what.route=ok and "door" or "refused"; what.door=door.id; what.metres=toDoor.cost and math.floor(toDoor.cost+0.5) or nil
-                what.leg=leg; journal("walk",what)
-                if ok then
-                    if n.walkWatch then journal("arrive",{target=n.walkWatch.target,quest=n.walkWatch.quest,result="replaced"}) end
-                    n.walkWatch={target=what.target,quest=what.quest,goal=aim,goalNear=near,named=item~=nil,position=copy(stop),started=host.time(),expect=toDoor.cost,
-                        still=host.time(),last=copy(n.actor.position),final=leg and copy(toDoor.destination) or nil,legs=leg and 1 or nil,
-                        door=true}
-                    speak(F("MovingToDoor","Moving to the shut door on the way, %s",length(toDoor.cost or door.along)))
-                else speak(reason or walkRefused()) end
+                order(toDoor,toDoor.destination,function(ok,stop,reason,leg,number)
+                    what.route=ok and "door" or "refused"; what.door=door.id; what.metres=toDoor.cost and math.floor(toDoor.cost+0.5) or nil
+                    what.leg=leg; journal("walk",what)
+                    if ok then
+                        if n.walkWatch then journal("arrive",{target=n.walkWatch.target,quest=n.walkWatch.quest,result="replaced"}) end
+                        n.walkWatch={target=what.target,quest=what.quest,goal=aim,goalNear=near,named=item~=nil,position=copy(stop),started=host.time(),expect=toDoor.cost,
+                            still=host.time(),last=copy(n.actor.position),final=leg and copy(toDoor.destination) or nil,legs=leg and 1 or nil,
+                            server=number,door=true}
+                        speak(F("MovingToDoor","Moving to the shut door on the way, %s",length(toDoor.cost or door.along)))
+                    else refused(reason) end
+                end)
                 release(); return
             end
         end
@@ -851,7 +915,8 @@ function M.new(host,keys,audio,combat,field,minigames)
                 what.route="jump"; what.gap=jump.gap; what.jumps=(jumpChain or 0)+1
                 local onward={item=item or {name=what.target,position=copy(goal)},guide=guide or item==nil,count=(jumpChain or 0)+1}
                 local function atEdge()
-                    n.cursor=copy(jump.landing); n.audio.lastHeight=nil; n.lastScan=-math.huge
+                    -- The landing is the spot Enter acts on ("Enter jumps"), whatever began the walk.
+                    n.cursor=copy(jump.landing); n.audio.lastHeight=nil; n.lastScan=-math.huge; touch("spot")
                     local ahead=length(distance(n.actor.position,jump.landing))
                     local function yours(why)
                         n.jumpWatch=nil
@@ -871,17 +936,18 @@ function M.new(host,keys,audio,combat,field,minigames)
                 end
                 if distance(n.actor.position,jump.takeoff)<=1.5 then journal("walk",what); atEdge(); release(); return end
                 local walkRoute=jump.walk
-                local ok,stop,reason,leg=order(walkRoute,walkRoute.destination or jump.takeoff)
-                what.metres=walkRoute.cost and math.floor(walkRoute.cost+0.5) or nil; what.leg=leg
-                if not ok then what.route="refused" end
-                journal("walk",what)
-                if ok then
-                    if n.walkWatch then journal("arrive",{target=n.walkWatch.target,quest=n.walkWatch.quest,result="replaced"}) end
-                    n.walkWatch={target=what.target,quest=what.quest,goal=aim,goalNear=near,named=item~=nil,position=copy(stop),started=host.time(),expect=walkRoute.cost,
-                        still=host.time(),last=copy(n.actor.position),final=leg and copy(walkRoute.destination or jump.takeoff) or nil,
-                        legs=leg and 1 or nil,jump=atEdge}
-                    speak(F("JumpOnWay","The way needs a jump of %s; walking to the edge, %s",length(jump.gap),length(walkRoute.cost or 0)))
-                else speak(reason or walkRefused()) end
+                order(walkRoute,walkRoute.destination or jump.takeoff,function(ok,stop,reason,leg,number)
+                    what.metres=walkRoute.cost and math.floor(walkRoute.cost+0.5) or nil; what.leg=leg
+                    if not ok then what.route="refused" end
+                    journal("walk",what)
+                    if ok then
+                        if n.walkWatch then journal("arrive",{target=n.walkWatch.target,quest=n.walkWatch.quest,result="replaced"}) end
+                        n.walkWatch={target=what.target,quest=what.quest,goal=aim,goalNear=near,named=item~=nil,position=copy(stop),started=host.time(),expect=walkRoute.cost,
+                            still=host.time(),last=copy(n.actor.position),final=leg and copy(walkRoute.destination or jump.takeoff) or nil,
+                            legs=leg and 1 or nil,server=number,jump=atEdge}
+                        speak(F("JumpOnWay","The way needs a jump of %s; walking to the edge, %s",length(jump.gap),length(walkRoute.cost or 0)))
+                    else refused(reason) end
+                end)
                 release(); return
             end
         end
@@ -899,73 +965,88 @@ function M.new(host,keys,audio,combat,field,minigames)
             route,hopLeft=hop,left
             ground=hop.destination
         end
-        if (fresh or near) and not hopLeft then ground=route.destination end
+        -- The end of the game's own route, for the cursor's spot too: the cursor's point can lie
+        -- above the walkable ground (live 2026-12-19: 0.5 m over a plank, the game took the order
+        -- and the character never moved, twice; every walk to a point of the route went).
+        if not hopLeft and (fresh or near or route.reached and route.destination) then ground=route.destination or ground end
         if not ground then what.route="noRoute"; journal("walk",what); speak(T("NoPathToCursor", "No path to cursor")); return end
         -- In a fight the move is the game's own click on the ground (host.combatMove): the
         -- controller order is refused there. The ground is the end of the game's own route.
-        local ok,reason,stop,leg
-        if n.actor.combat and host.combatMove then ok=host.combatMove(n.actor,ground); stop=ground
-        else ok,stop,reason,leg=order(route,ground) end
-        what.route=ok and (hopLeft and "hop" or "reached") or "refused"; what.metres=route.cost and math.floor(route.cost+0.5) or nil
-        what.left=hopLeft and math.floor(hopLeft+0.5) or nil; what.leg=leg
-        -- A hazard the game's route crosses (fire, acid, a poison cloud on explored ground) is
-        -- said with the start, as a sighted player sees the path run through it.
-        local hazard=ok and host.hazardOnRoute and host.hazardOnRoute(route.nodes,n.actor.position)
-        local onWay=hazardPart(hazard)..(ok and passagePart(route) or "")
-        if hazard then what.hazard=hazard.name; what.hazardEnds=hazard.ends end
-        journal("walk",what)
-        -- Watched in tick until the party gets there, stops short, or a minute and a half passes.
-        -- A walk in legs goes on from each leg's end to the end of the route (watchWalk).
-        if ok then
-            if n.walkWatch then journal("arrive",{target=n.walkWatch.target,quest=n.walkWatch.quest,result="replaced"}) end
-            n.walkWatch={target=what.target,quest=what.quest,goal=aim,goalNear=near,named=item~=nil,position=copy(stop),started=host.time(),expect=route.cost,
-                still=host.time(),last=copy(n.actor.position),final=leg and copy(ground) or nil,legs=leg and 1 or nil,guide=guide,
-                underFire=n.lastDanger~=nil and host.time()-n.lastDanger<DANGER_CALM or nil}
-            -- Part of the way: at its end the walk is asked again from there, toward the same
-            -- target (live 2026-12-12: one hop of 30 m, then silence with 267 m to go).
-            -- Getting to a place's point counts it as stood in (host.placeVisited).
-            if item and item.placeRow and not item.entrance and not hopLeft then n.walkWatch.place=item.id end
-            -- An unexplored place's entrance row (another island): the passage there is used on
-            -- arrival as any other on the way, and the walk goes on to the place.
-            if item and item.entrance and item.passage and not hopLeft and (passageChain or 0)<MAX_PASSAGES then
-                n.walkWatch.passage={id=item.passage,name=host.passageName and host.passageName(item.passage),
-                    position=copy(item.position),count=(passageChain or 0)+1,item=item,guide=guide}
+        local function begun(ok,stop,reason,leg,number)
+            what.route=ok and (hopLeft and "hop" or "reached") or "refused"; what.metres=route.cost and math.floor(route.cost+0.5) or nil
+            what.left=hopLeft and math.floor(hopLeft+0.5) or nil; what.leg=leg
+            -- A hazard the game's route crosses (fire, acid, a poison cloud on explored ground) is
+            -- said with the start, as a sighted player sees the path run through it.
+            local hazard=ok and host.hazardOnRoute and host.hazardOnRoute(route.nodes,n.actor.position)
+            local onWay=hazardPart(hazard)..(ok and passagePart(route) or "")
+            if hazard then what.hazard=hazard.name; what.hazardEnds=hazard.ends end
+            journal("walk",what)
+            -- Watched in tick until the party gets there, stops short, or a minute and a half passes.
+            -- A walk in legs goes on from each leg's end to the end of the route (watchWalk).
+            if ok then
+                if n.walkWatch then journal("arrive",{target=n.walkWatch.target,quest=n.walkWatch.quest,result="replaced"}) end
+                n.walkWatch={target=what.target,quest=what.quest,goal=aim,goalNear=near,named=item~=nil,position=copy(stop),started=host.time(),expect=route.cost,
+                    still=host.time(),last=copy(n.actor.position),final=leg and copy(ground) or nil,legs=leg and 1 or nil,server=number,guide=guide,
+                    -- A place, a way or a quest's target is used by getting there: said for Enter too.
+                    marker=item and item.marker or nil,
+                    underFire=n.lastDanger~=nil and host.time()-n.lastDanger<DANGER_CALM or nil}
+                -- Part of the way: at its end the walk is asked again from there, toward the same
+                -- target (live 2026-12-12: one hop of 30 m, then silence with 267 m to go).
+                -- Getting to a place's point counts it as stood in (host.placeVisited).
+                if item and item.placeRow and not item.entrance and not hopLeft then n.walkWatch.place=item.id end
+                -- An unexplored place's entrance row (another island): the passage there is used on
+                -- arrival as any other on the way, and the walk goes on to the place.
+                if item and item.entrance and item.passage and not hopLeft and (passageChain or 0)<MAX_PASSAGES then
+                    n.walkWatch.passage={id=item.passage,name=host.passageName and host.passageName(item.passage),
+                        position=copy(item.position),count=(passageChain or 0)+1,item=item,guide=guide}
+                elseif exitPassage and not hopLeft then n.walkWatch.passage=exitPassage end
+                if hopLeft and (chain and chain.count or 0)<HOP_CHAIN then
+                    -- The walk's own goal (aim), not the hop's end: a walk to the cursor took the hop's
+                    -- end for its goal, "arrived" there and stood (live 2026-12-14, 88 m short).
+                    n.walkWatch.hop={item=item or {name=what.target,position=copy(aim)},
+                        guide=guide or item==nil,left=hopLeft,count=(chain and chain.count or 0)+1}
+                end
             end
-            if hopLeft and (chain and chain.count or 0)<HOP_CHAIN then
-                -- The walk's own goal (aim), not the hop's end: a walk to the cursor took the hop's
-                -- end for its goal, "arrived" there and stood (live 2026-12-14, 88 m short).
-                n.walkWatch.hop={item=item or {name=what.target,position=copy(aim)},
-                    guide=guide or item==nil,left=hopLeft,count=(chain and chain.count or 0)+1}
-            end
+            if ok and hopLeft then speak(F("MovingToward", "Moving toward it; %s left after this", length(hopLeft))..onWay)
+            elseif ok and route.approach and distance(ground,aim)>1 then
+                speak(F("MovingNearTarget", "Moving to the nearest reachable spot, %s from the target",
+                    length(distance(ground,aim)))..onWay)
+            elseif ok then speak(T("Moving", "Moving")..onWay)
+            else refused(reason) end
         end
-        if ok and hopLeft then speak(F("MovingToward", "Moving toward it; %s left after this", length(hopLeft))..onWay)
-        elseif ok and route.approach then
-            speak(F("MovingNearTarget", "Moving to the nearest reachable spot, %s from the target",
-                length(distance(ground,fresh and fresh.position or ground)))..onWay)
-        else speak(ok and (T("Moving", "Moving")..onWay) or (reason or walkRefused())) end
+        if n.actor.combat and host.combatMove then begun(host.combatMove(n.actor,ground),ground)
+        else order(route,ground,begun) end
         release()
     end
     -- At a passage on the way (walk above): with the setting on, the game's own use of it, as
     -- I on it (host.actChecked: the game's reason when it will not), then watchPassage waits
     -- for the party to come out on the far side and walks on toward the same target. Off, or
-    -- when the passage cannot be found in the world: where it is and how to go through.
+    -- when the passage cannot be found in the world: where it is and how to go through. An exit
+    -- that is the target itself (Enter on it) is used with the setting off too.
     local function lockedText(p)
-        return p.name and F("PassageLockedNamed","At %s on the way; it is locked: a key or picking the lock opens it, I acts on it",p.name)
-            or T("PassageLocked","At the passage on the way; it is locked: a key or picking the lock opens it, I acts on it")
+        return p.name and F("PassageLockedNamed","At %s on the way; it is locked: a key or picking the lock opens it, Enter acts on it",p.name)
+            or T("PassageLocked","At the passage on the way; it is locked: a key or picking the lock opens it, Enter acts on it")
     end
     function usePassage(p)
         -- Locked: the opening is the player's (a key, picking the lock, I on it), as at a shut door.
         if host.passageLocked and host.passageLocked(p.id) then speak(lockedText(p)); return end
         local thing=p.id and host.resolve(p.id,n.actor)
+        -- An exit that is the walk's own target (final: Enter on it) is gone through whatever
+        -- the setting: the setting is for passages on the way to another target.
+        local use=n.config.usePassages or p.final
         -- Right after a reload or an arrival the scan may not have the passage yet, nor its lock
         -- (live 2026-12-13: at the first tick the doors beside Tav were not resolved, a few
-        -- seconds later resolved and locked): asked again once, PASSAGE_RETRY s later.
-        if n.config.usePassages and not (thing and thing.entity) and not p.retried then
-            p.retried=true; n.passageRetry={passage=p,due=host.time()+PASSAGE_RETRY}; return
+        -- seconds later resolved and locked): looked for until it is there.
+        if use and not (thing and thing.entity) then
+            local now=host.time()
+            p.lookUntil=p.lookUntil or now+PASSAGE_FIND
+            if now<p.lookUntil then n.passageRetry={passage=p,due=now+PASSAGE_LOOK}; return end
         end
-        if not n.config.usePassages or not (thing and thing.entity) then
-            speak(p.name and F("AtPassageNamed","At %s on the way; V lists it, I goes through",p.name)
-                or T("AtPassage","At the passage on the way; V lists it, I goes through"))
+        -- The exit itself not found in the world: Enter on it again would only say this again.
+        if p.final and not (thing and thing.entity) then speak(T("InteractionUnavailable", "Interaction unavailable")); return end
+        if not use or not (thing and thing.entity) then
+            speak(p.name and F("AtPassageNamed","At %s on the way; V lists it, Enter goes through",p.name)
+                or T("AtPassage","At the passage on the way; V lists it, Enter goes through"))
             return
         end
         local function said(ok,reason)
@@ -976,7 +1057,10 @@ function M.new(host,keys,audio,combat,field,minigames)
         n.passageWatch={from=copy(n.actor.position),last=copy(n.actor.position),at=now,item=p.item,guide=p.guide,count=p.count,passage=p,
             selected=p.item~=nil and p.item.id~=nil and n.selected==p.item.id or nil}
         journal("passage",{target=p.item and p.item.name,passage=p.id,count=p.count})
-        if host.actChecked then host.actChecked(n.actor,thing.position,thing.entity,said)
+        -- The game's own no (locked, the character too big) ends the wait for the far side at once.
+        local waiting=n.passageWatch
+        local function heard(result) if result~="done" then waiting.refused=result end end
+        if host.actChecked then host.actChecked(n.actor,thing.position,thing.entity,said,heard)
         else said(host.act(n.actor,thing.position,thing.entity,false)) end
     end
     -- The party came out on the far side when the character's position jumps (a passage moves
@@ -993,11 +1077,11 @@ function M.new(host,keys,audio,combat,field,minigames)
         local here=n.actor.position
         if not pw.jumped then
             if distance(here,pw.last)>PASSAGE_JUMP then pw.jumped=now; n.lastScan=-math.huge
-            elseif now-pw.at>PASSAGE_WAIT then
+            elseif pw.refused or now-pw.at>PASSAGE_WAIT then
                 n.passageWatch=nil
-                journal("arrive",{target=pw.item and pw.item.name,result="passageNotTaken"})
+                journal("arrive",{target=pw.item and pw.item.name,result="passageNotTaken",refused=pw.refused})
                 -- Its state may have come since (a lock found on trying it).
-                speak(host.passageLocked and pw.passage and host.passageLocked(pw.passage.id) and lockedText(pw.passage)
+                speak(pw.passage and (pw.refused=="locked" or host.passageLocked and host.passageLocked(pw.passage.id)) and lockedText(pw.passage)
                     or T("PassageNotTaken","The passage did not take the party"))
                 return
             end
@@ -1006,6 +1090,8 @@ function M.new(host,keys,audio,combat,field,minigames)
         end
         if now-pw.jumped<PASSAGE_SETTLE or not (n.lastScan>pw.jumped) then return end
         n.passageWatch=nil
+        -- An exit used as the walk's target: crossing it is the end, the game names the place.
+        if pw.passage and pw.passage.final then journal("arrive",{target=pw.passage.name,result="passageCrossed",passages=pw.count}); return end
         local item=pw.item
         if item and item.id then
             local found
@@ -1085,12 +1171,29 @@ function M.new(host,keys,audio,combat,field,minigames)
         walk(item,jw.guide)
         n.jumpChain=nil
     end
-    -- How a watched walk ended: within 2 m of where it was going (arrived), standing still for
-    -- 4 s anywhere else (stopped), or 90 s without either (timeout).
+    -- How a watched walk ended: within 2 m of where it was going (arrived), or standing still
+    -- anywhere else (stopped): WALK_OVER s once the game runs no walk any more (host.walkEnded),
+    -- and WALK_STUCK s while the game still says it walks (a door opening, an autosave). A walk that
+    -- gets on has no time limit. A leg the server walks is over when the game says so
+    -- (host.legEnded), which is never that it arrived: the place tells that. Being near its end is
+    -- not its end: a leg ordered then waits behind it (seven in 0.31 s, 2026-12-26). WALK_UNKNOWN
+    -- s of standing is the exit for a word that never comes.
+    local WALK_OVER,WALK_UNKNOWN,WALK_STUCK=1,4,10
     local function watchWalk(now)
         local w=n.walkWatch
-        if not w or not n.actor then return end
+        -- While the server is asked for the walk or its next leg there is nothing to judge yet.
+        if not w or not n.actor or n.asking then return end
         local here=n.actor.position
+        local ended=w.server and host.legEnded and host.legEnded(w.server) or nil
+        if ended and ended.how=="combat" then
+            n.walkWatch=nil; n.useOnArrival=nil
+            journal("arrive",{target=w.target,quest=w.quest,result="combat",legs=w.legs})
+            return
+        end
+        -- The server's place of the character then; the client's is some frames behind.
+        if ended and ended.position then here=copy(ended.position) end
+        -- Where the character stood when the walk was given (w.last, on the first look).
+        w.origin=w.origin or copy(w.last)
         local left=distance(here,w.position)
         local result
         -- How far the character has gone since the walk began, against the route's length.
@@ -1104,35 +1207,44 @@ function M.new(host,keys,audio,combat,field,minigames)
                     left=math.floor(distance(here,target)+0.5),rerouted=pick~=nil})
                 w.expect=nil
                 if pick and distance(pick,here)>1 and host.act(n.actor,pick,nil,true) then
-                    w.final=copy(target); w.short=true; w.legs=(w.legs or 0)+1
+                    w.final=copy(target); w.short=true; w.legs=(w.legs or 0)+1; w.server=nil
                     w.position=copy(pick); w.started=now; w.still=now; w.last=copy(here)
                     return
                 end
             end
         end
-        if left<=2 then result="arrived"
+        if ended then result=left<=2 and "arrived" or "stopped"
+        elseif left<=2 and not w.server then result="arrived"
+        elseif distance(here,w.last)>0.2 then w.still=now; w.last=copy(here)
+        elseif w.server then
+            if now-w.still>=WALK_UNKNOWN then result=left<=2 and "arrived" or "stopped" end
         else
-            if distance(here,w.last)>0.2 then w.still=now; w.last=copy(here)
-            elseif now-w.still>=4 then result="stopped" end
-            if not result and now-w.started>=90 then result="timeout" end
+            local over=host.walkEnded and host.walkEnded(n.actor)
+            if now-w.still>=(over and WALK_OVER or over==false and WALK_STUCK or WALK_UNKNOWN) then result="stopped" end
         end
         -- The next leg: a fresh route from here to the end, ordered the same way. Not in a fight
         -- (the fight's own moves take over) and not past 60 legs.
         if result=="arrived" and w.final and distance(here,w.final)>2.5 then
             local route=not n.actor.combat and w.legs<60 and reach(here,w.final,n.actor.entity,nil,1)
-            local ok,stop,_,leg
+            local function nextLeg(ok,stop,_,leg,number)
+                local at=host.time()
+                if ok then
+                    w.legs=w.legs+1; w.position=copy(stop); w.started=at; w.still=at; w.last=copy(here); w.server=number
+                    journal("leg",{target=w.target,quest=w.quest,leg=leg,legs=w.legs,left=math.floor(distance(here,w.final)+0.5)})
+                    return
+                end
+                n.walkWatch=nil; n.useOnArrival=nil
+                if not n.actor.combat then speak(T("GuideNoRoute", "No route toward the target")) end
+                journal("arrive",{target=w.target,quest=w.quest,result=n.actor.combat and "combat" or "legRefused",
+                    left=math.floor(distance(here,w.final)+0.5),legs=w.legs})
+            end
             -- After a detour, legs to the points of the mod's own route.
             local pick=w.short and route and route.reached and route.nodes and farthest(route.nodes,here,SHORT_LEG)
             if pick and distance(pick,w.final)>2.5 and distance(pick,here)>1 then
-                if host.act(n.actor,pick,nil,true) then ok,stop,leg=true,copy(pick),"short" end
-            elseif route and route.reached then ok,stop,_,leg=order(route,route.destination or w.final) end
-            if ok then
-                w.legs=w.legs+1; w.position=copy(stop); w.started=now; w.still=now; w.last=copy(here)
-                journal("leg",{target=w.target,quest=w.quest,leg=leg,legs=w.legs,left=math.floor(distance(here,w.final)+0.5)})
-                return
-            end
-            result=n.actor.combat and "combat" or "legRefused"; left=distance(here,w.final)
-            if not n.actor.combat then speak(T("GuideNoRoute", "No route toward the target")) end
+                nextLeg(host.act(n.actor,pick,nil,true),copy(pick),nil,"short")
+            elseif route and route.reached then order(route,route.destination or w.final,nextLeg)
+            else nextLeg(false) end
+            return
         elseif result=="stopped" and w.hop and not n.actor.combat then
             -- A hop that stood still on the way (live 2026-12-14: 26 m short of a 54 m hop's end,
             -- and silence): the same walk again from here, which must end nearer the goal than
@@ -1153,7 +1265,7 @@ function M.new(host,keys,audio,combat,field,minigames)
             walk(w.hop.item,w.hop.guide)
             n.hopChain=nil
             return
-        elseif w.passage and result and result~="timeout" then
+        elseif w.passage and result then
             -- The game's approach to the passage item stops a few metres from it (live
             -- 2026-12-13: 3.9 m from the crevice's portal end, and the walk ended silently), so
             -- anywhere within PASSAGE_NEAR is there: its use walks the rest itself.
@@ -1163,12 +1275,28 @@ function M.new(host,keys,audio,combat,field,minigames)
             else speak(T("GuideNoRoute", "No route toward the target")) end
             return
         elseif result=="arrived" and w.jump then w.jump()
-        elseif result=="arrived" and w.door then speak(T("AtShutDoor", "At the shut door; M selects it, I acts on it"))
-        elseif result=="arrived" and w.guide then speak(T("GuideArrived", "Arrived; the target is near")) end
+        elseif result=="arrived" and w.door then n.useOnArrival=nil; speak(T("AtShutDoor", "At the shut door; M selects it, Enter acts on it"))
+        elseif result=="arrived" and (w.guide or w.marker) and not n.useOnArrival then speak(T("GuideArrived", "Arrived; the target is near")) end
+        -- Stood still from the start: the game took the order and did nothing with it. Said, so
+        -- a walk never ends in silence (the use waiting for its end goes with it).
+        if result=="stopped" and distance(here,w.origin)<0.5 then
+            result="notStarted"; n.useOnArrival=nil
+            speak(T("WalkNotStarted", "The walk did not start"))
+        end
+        -- Stopped on the way, it says so and how far is left; the use at its end, if one waits,
+        -- is still tried and speaks for itself. In a fight the plan has said what is left.
+        local short=result=="stopped" and not n.actor.combat
+            and F("WalkStoppedShort", "The walk stopped, %s to go", length(distance(here,w.final or w.position))) or nil
+        if short and not n.useOnArrival then speak(short) end
         if result then
             n.walkWatch=nil
             if result=="arrived" and w.place and host.placeVisited then host.placeVisited(w.place); n.lastScan=-math.huge end
             journal("arrive",{target=w.target,quest=w.quest,result=result,left=math.floor(left+0.5),legs=w.legs})
+            -- Enter's walk ends in the use (useOnArrival), unless the walk goes on by a jump or
+            -- a passage, which keep it for their own end.
+            if not (n.jumpWatch or n.passageWatch or n.passageRetry) then
+                if result=="arrived" or result=="stopped" then useOnArrival(short) else n.useOnArrival=nil end
+            end
         end
     end
     -- Harm or a check out of a fight (a11y-combat): a walk the mod started in calm stops where
@@ -1179,7 +1307,7 @@ function M.new(host,keys,audio,combat,field,minigames)
         local w=n.walkWatch
         n.lastDanger=now
         if not w or w.underFire or not n.actor or n.actor.combat then return false end
-        n.walkWatch=nil
+        n.walkWatch=nil; n.useOnArrival=nil; n.asking=nil
         journal("arrive",{target=w.target,quest=w.quest,result="danger",legs=w.legs})
         if host.walkStop then host.walkStop(n.actor) end
         host.act(n.actor,copy(n.actor.position),nil,true)
@@ -1199,16 +1327,69 @@ function M.new(host,keys,audio,combat,field,minigames)
         end
         return best and (best.name..", "..spatial(best.item.position,n.actor.position)) or nil
     end
-    -- Shift+Delete: stop a walk. The game's own move order to where the character stands now,
+    -- Where the character can stand at a point of a route, and what it costs to get there.
+    local function groundAt(point)
+        local a=n.actor; if not a then return nil end
+        local r=host.path(a.position,point,a.entity,nil,1.5)
+        if r and r.reached and r.destination then return copy(r.destination),r.cost end
+    end
+    -- What a fight's route costs against what is left, and the hazard it meets.
+    local function costText(route)
+        local hazard=host.hazardOnRoute and host.hazardOnRoute(route.nodes,n.actor.position)
+        return T("PathLength", "Path length")..", "..length(route.length or route.cost)
+            ..(route.length and route.cost>route.length+0.05 and ", "..F("PathCosts","costs %s",length(route.cost)) or "")
+            ..movementPart(route)
+            ..hazardPart(hazard)
+    end
+    -- The game's warning for the part of a way this turn's movement covers (a11y-combat watchWalk).
+    -- asking: Enter's question stands, and its "press again" comes after the warning.
+    local function watchRoute(route,to,asking)
+        if not (combat and combat.watchWalk) then return end
+        if not (route and route.reached) then if asking then combat.watchWalk(nil,true) end return end
+        local left=n.actor.movement
+        if left and route.cost>left+0.05 then
+            to=combat.partialPoint and combat.partialPoint(route,{from=copy(n.actor.position),ground=groundAt},left)
+        end
+        if to or asking then combat.watchWalk(to,asking) end
+    end
+    -- Enter on something the world itself uses or goes to in a fight (a door, a person, a way out,
+    -- bare ground): what it is and what the way costs first, the same press again does it.
+    local function fightAsk(name,id,point,entity,near)
+        if not n.actor.combat or not (combat and combat.confirm) then return true end
+        local route
+        local go=combat.confirm("go "..id,function()
+            route=point and reach(n.actor.position,point,n.actor.entity,entity,near)
+            return name..", "..(route and route.reached and costText(route) or T("NoRoute", "no route"))
+        end,nil,true)
+        if not go then watchRoute(route,route and route.destination or point,true) end
+        return go
+    end
+    -- An action used (a11y-combat, c.used) is a new order: the walk under way and the use at its
+    -- end go with it, as a sighted player's click replaces the walk. The character stood still
+    -- after the spell, that counted as the walk's end, and four seconds later it set off for the
+    -- chest again (review of #17, 2026-12-22). Readying one changes nothing: it can be aimed on
+    -- the way. The jump a walk waits for the player to make keeps the walk's rest.
+    if combat then
+        function combat.asks() return n.config.confirmBattle end
+        function combat.used(jump)
+            if jump and n.jumpWatch then return end
+            local w=n.walkWatch
+            n.walkWatch=nil; n.jumpWatch=nil; n.passageWatch=nil; n.passageRetry=nil; n.useOnArrival=nil; n.asking=nil
+            if w then journal("arrive",{target=w.target,quest=w.quest,result="actionUsed",legs=w.legs}) end
+        end
+    end
+    -- Shift+Backspace: stop a walk. The game's own move order to where the character stands now,
     -- as a player clicks at their feet; a walk in legs goes no further.
     local function stopWalk()
-        local w=n.walkWatch; n.walkWatch=nil
+        local w=n.walkWatch; n.walkWatch=nil; n.useOnArrival=nil
         if w then journal("arrive",{target=w.target,quest=w.quest,result="stoppedByPlayer",legs=w.legs}) end
         if not n.actor or n.actor.combat then speak(T("MovementUnavailable", "Movement unavailable")); return end
         -- A server leg stops on the server; a controller walk by an order at the character's feet.
-        local server=host.walkStop and host.walkStop(n.actor)
+        -- When the controller takes no order, the server's answer says whether it stopped.
+        local function said(ok) speak(ok and T("WalkStopped", "Stopped") or T("MovementUnavailable", "Movement unavailable")) end
+        local server=host.walkStop and ask(function(heard) return host.walkStop(n.actor,heard) end,said)
         local ok=host.act(n.actor,copy(n.actor.position),nil,true)
-        speak((ok or server) and T("WalkStopped", "Stopped") or T("MovementUnavailable", "Movement unavailable"))
+        if ok or not server then n.asking=nil; said(ok) end
         release()
     end
     -- Delete: the guide. The selected quest's target (or the selected object), walked to on
@@ -1267,6 +1448,94 @@ function M.new(host,keys,audio,combat,field,minigames)
         else said(host.act(n.actor,fresh.position,fresh.entity,false)) end
         release()
     end
+    -- The two actions on one target (the touched pointer, touch above):
+    -- Enter (pad: A after a scanner step) walks there and uses it, Backspace (pad: B + A) only
+    -- walks. What the scanner touched is its selection; the spot is the object under the
+    -- cursor, else the ground there.
+    local function touchedItem()
+        if n.touched=="scanner" then return selected() end
+        refresh(host.time(),true)
+        local item=cursorItem()
+        -- The character itself is nothing to use: the ground it stands on is meant (C).
+        if item and item.id==n.actor.id then return nil end
+        -- Nor is a surface (a web, fire): the ground it lies on is meant. Taken for a thing, Enter
+        -- asked, and the second press said "Target no longer available" (heard 2026-12-23).
+        if item and item.surfaceType then return nil end
+        return item
+    end
+    -- The use at the end of Enter's walk. Its refusals first: the target gone, out of sight
+    -- where the walk ended (said so, nothing done), a fight begun (the fight's keys take over,
+    -- nothing said); the game's own refusal is interact's to say.
+    -- short: what to say in place of "Arrived" when the walk stopped on the way.
+    function useOnArrival(short)
+        local u=n.useOnArrival; n.useOnArrival=nil
+        if not u or not n.actor or n.actor.combat then return end
+        local item
+        for _,list in ipairs({n.items,n.looted or {}}) do
+            for _,it in ipairs(list) do if it.id==u.id then item=it end end
+        end
+        local fresh=host.resolve(u.id,n.actor)
+        diagnose("use-on-arrival",{target=u.name,found=fresh~=nil,visible=fresh and fresh.visible==true or false})
+        if not fresh then speak(T("TargetNoLongerAvailable", "Target no longer available")); return end
+        if fresh.visible~=true then speak(short or F("ArrivedNotInSight", "Arrived; %s is not in sight", u.name)); return end
+        interact(item or {id=u.id,name=u.name})
+    end
+    -- Walk and use. The game's own action when the target is in sight and within the camera's
+    -- reach (the game routes there itself, as for a sighted click); otherwise the mod's walk
+    -- there, out of sight too, and the use once it arrives (the player's rule, 2026-12-19: in
+    -- sight and within 50 m, the game; else the mod's walk). An exit, an unexplored place or a
+    -- marker is used by going there, bare ground by walking there.
+    local function useItem(item)
+        if item.questRow then
+            local row=item
+            item=activeTarget(item)
+            if not item then speak(noTargetText(row)); return end
+        end
+        if item.travel then speak(T("QuestFastTravelHow", "Open the map with Ctrl+M and travel to this waypoint")); return end
+        n.useOnArrival=nil
+        if not fightAsk(item.name,tostring(item.id),item.passageFrom or item.position,not item.marker and item.entity or nil,item.near) then return end
+        -- A surface picked in the scanner is gone to: there is nothing on it to use.
+        if item.surfaceType then return walk(item,true) end
+        if item.marker or n.actor.combat then return interact(item) end
+        local fresh=host.resolve(item.id,n.actor)
+        local inSight=fresh and fresh.visible==true and fresh.entity~=nil and fresh.position
+            and distance(fresh.position,n.actor.position)<=CAMERA_REACH
+        diagnose("use-target",{target=item.name,touched=n.touched,game=inSight and true or false})
+        if inSight then return interact(item) end
+        n.useOnArrival={id=item.id,name=item.name,actor=n.actor.id}
+        -- Kept only for a watch this walk began: an older walk still watched would end in this
+        -- use when this one never started (no route, refused).
+        local before={n.walkWatch,n.jumpWatch,n.passageWatch,n.passageRetry}
+        n.asking=nil
+        walk(item,true)
+        local began=n.walkWatch~=before[1] and n.walkWatch or n.jumpWatch~=before[2] and n.jumpWatch
+            or n.passageWatch~=before[3] and n.passageWatch or n.passageRetry~=before[4] and n.passageRetry or n.asking
+        if not began then n.useOnArrival=nil end
+    end
+    local function useTarget()
+        local item=touchedItem()
+        if item then return useItem(item) end
+        if n.touched=="scanner" then speak(T("NothingSelected", "Nothing selected")); return end
+        -- Bare ground: in a fight the game's own click there (the pad's A on its selector),
+        -- out of one the mod's walk.
+        if n.actor.combat then
+            local ground=surface(n.cursor,0.4)
+            if not ground then speak(T("UnexploredOrBlocked", "Unexplored or blocked")); return end
+            if not fightAsk(T("Cursor", "Cursor"),string.format("%.1f/%.1f/%.1f",ground[1],ground[2],ground[3]),ground) then return end
+            local ok,reason=host.act(n.actor,ground,nil,false)
+            speak((ok and T("ActionAtCursor", "Action at cursor") or reason or T("InteractionUnavailable", "Interaction unavailable"))); release()
+            return
+        end
+        n.useOnArrival=nil
+        walk()
+    end
+    -- Walk only: always the mod's walk, never a use (to stand at a door without opening it,
+    -- beside a person without talking, by a trapped chest).
+    local function walkTarget()
+        n.useOnArrival=nil
+        if n.touched=="scanner" then return guideWalk() end
+        walk()
+    end
     local rows={
         {key="primary",label="Primary cursor mode",values={"continuous","steps"}},
         {key="speed",label="Cursor speed",delta=0.3048,min=0.5,max=15},
@@ -1302,6 +1571,9 @@ function M.new(host,keys,audio,combat,field,minigames)
         -- Off, the walk stops there, as it did before.
         {key="usePassages",label="Go through passages on the way",boolean=true},
         {key="autoJump",label="Jump across gaps on the way",boolean=true},
+        -- On by default (the player's choice, 2026-12-23): in a fight Enter and Backspace say
+        -- first what they would do, and the same press again does it (a11y-combat, c.confirm).
+        {key="confirmBattle",label="Movement keys ask for confirmation in battle",boolean=true},
         {key="rememberSeen",label="Remember seen objects",boolean=true},
         {key="sayLit",label="Say which lights are lit",boolean=true},
         {key="marks",label="Own marks",boolean=true},
@@ -1553,7 +1825,7 @@ function M.new(host,keys,audio,combat,field,minigames)
                     menuSpeak()
                 elseif row.unit and row.unit.item then
                     n.menu=nil; release()
-                    n.selected=row.unit.item.id; n.tourAnchor=n.selected
+                    n.selected=row.unit.item.id; n.tourAnchor=n.selected; touch("scanner")
                     describe(row.unit.item)
                 else
                     -- Nothing to open or choose (the counts, a member out of the scanner's range):
@@ -1566,7 +1838,7 @@ function M.new(host,keys,audio,combat,field,minigames)
     -- The key list (Ctrl+F1, both triggers, B and both triggers): the keys that matter on the world,
     -- named from the tables they are bound in, so a rebinding is said as it is. A fight adds its
     -- own keys; a modifier's list leaves out what only works in a fight while there is none.
-    local HELP={"interactCursor","move","howFar","interactReview","menuReview","next","previous","categoryNext","categoryPrevious","describe","combatSummary","fieldList"}
+    local HELP={"interactCursor","move","menuReview","stopWalk","howFar","next","previous","categoryNext","categoryPrevious","describe","combatSummary","fieldList"}
     local HELP_FIGHT={"combatHud","combatStatus","combatOrder","combatLog","aimDetails","castNow","combatThreat"}
     local FIGHT_ONLY={combatHud=true,combatOrder=true,aimDetails=true,combatThreat=true}
     local function bindingNamed(id) for _,b in ipairs(n.bindings) do if b.id==id then return b end end end
@@ -1640,16 +1912,19 @@ function M.new(host,keys,audio,combat,field,minigames)
         local fight=n.actor and n.actor.combat
         -- In a fight the game's stick moves its cursor and A walks there (combat on the pad).
         local lines={fight and T("KeysPadStickFight", "Left stick, the game's cursor, A goes or acts there")
-            or T("KeysPadStick", "Left stick, walk"), T("KeysPadA", "A, the game's interact on what it selects"),
+            or T("KeysPadStick", "Left stick, walk"),
+            T("KeysPadAUse", "A, walk to and use: after a scanner step its object, else the game's own target"),
             T("KeysPadX", "X, the game's menu for it")}
-        -- The guide only where the pad has it (padEntries leaves it out with the helper off).
-        local ids=helpIds(fight); ids[#ids+1]="guide"
+        local ids=helpIds(fight)
         for _,id in ipairs(ids) do
+            -- A is said in its own line above.
+            if id=="interactCursor" then goto continue end
             local first,chords=nil,{}
             for _,entry in ipairs(padEntries()) do
                 if entry.id==id then first=first or entry; chords[#chords+1]=entry.chord end
             end
             if first then lines[#lines+1]=padLine(first,chords) end
+            ::continue::
         end
         lines[#lines+1]=F("KeysPadHolds", "Hold %s for navigation, hold %s for information. %s and both triggers name them all",
             padName("B"), padName("BACK"), padName("B"))
@@ -1689,12 +1964,36 @@ function M.new(host,keys,audio,combat,field,minigames)
         if combat then
             local actor=n.actor
             local target=activeTarget(selected())
-            local handled=combat.action(id,{item=selected(),cursor=copy(n.cursor),from=copy(actor.position),
+            -- Enter after a scanner step is what I on the scanner's object was (attack, or use
+            -- the readied action on it); after a move of the spot, what Enter at the cursor was.
+            local fightId=id
+            if id=="interactCursor" and n.touched=="scanner" then fightId="interactReview" end
+            -- Backspace after a scanner step walks toward that object, to the end of the game's
+            -- route to it, checked first (two presses); a spot the cursor rested on was checked
+            -- when it settled (previewed: one press).
+            local spot,spotRoute=copy(n.cursor),nil
+            -- One press only with the confirmation off, and only while what was said still
+            -- holds: the same character at the same place, turn and movement, and the game's
+            -- warning for the way already answered.
+            local said=n.previewedAt
+            local previewed=not n.config.confirmBattle and said~=nil and same(said.point,n.cursor) and said.actor==actor.id
+                and distance(said.from,actor.position)<0.5 and said.movement==actor.movement and said.turn==combat.turnKey
+                and not (combat.walk and combat.walk.at)
+            if id=="move" and n.touched=="scanner" and actor.combat and not (combat.status().armed) then
+                local item=activeTarget(selected())
+                spotRoute=item and item.position and reach(actor.position,item.position,actor.entity,item.entity,item.near or 1.5)
+                if spotRoute and spotRoute.reached and spotRoute.destination then spot=copy(spotRoute.destination) end
+                previewed=false
+            end
+            local handled=combat.action(fightId,{item=selected(),cursor=spot,from=copy(actor.position),previewed=previewed,
                 -- What the cursor stands on: Enter with an action readied uses it on that.
                 under=cursorItem(),
                 -- What the cursor stands on, for the partial-move announcement.
-                name=(cursorItem() or {}).name or (selected() or {}).questRow and target and target.name or nil,
-                route=function() return host.path(actor.position,n.cursor,actor.entity) end,
+                name=n.touched=="scanner" and target and target.name or (cursorItem() or {}).name or (selected() or {}).questRow and target and target.name or nil,
+                route=function()
+                    if spotRoute then return spotRoute end
+                    return host.path(actor.position,n.cursor,actor.entity)
+                end,
                 -- From wherever the character stands when asked (a goal kept across turns).
                 routeTo=function(point,entity)
                     local a=n.actor; if not a then return nil end
@@ -1704,11 +2003,7 @@ function M.new(host,keys,audio,combat,field,minigames)
                 -- there: the end of the game's own route to within 1.5 m of it. A point cut out
                 -- of a long straight leg floats (live 2026-11-28: 1.45 m above the ground under
                 -- it on a 41 m leg), so the ground is the game's to choose.
-                ground=function(point)
-                    local a=n.actor; if not a then return nil end
-                    local r=host.path(a.position,point,a.entity,nil,1.5)
-                    if r and r.reached and r.destination then return copy(r.destination),r.cost end
-                end,
+                ground=groundAt,
                 walkTo=function(point)
                     local a=n.actor; if not a then return false end
                     local ok
@@ -1759,7 +2054,10 @@ function M.new(host,keys,audio,combat,field,minigames)
             n.selected=nil
             switch("subcategory",#subs,id=="subcategoryNext" and 1 or -1)
             browse(1,nil,E(subs[n.subcategory]),true)
-        elseif id=="recenter" then recenter(); speak(T("CursorAtCharacter", "Cursor at character")..", "..spatial(n.cursor,n.actor.position))
+        elseif id=="recenter" then
+            -- The cursor's own move: Enter and Backspace act at the character now, not on the
+            -- scanner's object of before (review of #17, 2026-12-22).
+            recenter(); touch("spot"); speak(T("CursorAtCharacter", "Cursor at character")..", "..spatial(n.cursor,n.actor.position))
         elseif id=="position" then
             local room=host.roomAt and host.roomAt(n.cursor)
             speak(T("Cursor", "Cursor")..", "..spatial(n.cursor,n.actor.position)..(room and ", "..host.roomDescription(room) or ""))
@@ -1767,6 +2065,9 @@ function M.new(host,keys,audio,combat,field,minigames)
         elseif id=="reviewToCursor" then
             local item=activeTarget(selected())
             if item then
+                -- The cursor goes to the scanner's object, and that is what Enter uses, also
+                -- where the ground at it lies outside its reach.
+                touch("scanner")
                 -- An object's transform can sit inside a wall or above the floor (a door's
                 -- centre); browsing from there was refused at the first step. Stand the cursor
                 -- on the walkable ground at the object when there is some.
@@ -1820,10 +2121,10 @@ function M.new(host,keys,audio,combat,field,minigames)
                 elseif not spot and (item.questMarker or fight) then text=text..", "..T("NoRoute", "no route") end
                 speak(text)
             else speak(T("NothingSelected", "Nothing selected")) end
-        elseif id=="move" then walk()
+        elseif id=="move" then walkTarget()
         elseif id=="interactReview" then interact(selected())
         elseif id=="menuReview" then
-            local item=selected()
+            local item=touchedItem()
             -- The object's menu aims at the object; a stepped cell's aim would take it over.
             dropPadAim()
             if not item then speak(T("NothingSelected", "Nothing selected"))
@@ -1831,16 +2132,7 @@ function M.new(host,keys,audio,combat,field,minigames)
         elseif id=="guide" then guideWalk()
         elseif id=="stopWalk" then stopWalk()
         elseif id=="howFar" then howFar()
-        elseif id=="interactCursor" then
-            refresh(host.time(),true)
-            local item=cursorItem()
-            if item then interact(item)
-            else
-                local ground=surface(n.cursor,0.4)
-                if not ground then speak(T("UnexploredOrBlocked", "Unexplored or blocked")); return end
-                local ok,reason=host.act(n.actor,ground,nil,false)
-                speak((ok and T("ActionAtCursor", "Action at cursor") or reason or T("InteractionUnavailable", "Interaction unavailable"))); release()
-            end
+        elseif id=="interactCursor" then useTarget()
         elseif id=="where" or id=="describePlace" then
             local room=host.roomAt and host.roomAt(n.cursor)
             local fogged=host.fogAt and host.fogAt(n.cursor)==false
@@ -1860,7 +2152,7 @@ function M.new(host,keys,audio,combat,field,minigames)
                     if sample then best=sample[2] end
                 end
             end
-            if best then n.cursor[2]=best; n.audio.lastHeight=nil; n.lastScan=-math.huge; speak((dir>0 and T("SurfaceAbove", "Surface above") or T("SurfaceBelow", "Surface below"))..", "..spatial(n.cursor,n.actor.position))
+            if best then n.cursor[2]=best; n.audio.lastHeight=nil; n.lastScan=-math.huge; touch("spot"); speak((dir>0 and T("SurfaceAbove", "Surface above") or T("SurfaceBelow", "Surface below"))..", "..spatial(n.cursor,n.actor.position))
             else speak((dir>0 and T("NoWalkableSurfaceAbove", "No walkable surface above") or T("NoWalkableSurfaceBelow", "No walkable surface below"))) end
         elseif id=="mark" then
             if not n.config.marks then speak(T("MarksOff", "Marks are off in the navigation settings")); return end
@@ -1917,6 +2209,7 @@ function M.new(host,keys,audio,combat,field,minigames)
         local ground=surface(intended,10)
         n.stepFrom=copy(from)
         n.cursor=ground or intended; n.lastMoveStepped=true
+        touch("spot")
         refresh(now,true)
         -- WrathAccess's cell readout: where from the party; the ground; fog; what is here.
         local parts={spatial(n.cursor,n.actor.position)}
@@ -1990,6 +2283,7 @@ function M.new(host,keys,audio,combat,field,minigames)
             if same(traced,from) then traced=host.trace(from,{from[1],from[2],intended[3]}) end
         end
         n.cursor=traced or from; n.lastMoveStepped=false
+        if not same(from,n.cursor) then touch("spot") end
         return not same(from,n.cursor)
     end
     local function publish()
@@ -2017,7 +2311,11 @@ function M.new(host,keys,audio,combat,field,minigames)
             -- target cycle. Up and down stay ours while an action is readied (not on the radial).
             local aiming=n.actor.armed and not n.actor.radials
             for chord,entry in pairs(n.padmap) do
-                if padWanted(entry) and (not entry.plain or n.actor.plain or (entry.aiming and aiming)) then pads[#pads+1]=chord end
+                -- A is ours only after a scanner step and off the radial (keys scannerA), and while
+                -- that step's object is still selected: gone from the scan (out of range, another
+                -- level), A is the game's again rather than ours saying nothing is selected.
+                local scannerOk=not entry.scanner or n.touched=="scanner" and n.selected~=nil and not n.actor.radials
+                if padWanted(entry) and scannerOk and (not entry.plain or n.actor.plain or (entry.aiming and aiming)) then pads[#pads+1]=chord end
             end
         end
         n.padContext="pad/"..n.context
@@ -2088,7 +2386,25 @@ function M.new(host,keys,audio,combat,field,minigames)
         local now=host.time()
         if not n.actor or actor.context~=n.actor.context then
             release(); dropPadAim(); n.actor=actor; recenter(); n.items={}; n.view={}; n.selected=nil; n.menu=nil; n.trapsSaid={}
+            n.useOnArrival=nil; n.asking=nil
         else n.actor=actor end
+        -- Saved keys that clashed went back to their defaults (keys.restore): said once, when the
+        -- world first has a character, and saved so.
+        if n.keysGivenUp then
+            for _,id in ipairs(n.keysGivenUp) do
+                for _,binding in ipairs(n.bindings) do
+                    if binding.id==id then
+                        speak(F("KeyBackToDefault","The key for \"%s\" clashed with another and is back to its default, %s",
+                            settings.label({binding=binding,label=binding.label}),settings.value({binding=binding})),false)
+                    end
+                end
+            end
+            if #n.keysGivenUp>0 then save() end
+            n.keysGivenUp=nil
+        end
+        -- Enter's use is the character's who was given it: another taken over on the way walked
+        -- off and used it.
+        if n.useOnArrival and n.useOnArrival.actor~=actor.id then n.useOnArrival=nil end
         if host.keepNorth then host.keepNorth(n.config.northUp~=false) end
         if n.minigames and n.enabled and not n.menu then n.minigames.tick(actor,n.keysFor) end
         -- On the pad the layer moves no cursor of its own: the cursor is where the game's camera
@@ -2128,7 +2444,7 @@ function M.new(host,keys,audio,combat,field,minigames)
             -- stick made: from the push until it has rested after the stick is let go. The game
             -- moves that spot by itself too (onto whoever acts, back to the character, onto the
             -- target after an action), and those moves would be said over the turn and the log.
-            if actor.stick then n.padSteering=true end
+            if actor.stick then n.padSteering=true; touch("spot") end
             if not n.padOwn and not aiming and not same(n.cursor,at) then
                 padMoved=aim~=nil and n.padSteering==true and distance(n.cursor,at)>=0.05
                 -- Each glide the game made on its own is logged once, where it began.
@@ -2184,6 +2500,8 @@ function M.new(host,keys,audio,combat,field,minigames)
             -- Only once the action has stood readied with the radial shut a tick: the A that
             -- picks it on the radial aims at the character itself.
             if actor.confirm and n.padReadied==actor.armed and combat and combat.padConfirm then combat.padConfirm() end
+            -- The game's own A acts on its own target: the spot's.
+            if actor.confirm then touch("spot") end
             n.padReadied=not actor.radials and actor.armed or nil
             local serial,button
             if host.padNavPress then serial,button=host.padNavPress() end
@@ -2204,6 +2522,7 @@ function M.new(host,keys,audio,combat,field,minigames)
             if not n.padEnabled and actor.keyboard==false then n.menu=nil end
         end
         local dt=math.max(0,math.min(0.05,n.lastTime and now-n.lastTime or 0)); n.lastTime=now
+        hearAnswer(now)
         watchWalk(now)
         watchPassage(now)
         watchJump(now)
@@ -2364,16 +2683,16 @@ function M.new(host,keys,audio,combat,field,minigames)
                     local route=host.path(n.actor.position,n.cursor,n.actor.entity)
                     if planning then
                         local reach=route and route.reached and (not n.actor.movement or route.cost<=n.actor.movement+0.05)
-                        if reach then combat.planSpot(copy(n.cursor)) else combat.clearSpot() end
+                        if reach then combat.planSpot(copy(n.cursor)) else combat.clearSpot(); watchRoute(route) end
                     end
                     -- After a step it follows the cell readout instead of cutting it off. A hazard
                     -- the walk there ends in or crosses follows, where it can still change the
                     -- choice (WH40KRTAccess's path preview).
-                    local hazard=route and route.reached and host.hazardOnRoute and host.hazardOnRoute(route.nodes,n.actor.position)
-                    speak(route and route.reached and (T("PathLength", "Path length")..", "..length(route.length or route.cost)
-                        ..(route.length and route.cost>route.length+0.05 and ", "..F("PathCosts","costs %s",length(route.cost)) or "")
-                        ..movementPart(route)
-                        ..hazardPart(hazard)) or T("NoPathToCursor", "No path to cursor"),
+                    -- Said here, so with the confirmation off Backspace on this spot walks at once
+                    -- (a11y-combat planMove), while all this still holds.
+                    n.previewedAt={point=copy(n.cursor),from=copy(n.actor.position),actor=n.actor.id,movement=n.actor.movement,
+                        turn=combat and combat.turnKey}
+                    speak(route and route.reached and costText(route) or T("NoPathToCursor", "No path to cursor"),
                         not n.lastMoveStepped)
                 end
                 -- With an area spell readied, who the area would catch where the cursor rests
@@ -2403,6 +2722,7 @@ function M.new(host,keys,audio,combat,field,minigames)
         if host.keepNorth then host.keepNorth(false) end
     end
     function n.status() return {active=n.actor~=nil and n.enabled,keyboard=n.actor~=nil and n.actor.keyboard~=false,cursor=n.cursor and copy(n.cursor),selected=n.selected,
+        touched=n.touched,
         facing=n.facing,overlay=n.overlay,items=#n.items,settings=n.menu~=nil,scanAvailable=n.scanAvailable,
         category=categories[n.category].id,subcategory=categories[n.category].subs[n.subcategory],
         audio={walls=n.config.walls,sonar=n.config.sonar,volume=n.config.volume}} end

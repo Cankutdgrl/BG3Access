@@ -937,6 +937,12 @@ function M.new()
         local world = _G.WorldUI and _G.WorldUI.host
         return world and world.hazardAt and point and world.hazardAt(point) or nil
     end
+    -- The hazard a route ends in or crosses (its nodes from the start): the world layer's own
+    -- hazardOnRoute, { name, at, ends }, or nil.
+    function h.hazardOnRoute(nodes, from)
+        local world = _G.WorldUI and _G.WorldUI.host
+        return world and world.hazardOnRoute and nodes and from and world.hazardOnRoute(nodes, from) or nil
+    end
     -- Each resting spot's answer, for the first fights with it: "reach {json}".
     function h.logReach(row) logRecord("reach", row) end
     function h.position()
@@ -962,6 +968,29 @@ function M.new()
         local task = me and soft(function() return me.ClientCharacter.InputController.PreviewTask end)
         if not task or soft(function() return tostring(task.TaskType) end) ~= "Spell" then return nil end
         return vec(soft(function() return task.MoveInSpellRangeCache.Solution.field_0 end))
+    end
+    -- Where an action aimed at a point (Jump) first walks to, when the game would walk the
+    -- character before it goes: the cast's CastStartPosition, as a firing spot is read
+    -- (h.aimReadings), with the game's route there and the hazard that route ends in or crosses
+    -- (the world's hazardOnRoute, as the cursor's route says it). A jump beyond its reach walked
+    -- Gale 2.9 m through a burning web to its take-off, and only "can be used here" had been
+    -- said (2026-12-20). nil when it goes from where the character stands. Read once the
+    -- point's answer has settled; answerPrint compares the cast's start too.
+    -- Returns { point, distance, walk, hazard }; walk is nil without a route there.
+    function h.takeoff()
+        local _, _, me = selected()
+        local at = me and _G.Nav.positionOf(me)
+        local cast = me and soft(function() return me.SpellCastIsCasting.Cast end)
+        local targeting = cast and soft(function() return cast.ClientSpellCastTargeting end)
+        local start = targeting and vec(soft(function() return targeting.CastStartPosition end))
+        if not (at and start) or flat(start, at) < 1 then return nil end
+        local world = _G.WorldUI and _G.WorldUI.host
+        local playerPath = world and world.lastPath
+        local route = world and world.path and soft(function() return world.path(at, start, me) end)
+        if world then world.lastPath = playerPath end
+        local reached = route and route.reached and type(route.nodes) == "table"
+        local hazard = reached and world.hazardOnRoute and soft(function() return world.hazardOnRoute(route.nodes, at) end) or nil
+        return { point = start, distance = flat(start, at), walk = reached and tonumber(route.cost) or nil, hazard = hazard }
     end
     function h.previewMatches(entity, spell)
         local _, _, me = selected()
@@ -1420,9 +1449,27 @@ function M.new()
     end
     -- The game's own menu for an entity (Examine, Talk, Pick up...): its ContextMenu event on the
     -- keyboard, X on the pad.
+    -- In a fight the event goes only once the game has worked out what the hover names
+    -- (h.hoverAnswer), as Enter's use does. Fired two frames after the hover it opened nothing: on
+    -- 2026-12-28 a barrel's menu came at the third press, twice, when the hover of the press before
+    -- still stood, and a bear's not at all the day before. An enemy is hovered as soon as the scanner
+    -- lands on it, so there the first press mostly worked. Out of a fight two frames are enough.
+    -- A second press meanwhile takes the first one's place: two events would open and shut it.
+    local menuAsks = 0
     function h.contextMenu(entity)
         if not entity then return false end
-        return fireOn(entity, false, "ContextMenu", "X", "menu")
+        menuAsks = menuAsks + 1
+        local _, _, me = selected()
+        if padMode() or not (me and soft(function() return me.CombatParticipant.CombatHandle end)) then
+            return fireOn(entity, false, "ContextMenu", "X", "menu")
+        end
+        local ask, from = menuAsks, h.time()
+        h.hoverAnswer(entity, function(p)
+            if ask ~= menuAsks then return end
+            trace(string.format("menu hover %s after %.3f s", p and "answered" or "not answered", h.time() - from))
+            fireOn(entity, false, "ContextMenu", "X", "menu")
+        end, true)
+        return true
     end
     -- The game's Examine for an entity, as its examine key ("Examine entity", UIPinTooltip) gives
     -- it: the cursor's card (CursorText.xaml) binds that key to ExamineInput, which runs
@@ -1467,7 +1514,7 @@ function M.new()
         "h8b5b44cbga269g48b7g8525g7327bbf70376", "ha001833fgff11g4c00ga023g52757dbb4b17",
         "haef840d6g59ecg44b1gaea9g6a5e582e2e1e", "hafde27eeg294dg41c9g9aa1g5d5f2be9afea",
         "hc173e425geb02g4f20ga119g2cf1bd75643b", "hea6761cfgf10bg4bc0gb9abge1fa137da09a" }
-    local MENU_WAIT = 1.0
+    local MENU_WAIT = 2.0 -- the hover's answer in a fight (ANSWER_WAIT), then the menu
     -- The open menu of WorldContextMenu.xaml's WorldContextEntity, and its rows (MenuItems).
     local function worldMenuRows()
         local root = h.findWidget("WorldContextMenu")
@@ -1548,6 +1595,35 @@ function M.new()
     end
     -- A short hover with nothing readied, so the game previews its default attack.
     function h.hover(entity) if entity and not padMode() then setAim(entity, false, h.time() + CLICK_HOLD + 0.5) end end
+    -- The game's own answer for using what stands under that hover, for the world's Enter:
+    -- done(preview) once the preview task names this very thing (each task under its own field)
+    -- and neither its answer nor the HUD's copy changes any more; done(nil) when the game gives
+    -- none within ANSWER_WAIT. Read a fixed 0.15 s after the hover until 2026-12-28, it could
+    -- still be the last thing's.
+    local ANSWER_WAIT = 1
+    local NAMED_BY = { "Target", "Item", "HoverTarget", "TargetCharacter", "HoverCharacter", "PreviewListenTo", "HighlightTarget" }
+    -- cast: the target of the cast the hover previews names it too. On an object the attack's task
+    -- leaves its own field empty (h.previewMatches).
+    function h.hoverAnswer(entity, done, cast)
+        local want, from, last = uuidOf(entity), h.time(), nil
+        h.hover(entity)
+        local function look()
+            if h.time() - from >= ANSWER_WAIT then done(nil); return end
+            local _, _, me = selected()
+            local task = me and soft(function() return me.ClientCharacter.InputController.PreviewTask end)
+            local named = false
+            for _, field in ipairs(task and want and NAMED_BY or {}) do
+                if uuidOf(soft(function() return task[field] end)) == want then named = true; break end
+            end
+            if cast and not named and aimedAt({ entity = entity }) then named = true end
+            local p = named and h.answerSettled() and h.preview() or nil
+            local seen = p and tostring(p.canExecute) .. "|" .. table.concat(p.info or {}, "|") or nil
+            if seen and seen == last then done(p); return end
+            last = seen
+            Ext.OnNextTick(look)
+        end
+        Ext.OnNextTick(look)
+    end
     function h.useOn(entity, settled)
         if not entity then return false end
         return click(entity, false, settled)
