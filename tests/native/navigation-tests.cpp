@@ -58,6 +58,24 @@ int main(int argc,char** argv) {
           // character is 2, as a corpse is; the handle tells the two apart.
           Check(hover.Inner[0].Character==7&&hover.Inner[0].Tooltip==7&&hover.Inner[0].Item==0&&hover.Inner[0].Flags==2
               &&hover.PlaceableObject==7&&hover.PlaceableEntity==7,"a living character carries the tooltip too, kind 2"); }
+        // A target aimed at: the hit is on its body, the floor stays apart (2026-12-27, shots at the feet).
+        { Hover hover{}; Vec3 floor{1,2,3},body{1.1f,3.1f,3}; auto game=[&](Vec3& aim){aim=body;return true;};
+          action::PlaceHover(hover,floor);
+          Check(action::AimHoverAtBody(hover,uint64_t{7},floor,action::HitKind::Character,game),"the game's point is taken");
+          Check(hover.Inner[0].CharacterPosition==body&&hover.Inner[1].CharacterPosition==body&&hover.Inner[1].TooltipPosition==body,
+              "a creature is aimed at on its body, in both slots");
+          Check(hover.Position==floor&&hover.WorldPosition==floor,"the floor under it stays the floor");
+          action::PlaceHover(hover,floor); action::AimHoverAtBody(hover,uint64_t{5},floor,action::HitKind::Item,game);
+          Check(hover.Inner[1].Item==5&&hover.Inner[1].ItemPosition==body&&hover.Position==floor,"an object too");
+          action::PlaceHover(hover,floor); action::AimHoverAtBody(hover,uint64_t{6},floor,action::HitKind::Corpse,game);
+          Check(hover.Inner[1].DeadCharacter==6&&hover.Inner[1].DeadCharacterPosition==body,"a corpse too");
+          action::PlaceHover(hover,floor);
+          Check(!action::AimHoverAtBody(hover,uint64_t{7},floor,action::HitKind::Character,[](Vec3&){return false;})
+              &&hover.Inner[1].Character==7&&hover.Inner[1].CharacterPosition==floor,"without the game's point, the floor, and it is said");
+          action::PlaceHover(hover,floor);
+          Check(!action::AimHoverAtBody(hover,uint64_t{7},floor,action::HitKind::Character,
+              [](Vec3& aim){aim.y=std::numeric_limits<float>::quiet_NaN();return true;})
+              &&hover.Inner[1].CharacterPosition==floor,"a point that is no number is not aimed at"); }
         Check(!press(26),"inactive world key passes");
         input.Publish("world/A",bindings,time);
         Check(!press(26,0,true)&&input.Held(time).empty(),"cannot steal a key already held by the game");

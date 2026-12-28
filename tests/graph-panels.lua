@@ -490,25 +490,39 @@ local mapWidget = node("ls.UIWidget", { Name = "JournalMap", ContextName = "Jour
 loca.h6fefa28bg2149g4cacga071gd95b236b2d0b = "Close"
 canvas.children = { hotbar, mapWidget }
 s = assert(Host.snapshot())
-check(s.key == "JournalMap" and s.initialKey == "waypoint/grove", "the map opens on the first waypoint it can travel to")
-check(entry(s, "waypoint/grove").label == "Emerald Grove" and s.stopTitles[entry(s, "waypoint/grove").stop] == "Shattered Sanctum region",
-    "waypoints are grouped under their region")
+check(s.key == "JournalMap" and s.initialKey == "map" and entry(s, "map").worldKeys and entry(s, "map").stop == "map",
+    "the map opens on its map cursor, a stop whose keys are the world layer's")
+check(entry(s, "waypoint/grove").label == "Emerald Grove" and entry(s, "waypoint/grove").stop == "waypoints"
+    and entry(s, "waypoint/ruins").stop == "waypoints" and s.regionTitles[entry(s, "waypoint/grove").region] == "Shattered Sanctum region"
+    and s.zoneOnEntry, "the waypoints are one stop, their regions zones inside it")
 check(not entry(s, "waypoint/ruins").enabled, "a waypoint that cannot be used now stays readable")
 check(s.title:find("Wilderness", 1, true) and not entry(s, "zone") and entry(s, "tab/MapButton").selected and entry(s, "tab/QuestsButton").activate,
     "the region is said with the map's name and the journal's other pages are reachable: " .. tostring(s.title))
 check(Host.perform(s.context, "waypoint/grove", "activate") and clicks[#clicks] == "WaypointEntryButton",
     "Enter travels through the waypoint's own button")
-mapModel.props.CurrentPlayer.props.TravelError = "InCombat"
+-- The values and the sentences the page has for them: JournalTemplates.xaml, WaypointErrorMessage.
+Reasons = assert(loadfile(root .. "/lua/a11y-reasons.lua"))()
+loca.h5c1ae8e5g296cg4507g88ebg820ccb9b0192 = "Party members that are in danger cannot fast travel."
+loca.h022192abg6d4cg4233g9f2bg69b1b573de56 = "You cannot fast travel from this area."
+mapModel.props.CurrentPlayer.props.TravelError = "Combat"
 s = assert(Host.snapshot())
 local openContext = s.context
-check(s.title:find("Fast travel is not possible now: InCombat", 1, true) and not entry(s, "travelError"),
+check(s.title:find("Party members that are in danger cannot fast travel.", 1, true) and not s.title:find("Combat", 1, true)
+    and not s.title:find("not possible now", 1, true) and not entry(s, "travelError"),
     "a refused travel says so as the map opens: " .. tostring(s.title))
-check(s.stopTitles[entry(s, "waypoint/grove").stop]:find("Fast travel is not possible now: InCombat", 1, true),
+check(s.stopTitles[entry(s, "waypoint/grove").stop]:find("Party members that are in danger cannot fast travel.", 1, true),
     "and heads the waypoints, where it can be heard again: " .. tostring(s.stopTitles[entry(s, "waypoint/grove").stop]))
-check(s.titleScope == "InCombat" and s.shortTitle == "Map", "another reason is said whole, the same one is not")
-mapModel.props.CurrentPlayer.props.TravelError = "PartyNotTogether"
+check(s.titleScope == "Combat" and s.shortTitle == "Map", "another reason is said whole, the same one is not")
+mapModel.props.CurrentPlayer.props.TravelError = "Location"
 s = assert(Host.snapshot())
-check(s.context ~= openContext and s.titleScope == "PartyNotTogether", "a changed reason changes the screen, so it is said")
+check(s.context ~= openContext and s.titleScope == "Location" and s.title:find("from this area", 1, true), "a changed reason changes the screen, so it is said")
+local printed, print_ = {}, _P
+_P = function(line) printed[#printed + 1] = line end
+mapModel.props.CurrentPlayer.props.TravelError = "SomethingNew"
+s = assert(Host.snapshot()); s = assert(Host.snapshot())
+check(s.title:find("Fast travel is not possible now", 1, true) and not s.title:find("SomethingNew", 1, true) and #printed == 1,
+    "a value the page has no sentence for gets ours, and the value goes to the log, once: " .. tostring(s.title))
+_P = print_
 check(s.back == "button/CloseButton" and not entry(s, "button/CloseButton"), "Escape closes the map, and Close is no entry")
 local mapController = node("ls.UIWidget", { Name = "JournalMap_c", ContextName = "JournalMap" }, {})
 canvas.children = { hotbar, mapController }

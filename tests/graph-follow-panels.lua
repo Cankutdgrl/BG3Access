@@ -238,6 +238,15 @@ canvas.children = { hotbar, map }
 snapshot = assert(Host.snapshot())
 check(snapshot.follow and snapshot.key == "JournalMap" and entry(snapshot, "zone").label == "Druid Grove",
     "the controller map is followed and names the region")
+-- The game's sentence for a refusal (JournalTemplates.xaml, WaypointErrorMessage).
+Reasons = assert(loadfile(root .. "/lua/a11y-reasons.lua"))()
+local translated = Ext.Loca.GetTranslatedString
+Ext.Loca.GetTranslatedString = function(handle)
+    return handle == "ha227a142g2946g47f2g9b98g3903acaafcb2" and "You cannot fast travel in Turn-Based Mode." or translated(handle)
+end
+mapModel.props.CurrentPlayer.props.TravelError = "FTB"
+check(entry(assert(Host.snapshot()), "travelError").label == "You cannot fast travel in Turn-Based Mode.", "a refused travel is a row in the game's words")
+mapModel.props.CurrentPlayer.props.TravelError, Ext.Loca.GetTranslatedString = "None", translated
 check(not entry(snapshot, "waypoints/none") and entry(snapshot, "button/WaypointBtn").value == "Y",
     "a shut list is not no waypoints, and Y opens it")
 fresh(); Nav.start(); tick()
@@ -251,6 +260,16 @@ tick()
 check(has(last(), "Overgrown Ruins"), "moving says the next waypoint")
 check(quiet(), "the map takes no key and drives nothing")
 Nav.stop()
+-- With the world's map cursor on the shut map, the page gives the pad to the cursor; its list,
+-- open, is read again.
+waypointList.props.Visibility, waypointToggle.props.IsChecked, map.props.FocusedElement = "Collapsed", false, nil
+local inMap = true
+WorldUI = { nav = { inMap = function() return inMap end } }
+local none, why = Host.snapshot()
+check(none == nil and why == "map cursor", "the map cursor holds the pad's map: " .. tostring(why))
+inMap = false
+check(Host.snapshot().key == "JournalMap", "without the cursor the map is followed again")
+WorldUI = nil
 
 -- The mod manager: the installed list with Home's controller page beside it. The focus sits on
 -- the row's contentHolder, and the switch is a checkbox drawing an icon.

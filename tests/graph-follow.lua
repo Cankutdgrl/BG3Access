@@ -410,4 +410,31 @@ radial.props.Tag = emptySlot; tick()
 check(#spoken == heard, "an empty slot under the stick says nothing; the game plays its sound: " .. tostring(spoken[#spoken]))
 check(#driven == 0, "nothing in the radial is pressed by the graph")
 Nav.stop()
+-- Keyboard passive toggles retain focus. The model answers later than the
+-- command, and only that answer should be spoken.
+do
+    keyboardMode, CombatGraph.open = true, true
+    local calls = 0
+    local passive = node("ls.VMHotBarSlot", { CanUse = true, SlotType = "Passive", IsActive = false,
+        Content = node("ls.VMPassive", { Name = "Non-Lethal Attacks", PassiveName = "NonLethal" }) })
+    local deck = node("ls.VMHotBar", { HotBarType = "PassivesHotBar", SlotList = { passive } })
+    local properties = node("ls.Properties", { KeyboardHotBars = { deck } })
+    local character = node("ls.Character", { EntityUUID = "shadowheart", PlayerCharacterProperties = properties })
+    local bar = node("ls.DCHotBar", { CurrentPlayer = node("ls.Player", { SelectedCharacter = character }),
+        UseSlotCommand = { Execute = function(_, slot) assert(slot == passive); calls = calls + 1 end } })
+    canvas.children = { node("ls.UIWidget", { Name = "HotBar", DataContext = bar }) }
+    Nav.start(); tick()
+    check(last():find("Non-Lethal Attacks, off", 1, true), "state on focus: " .. last())
+    for _, active in ipairs({ true, false }) do
+        local before = #spoken
+        queue[1] = { context = published.context, key = "RETURN" }
+        tick(); tick()
+        check(CombatGraph.open and #spoken == before, "no guessed answer or loss of focus")
+        passive.props.IsActive = active
+        for _ = 1, 12 do tick() end
+        check(last() == (active and "on" or "off") and #spoken == before + 1, "one state update: " .. last())
+    end
+    check(calls == 2, "one slot command per Enter")
+    Nav.stop()
+end
 print("graph-follow: " .. checks .. " checks passed")

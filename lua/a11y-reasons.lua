@@ -52,4 +52,19 @@ function M.walk(left,format)
     if type(left)~="number" or left>=0.1 then return nil end
     return format("CombatNeeds","needs %s",definitions().Movement or "movement")
 end
+-- Why the party cannot travel now, in the game's sentence, from CurrentPlayer.TravelError: the
+-- texts the map page itself has for it (JournalTemplates.xaml, WaypointErrorMessage). Nil for a
+-- value the page has none for, which is logged. Until 2026-12-28 the value was read out: "Combat".
+local TRAVEL={Combat="h5c1ae8e5g296cg4507g88ebg820ccb9b0192",Location="h022192abg6d4cg4233g9f2bg69b1b573de56",
+    Condition="h30a401abg4918g4287g9ac1gece42bb26e80",Unavailable="h87399802g7181g4c5eg950ag564f7fa59919",
+    FTB="ha227a142g2946g47f2g9b98g3903acaafcb2",Summon="h4997abfegeda7g4991gbbe3g54e385aa2606",
+    MovingPlatform="heabb4ddeg949eg4493ga972g17d1523935d5"}
+local unknown={}
+function M.travel(value)
+    value=tostring(value)
+    local handle=TRAVEL[value]
+    local text=handle and soft(function() return Ext.Loca.GetTranslatedString(handle) end)
+    if type(text)=="string" and text~="" and text~=handle then return (text:gsub("%s+$","")) end
+    if not unknown[value] then unknown[value]=true; _P("[reasons] no sentence for the travel error "..value) end
+end
 return M

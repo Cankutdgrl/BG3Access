@@ -416,7 +416,7 @@ menu.props.IsOpen = false
 tick()
 check(quiet(), "the menu took no key and drove nothing")
 Nav.stop()
--- On the keyboard (Shift+I) the game gives the world menu no keys (heard 2026-12-04): the graph
+-- On the keyboard the game gives the world menu no keys (heard 2026-12-04): the graph
 -- drives it as it drives Backspace's menu, Enter clicking the row and Escape closing it.
 keyboardMode = true
 canvas.children = { world }
@@ -429,11 +429,39 @@ check(Host.perform(snapshot.context, "menu/3", "activate") and driven[#driven].n
     and driven[#driven].object == examine, "Enter on a row with no command clicks it")
 -- The game's generated rows carry ContextActionPressed with their ActionId: the fork runs it
 -- with the row's own boxed parameter (a parameter read into Lua came back unboxed and refused).
-function Ext.Graph.RunCommand(o) driven[#driven + 1] = { name = "RunCommand", object = o }; return true end
-examine.props.Command = node("ls.Command")
-check(Host.perform(snapshot.context, "menu/3", "activate") and driven[#driven].name == "RunCommand"
-    and driven[#driven].object == examine, "Enter on a row with a command runs it natively")
-examine.props.Command, Ext.Graph.RunCommand = nil, nil
+do
+    local original, runs, closes = Ext.Graph.SetControlValue, 0, 0
+    local accept, autoClose = true, false
+    function Ext.Graph.RunCommand(o)
+        check(o == examine and menu.props.IsOpen, "dispatch the selected row while the popup is open")
+        runs = runs + 1
+        if autoClose then menu.props.IsOpen = false end
+        return accept
+    end
+    function Ext.Graph.SetControlValue(o, name, value)
+        check(o == menu and name == "IsOpen" and value == false, "dismiss only the original popup")
+        closes, o.props.IsOpen = closes + 1, value
+        return true
+    end
+    examine.props.Command = node("ls.Command")
+    local function choose() return Host.perform(snapshot.context, "menu/3", "activate") end
+    accept = false
+    check(not choose() and menu.props.IsOpen, "a rejected command leaves the menu open")
+    accept = true
+    for _, flag in ipairs({ "StaysOpenOnClick", "HasItems", "IsSubmenuOpen" }) do
+        examine.props[flag] = true
+        check(choose() and menu.props.IsOpen, flag .. " keeps the menu open")
+        examine.props[flag] = false
+    end
+    autoClose = true
+    check(choose() and closes == 0, "an action that already closed the menu gets no second dismissal")
+    autoClose, menu.props.IsOpen = false, true
+    check(choose() and runs == 6 and closes == 1 and not menu.props.IsOpen, "a leaf command closes the menu exactly once")
+    check(Host.snapshot() == nil, "the world menu no longer owns the next scanner key")
+    menu.props.IsOpen = true
+    examine.props.Command, Ext.Graph.RunCommand, Ext.Graph.SetControlValue = nil, nil, original
+    snapshot = assert(Host.snapshot())
+end
 check(Host.perform(snapshot.context, "menu/close", "activate") and driven[#driven].name == "SetControlValue"
     and driven[#driven].object == menu, "Escape closes the menu")
 -- The game's one world menu, closed by the game and opened again, is a new menu: it opens on its

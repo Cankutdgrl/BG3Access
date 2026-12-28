@@ -226,6 +226,34 @@ end
 pcp.PassivesHotBar = { HotBarType = "PassivesHotBar", SlotList = { slot("Rage Passive", { type = "Passive" }) } }
 model.IsShowingPassivesDeck = true
 check(slotsOf(assert(G.inspect(widget))) == "slot/PassivesHotBar/Rage Passive", "Passives lists the passives deck only")
+do
+    local passive = pcp.PassivesHotBar.SlotList[1]
+    passive.Content = { Name = "Non-Lethal Attacks", PassiveName = "NonLethal" }
+    local key = "slot/PassivesHotBar/NonLethal"
+    local function state()
+        local hud, actions = G.inspect(widget)
+        for _, row in ipairs(hud.entries) do
+            if row.key == key then return row.value, actions[key] end
+        end
+        error("passive lost its key")
+    end
+    check(state() == nil, "an unreadable passive state is not announced as off")
+    CombatGraph.open = true
+    local aimed = false
+    _G.WorldUI = { combat = { chose = function() aimed = true end } }
+    for _, active in ipairs({ false, true }) do
+        passive.IsActive = active
+        local value, action = state()
+        local count = #ran
+        check(value == active and G.perform(action, "activate", key), "Enter operates the passive")
+        check(#ran == count + 1 and ran[#ran][2] == passive and CombatGraph.open and not aimed,
+            "toggle once and stay in the bar without aiming")
+        check(state() == active, "command dispatch alone does not change the reported state")
+        passive.IsActive = not active
+        check(state() == not active, "read the game's delayed answer on the same row")
+    end
+    _G.WorldUI = nil
+end
 model.IsShowingPassivesDeck = false; model.CurrentShownDeck = { HotBarType = "InvalidHotBar" }
 model.CurrentSingleHotbarFilter = "Action point"
 model.SingleHotBar = { HotBarType = "CommonHotBar", SlotList = { slot("Sacred Flame", { cost = "Action" }) } }

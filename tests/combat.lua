@@ -205,7 +205,7 @@ check(#f.spoken == spokenBefore, "nothing is said while the tooltip is the last 
 f.previewSpellFor = true; f.tick(0.02)
 check(f.last() == "85% to hit", "once it is this action's it is said: " .. f.last())
 f.previewSpellFor = nil
--- A planned spot (the pad's stick at rest, the first Backspace): the game's answer from there,
+-- A planned spot (the pad's stick at rest, the first Delete): the game's answer from there,
 -- said as such; it goes once the character moves.
 f.position = { 0, 0, 0 }
 f.armed.spell = "Projectile_MainHandAttack"
@@ -488,7 +488,7 @@ do
         "Enter on a remembered enemy is a click on the place: " .. f.last())
     f.combat.review({ id = "door", entity = "DOOR", name = "Door", kind = "doors" })
 end
-check(f.combat.action("move", {}) and f.cancelled == 1 and f.last() == "Action cancelled", "Backspace cancels the readied action")
+check(f.combat.action("move", {}) and f.cancelled == 1 and f.last() == "Action cancelled", "Delete cancels the readied action")
 f.tick()
 check(not f.combat.status().armed, "after cancel nothing is readied")
 -- The game's cursor shows one word under the hit chance; the short preview says it too.
@@ -519,8 +519,8 @@ check(f.combat.action("interactReview", { item = { id = "ally", entity = "ALLY",
 local planned = 0
 local ctx = { cursor = { 3, 0, 4 }, route = function() planned = planned + 1; return { reached = true, cost = 5 } end }
 check(f.combat.action("move", ctx) and f.last() == "Reachable, costs 5 m, 4 m left after",
-    "first Backspace plans: " .. f.last())
-check(f.combat.action("move", ctx) == false, "second Backspace on the same spot lets the world walk")
+    "first Delete plans: " .. f.last())
+check(f.combat.action("move", ctx) == false, "second Delete on the same spot lets the world walk")
 ctx.route = function() return { reached = true, cost = 12 } end
 check(f.combat.action("move", ctx) and f.last() == "Too far, 12 m, 9 m left", "too far is said and not walked: " .. f.last())
 
@@ -544,7 +544,7 @@ local far = { cursor = { 0, 0, 12 }, from = { 0, 0, 0 }, name = "Transponder",
     ground = function(p) return p end,
     walkTo = function(p) walked[#walked + 1] = p; return true end }
 check(f.combat.action("move", far) and f.last() == "Too far, 12 m. This turn 8.7 m of the way, 3.3 m still to go",
-    "first Backspace beyond reach plans this turn's part: " .. f.last())
+    "first Delete beyond reach plans this turn's part: " .. f.last())
 check(f.combat.action("move", far) and #walked == 1 and math.abs(walked[1][3] - 8.7) < 0.01
     and f.last() == "Moving 8.7 m toward Transponder, 3.3 m still to go",
     "the second walks as far as the movement goes, along the route: " .. f.last())
@@ -580,6 +580,21 @@ g.tick(0.2); g.tick(0.02)
 check(#g.used == 0 and #approach == 1 and math.abs(approach[1][3] - 8.7) < 0.01
     and g.last() == "Moving 8.7 m toward Imp 3, 6.3 m still to go",
     "the second walks this turn's part toward it and uses nothing: " .. g.last())
+-- Enter and Delete each take back the other's first press (2026-12-28: a Delete, Enter's
+-- question, and the next Delete set off at once).
+do
+    walked, approach = {}, {}
+    far.ground = function(p) return p end
+    g.combat.action("move", far)
+    g.combat.action("interactReview", toImp3); g.tick(0.2); g.tick(0.02)
+    check(#approach == 0 and #walked == 0, "Enter after a Delete says its own first press: " .. g.last())
+    g.combat.action("move", far)
+    check(#walked == 0 and g.last():find("^Too far, 12 m"), "Delete after Enter says the way again: " .. g.last())
+    g.combat.action("interactReview", toImp3); g.tick(0.2); g.tick(0.02)
+    check(#approach == 0 and g.last():find("^Too far, 15 m"), "and Enter after that Delete its own again: " .. g.last())
+    g.combat.action("move", far); g.combat.action("move", far)
+    check(#walked == 1, "two Deletes in a row walk")
+end
 -- No movement left and the enemy beside: the game's preview says it can attack, so it does,
 -- even though the approach route is a few centimetres long (live 2026-11-30).
 do
@@ -646,7 +661,7 @@ do
     local usedBeforeWeb = #b.used
     b.combat.action("interactReview", wctx)
     for _ = 1, 8 do b.tick(0.25) end
-    check(#b.used == usedBeforeWeb and b.last() == "Target is too far away. 14.3 m away, I again walks there",
+    check(#b.used == usedBeforeWeb and b.last() == "Target is too far away. 14.3 m away, Enter again walks there",
         "out of a fight, too far says the game's reason and the distance: " .. b.last())
     b.aimed = {}
     b.combat.action("interactReview", wctx)
@@ -690,6 +705,66 @@ g.preview = { canExecute = false, info = { "On cooldown" } }
 local usedBefore = #g.used
 g.combat.action("interactReview", { item = imp3 })
 check(#g.used == usedBefore and g.last():find("On cooldown", 1, true), "the game's refusal is said, not clicked: " .. g.last())
+-- A readied action refused because its firing spot lies beyond this turn's movement: the first
+-- press says the refusal, this turn's share of the route there and the hazard that share ends
+-- in; the second walks that share, clicks nothing and keeps the spot as the goal (Fire Bolt on
+-- a spider in its web, 2026-12-20). A firing spot within the movement keeps the refusal alone.
+do
+    local fs
+    local walkedTo = {}
+    fs = fixture({ takeoff = function() return fs and fs.off end,
+        hazardOnRoute = function(nodes) return nodes[1][3] < 9 and { name = "Fire", at = 8.7, ends = true } or nil end })
+    fs.state.inCombat = true; fs.state.acting = { "Tav" }; fs.state.myTurn = true; fs.tick()
+    local spider = { id = "spider", entity = "SPIDER", name = "Spider", kind = "enemies", position = { 0, 0, 12 } }
+    fs.armed = { key = "Projectile_FireBolt/0", name = "Fire Bolt", spell = "Projectile_FireBolt" }
+    fs.tick(2); fs.combat.review(spider); fs.tick(0.2); fs.tick(0.2)
+    fs.preview = { canExecute = false, info = { "Not enough movement." } }
+    fs.off = { point = { 0, 0, 15 }, distance = 15, walk = 15 }
+    local toSpot = { item = spider, from = { 0, 0, 0 }, ground = function(p) return p end,
+        routeTo = function(point) return { reached = true, cost = point[3], nodes = { { 0, 0, point[3] } } } end,
+        walkTo = function(p) walkedTo[#walkedTo + 1] = p; return true end }
+    local usedAtStart = #fs.used
+    fs.combat.action("interactReview", toSpot)
+    check(#fs.used == usedAtStart and #walkedTo == 0
+        and fs.last() == "Not enough movement. firing spot route 15 m, this turn 8.7 m, 6.3 m still to go, ends in Fire",
+        "the first press says the refusal and this turn's share of the way to the firing spot: " .. fs.last())
+    fs.combat.action("interactReview", toSpot)
+    check(#fs.used == usedAtStart and #walkedTo == 1 and math.abs(walkedTo[1][3] - 8.7) < 0.01
+        and fs.last() == "Moving 8.7 m toward the firing spot for Spider, 6.3 m still to go",
+        "the second walks that share and clicks nothing: " .. fs.last())
+    fs.state.acting = { "Imp" }; fs.state.myTurn = false; fs.tick()
+    fs.state.acting = { "Tav" }; fs.state.myTurn = true; fs.tick()
+    check(fs.queued[#fs.queued]:find("to the firing spot for Spider: 15 m", 1, true),
+        "the next turn says how far the firing spot is: " .. tostring(fs.queued[#fs.queued]))
+    fs.off = { point = { 0, 0, 5 }, distance = 5, walk = 5 }
+    fs.combat.action("interactReview", toSpot)
+    check(#walkedTo == 1 and fs.last() == "Not enough movement.", "a firing spot within the movement keeps the refusal alone: " .. fs.last())
+end
+-- The plan is for the action readied: another readied between the presses is planned again,
+-- not walked toward; the same one again walks.
+do
+    local fs
+    local walkedTo = {}
+    fs = fixture({ takeoff = function() return fs and fs.off end })
+    fs.state.inCombat = true; fs.state.acting = { "Tav" }; fs.state.myTurn = true; fs.tick()
+    local spider = { id = "spider", entity = "SPIDER", name = "Spider", kind = "enemies", position = { 0, 0, 12 } }
+    fs.armed = { key = "Projectile_FireBolt/0", name = "Fire Bolt", spell = "Projectile_FireBolt" }
+    fs.tick(2); fs.combat.review(spider); fs.tick(0.2); fs.tick(0.2)
+    fs.preview = { canExecute = false, info = { "Not enough movement." } }
+    fs.off = { point = { 0, 0, 15 }, distance = 15, walk = 15 }
+    local toSpot = { item = spider, from = { 0, 0, 0 }, ground = function(p) return p end,
+        routeTo = function(point) return { reached = true, cost = point[3], nodes = { { 0, 0, point[3] } } } end,
+        walkTo = function(p) walkedTo[#walkedTo + 1] = p; return true end }
+    fs.combat.action("interactReview", toSpot)
+    fs.armed = { key = "Projectile_RayOfFrost/0", name = "Ray of Frost", spell = "Projectile_RayOfFrost" }
+    fs.tick(0.2); fs.combat.review(spider); fs.tick(0.2); fs.tick(0.2)
+    fs.preview = { canExecute = false, info = { "Not enough movement." } }
+    fs.combat.action("interactReview", toSpot)
+    check(#walkedTo == 0 and fs.last():find("^Not enough movement%. firing spot route 15 m"),
+        "another action readied between the presses is planned again: " .. fs.last())
+    fs.combat.action("interactReview", toSpot)
+    check(#walkedTo == 1, "and its second press walks")
+end
 g.preview = { canExecute = true, info = {} }
 -- An action chosen in the action bar that the game never shows readied (the main-hand attack
 -- out of a fight, live 2026-11-30) is clicked only when the game's preview under the hover is
@@ -713,7 +788,7 @@ do
     check(#k.used == 1, "a chosen action is used once")
     k.combat.chose("Zone_Cleave", "Cleave"); k.tick(0.25)
     k.combat.action("move", {})
-    check(k.last() == "Action cancelled", "Backspace cancels a chosen action")
+    check(k.last() == "Action cancelled", "Delete cancels a chosen action")
     k.tick(0.25)
     k.combat.review(boar); k.combat.action("interactReview", { item = boar })
     check(#k.used == 1, "and it is not used afterwards")
@@ -740,7 +815,7 @@ do
     local j
     j = fixture({ groundOnly = function(spell) return spell == "Projectile_Jump" end,
         aimArea = function() return true end, trace = function(line) traced[#traced + 1] = line end,
-        pointPreviewMatches = function() return j and j.pointMatch end })
+        pointPreviewMatches = function() return j and j.pointMatch end, takeoff = function() return j and j.off end })
     j.tick(1)
     j.state.inCombat = true; j.state.acting = { "Tav" }; j.state.myTurn = true; j.tick()
     j.armed = { key = "Projectile_Jump/0", name = "Jump", spell = "Projectile_Jump" }; j.tick()
@@ -761,6 +836,20 @@ do
     j.combat.restAt({ 6, 0, 6 }); j.tick(0.05); j.tick(0.05)
     check(j.last() == "can be used here, provokes attacks of opportunity",
         "and the game's warning when the way there provokes: " .. j.last())
+    -- Beyond the jump's own reach the game walks to a take-off spot first: the walk is said
+    -- instead, with the hazard on it, and no jump reach (Gale through a burning web, 2026-12-20).
+    j.off = { point = { 7, 0, 3 }, distance = 2.5, walk = 2.9, hazard = { name = "Fire", at = 1.1 } }
+    j.combat.restAt({ 7, 0, 7 }); j.tick(0.05); j.tick(0.05)
+    check(j.last() == "walk 2.9 m, then jump, on the way: Fire, in 1.1 m, provokes attacks of opportunity",
+        "a jump that walks first says the walk and the fire on it: " .. j.last())
+    j.preview = { canExecute = true, info = {} }
+    j.off = { point = { 8, 0, 3 }, distance = 3, hazard = { name = "Fire", at = 3, ends = true } }
+    j.combat.restAt({ 8, 0, 8 }); j.tick(0.05); j.tick(0.05)
+    check(j.last() == "walk 3 m, then jump, ends in Fire", "without a route, the straight line: " .. j.last())
+    j.preview = { canExecute = false, info = { "Not enough movement." } }
+    j.combat.restAt({ 9, 0, 9 }); j.tick(0.05); j.tick(0.05)
+    check(j.last() == "Not enough movement.", "a refused point keeps the game's reason alone: " .. j.last())
+    j.off = nil
 end
 -- The game's preview still for the last point, within a metre beside the new one and less than
 -- the high ground's height above or below, is not the new point's: the foot of a refused ledge
@@ -1325,6 +1414,21 @@ do
     check(r.firing and r.firing.walk == 7 and r.firing.rise == 2, "a firing spot 6 m off, walked 7 m")
     r = h.aimReadings(imp, "Projectile_FireBolt")
     check(routes == 1, "the walk there is asked once")
+    -- An action aimed at a point walks to the cast's start first (h.takeoff): the game's route
+    -- there and the hazard on it; nothing when it goes from where the character stands.
+    _G.WorldUI.host.path = function() return { reached = true, cost = 6.5, nodes = { { 6, 2, 0 } } } end
+    _G.WorldUI.host.hazardOnRoute = function(nodes, from)
+        return nodes[1][1] == 6 and from[1] == 0 and { name = "Fire", at = 1 } or nil
+    end
+    local off = h.takeoff()
+    check(off and off.walk == 6.5 and off.distance == 6 and off.hazard and off.hazard.name == "Fire",
+        "a take-off spot 6 m off, walked 6.5 m, through fire")
+    _G.WorldUI.host.path = function() return { reached = false } end
+    off = h.takeoff()
+    check(off and off.walk == nil and off.hazard == nil and off.distance == 6, "without a route, only the straight line")
+    targeting.CastStartPosition = { 0.5, 0, 0 }
+    check(h.takeoff() == nil, "a take-off where the character stands is none")
+    targeting.CastStartPosition = { 6, 2, 0 }
     -- The game's preview task: a readied action is previewed as a Spell task; the default
     -- attack's hover preview counts only while nothing is readied (h.previewMatches).
     local preview = { TaskType = "DefaultTargetAction", Target = { Target = imp } }
@@ -1390,6 +1494,37 @@ do
     p = h.preview()
     check(#p.info == 2 and p.info[1] == "Target cannot be healed" and p.info[2] == "Undead",
         "a target that cannot be healed says so, with the game's cause: " .. table.concat(p.info, " | "))
+    -- The answer for using what is hovered (h.hoverAnswer): taken once the preview task names that
+    -- very thing, whichever field it names it in, and nothing changes any more; the last thing's
+    -- refusal, still shown for longer than the old 0.15 s, is not this one's (2026-12-28).
+    do
+        local kept = { h.hover, h.time, _G.Ext.OnNextTick, me.ClientCharacter, me.SpellCastIsCasting }
+        me.SpellCastIsCasting = nil
+        local clock, ticks, got, times = 10, {}, nil, 0
+        _G.Ext.OnNextTick = function(fn) ticks[#ticks + 1] = fn end
+        h.hover = function() end; h.time = function() return clock end
+        local function look(count)
+            for _ = 1, count do
+                clock = clock + 0.02; h.frame(true); h.frame(false)
+                local q = ticks; ticks = {}; for _, fn in ipairs(q) do fn() end
+            end
+        end
+        local chest, lever = { Uuid = { EntityUuid = "chest" } }, { Uuid = { EntityUuid = "lever" } }
+        local use = { TaskType = "Loot", Target = chest, TaskInfo = { Texts = {} } }
+        me.ClientCharacter = { InputController = { PreviewTask = use } }
+        task.TargetCanBeHealed, task.TargetHealBlockCause = nil, nil
+        task.CanExecute, task.Info = false, { vm({ Text = "Too far" }) }
+        local function ask(what) got, times = nil, 0; h.hoverAnswer(what, function(answer) got, times = answer, times + 1 end) end
+        ask(lever); look(20)
+        check(times == 0, "the last thing's refusal is not this one's")
+        me.ClientCharacter.InputController.PreviewTask = { TaskType = "ItemUse", Item = lever, TaskInfo = { Texts = {} } }
+        task.CanExecute, task.Info = true, {}
+        look(6)
+        check(times == 1 and got and got.canExecute == true, "its own answer is, named under its own field")
+        ask(chest); look(60)
+        check(times == 1 and got == nil, "none within a second is no answer, given once")
+        h.hover, h.time, _G.Ext.OnNextTick, me.ClientCharacter, me.SpellCastIsCasting = kept[1], kept[2], kept[3], kept[4], kept[5]
+    end
     _G.Ext, _G.Nav, _G.WorldUI = saved.Ext, saved.Nav, nil
 end
 
@@ -1475,6 +1610,13 @@ do
     postUpdate()
     check(#hovers == 1 and hovers[1].e == me and hovers[1].p[3] == 3,
         "each frame the fork builds the hover for the aimed entity, at its position (one rule with ActAt)")
+    -- The game's own aim point missing is noted in the trace, once an aim, and the hover stands.
+    local said, writeHover, savedLog = {}, _G.Ext.Navigation.WriteHover, _G.Log
+    _G.Log = { channel = function() return { line = function(line) said[#said + 1] = line end } end }
+    _G.Ext.Navigation.WriteHover = function() return true, "hover written, aimed at the floor: no aim point from the game" end
+    postUpdate(); postUpdate()
+    check(#said == 1 and said[1]:find("aimed at the floor", 1, true), "an aim at the floor is traced once: " .. #said)
+    _G.Ext.Navigation.WriteHover, _G.Log = writeHover, savedLog
     h.aimPoint({ 4, 5, 6 }); postUpdate()
     check(hovers[2].e == nil and hovers[2].p[1] == 4, "a point is aimed with no entity")
     -- On the pad, a d-pad target said (h.aim) leaves the flick cell's point aimed.
@@ -1514,12 +1656,39 @@ do
     frame(); frame(); frame()
     check(outcome == true and table.concat(fired, " ") == "Action1+ Action1-", "and the caller is told the click went")
     fired = {}
-    -- The menu: the game's ContextMenu event, the same way.
+    -- The menu: the game's ContextMenu event, the same way out of a fight.
     fired = {}
+    local fighting = me.CombatParticipant; me.CombatParticipant = nil
     check(h.contextMenu(me), "the keyboard asks for the menu")
     frame(); frame(); frame()
+    me.CombatParticipant = fighting
     check(table.concat(fired, " ") == "ContextMenu+ ContextMenu-" and #injected == 0,
         "ContextMenu is fired, pressed then released, nothing injected: " .. table.concat(fired, " "))
+    -- In a fight it waits for the game's answer on what is hovered (the barrel of 2026-12-28,
+    -- 527721.835: preview Spell, its target only in the cast's targeting); a second press takes the
+    -- first one's place, and a target the game never answers for is still asked for its menu.
+    do
+        local clock, kept = 1000, { h.answerSettled, h.preview, h.time, me.ClientCharacter, me.CombatParticipant, me.SpellCastIsCasting }
+        local barrel = { Uuid = { EntityUuid = "barrel" } }
+        local target, still = {}, false
+        me.CombatParticipant = { CombatHandle = "fight" }
+        me.ClientCharacter = { InputController = { PreviewTask = { TaskType = "Spell" } } }
+        me.SpellCastIsCasting = { Cast = { ClientSpellCastTargeting = { Target = target } } }
+        h.time = function() clock = clock + 0.001; return clock end
+        h.answerSettled = function() return still end
+        h.preview = function() return { canExecute = true, info = {} } end
+        fired = {}
+        check(h.contextMenu(barrel), "the menu is asked for in a fight"); for _ = 1, 8 do frame() end
+        check(#fired == 0, "not while the game still works out what is hovered: " .. table.concat(fired, " "))
+        target.Target, still = barrel, true
+        check(h.contextMenu(barrel), "pressed again meanwhile"); for _ = 1, 10 do frame() end
+        check(table.concat(fired, " ") == "ContextMenu+ ContextMenu-", "once it stands the event goes, one for both presses: " .. table.concat(fired, " "))
+        fired, still = {}, false
+        h.contextMenu(barrel); frame(); clock = clock + 1.1; for _ = 1, 8 do frame() end
+        check(table.concat(fired, " ") == "ContextMenu+ ContextMenu-", "with no answer in a second it goes as before")
+        h.answerSettled, h.preview, h.time, me.ClientCharacter, me.CombatParticipant, me.SpellCastIsCasting = table.unpack(kept, 1, 6)
+        fired = {}
+    end
     -- A move in a fight: the readied action is cancelled first, then Action1 on the point.
     fired = {}
     local cancelled = 0
@@ -2062,7 +2231,7 @@ do
     k.armed = { key = "Target_HealingWord/1", name = "Healing Word", spell = "Target_HealingWord" }
     k.tick()
     check(k.last() == "Aiming Healing Word", "readied: " .. k.last())
-    check(k.combat.action("move", {}) and held and k.last() == "Action cancelled", "cancelled: " .. k.last())
+    check(k.combat.action("menuReview", {}) and held and k.last() == "Action cancelled", "right click cancels targeting: " .. k.last())
     local said = #k.spoken
     k.tick(0.05); k.tick(0.25)
     check(#k.spoken == said, "the slot the game has not dropped yet is not aimed again: " .. k.last())
@@ -2151,6 +2320,189 @@ do
     check(not r.combat.aimsAtGround(), "the step ends with the action")
 end
 
+-- "Movement keys ask for confirmation in battle" (the player's rule, 2026-12-23): every Enter and
+-- Delete that does something in a fight says it first and the same press again does it, beside
+-- the target as well; another spot, turn, movement or readied action asks afresh.
+do
+    local function fight(on)
+        local j = fixture()
+        j.position = { 0, 0, 0 }
+        j.combat.asks = function() return on end
+        j.tick(1); j.state.inCombat = true; j.state.acting = { "Tav" }; j.state.myTurn = true; j.tick()
+        return j
+    end
+    local goblin = { id = "g", entity = "g", name = "Goblin", kind = "enemies", position = { 1, 0, 0 } }
+    local function enter(j) j.combat.action("interactReview", { item = goblin, from = { 0, 0, 0 } }); j.tick(); j.tick() end
+    local j = fight(true)
+    enter(j)
+    check(#j.used == 0 and j.last():find("^Attack on Goblin, 85%% to hit") and j.last():find("press again to confirm$"),
+        "an attack beside the target asks first: " .. j.last())
+    enter(j)
+    check(#j.used == 1 and j.last() == "Attacking Goblin", "the second press attacks: " .. j.last())
+    enter(j); check(#j.used == 1, "the next attack asks again")
+    j.position = { 2, 0, 0 }; enter(j)
+    check(#j.used == 1, "moved since, it asks afresh")
+    j.combat.action("move", { item = goblin }); enter(j)
+    check(#j.used == 1, "another command between lets the question go")
+    j = fight(false)
+    enter(j); check(#j.used == 1, "with the setting off one press attacks: " .. j.last())
+    j.preview.aoo = true; enter(j)
+    check(#j.used == 1 and j.last():find("provokes attacks of opportunity", 1, true), "but the game's warning is said first: " .. j.last())
+    enter(j); check(#j.used == 2, "and the second press attacks")
+    -- A readied action on its target, and at the cursor.
+    j = fight(true)
+    j.armed = { key = "Projectile_FireBolt/0", name = "Fire Bolt", spell = "Projectile_FireBolt" }; j.tick()
+    j.combat.review(goblin); j.tick(); j.tick()
+    enter(j)
+    check(#j.used == 0 and j.last():find("^Fire Bolt on Goblin, 85%% to hit.*press again to confirm$"), "a readied action asks: " .. j.last())
+    enter(j); check(#j.used == 1, "and is used by the second press: " .. j.last())
+    j.combat.action("interactCursor", { cursor = { 3, 0, 0 } })
+    check(#j.used == 1 and j.last() == "Fire Bolt at the cursor, press again to confirm", "at the cursor too: " .. j.last())
+    j.combat.action("interactCursor", { cursor = { 4, 0, 0 } }); check(#j.used == 1, "another spot asks afresh")
+    j.combat.action("interactCursor", { cursor = { 4, 0, 0 } }); check(#j.used == 2, "the same spot again uses it")
+    -- A point the game refuses says its reason at the first press, with nothing to confirm; one it
+    -- allows is asked for once its preview has settled, and the second press uses it.
+    do
+        local spot = { 0, 0, 0 }
+        j = fixture({ groundOnly = function() return true end, aimArea = function() return true end,
+            pointPreviewMatches = function(point)
+                return math.abs(spot[1] - point[1]) <= 1, "elsewhere", { spot[1], spot[2], spot[3] }
+            end })
+        j.position = { 0, 0, 0 }; j.combat.asks = function() return true end
+        j.tick(1); j.state.inCombat = true; j.state.acting = { "Tav" }; j.state.myTurn = true; j.tick()
+        j.armed = { key = "Projectile_Jump/0", name = "Jump", spell = "Projectile_Jump" }; j.tick()
+        local function press(x) j.combat.action("interactCursor", { cursor = { x, 0, 0 } }); spot = { x, 0, 0 }; for _ = 1, 4 do j.tick(0.05) end end
+        j.preview = { canExecute = false, info = { "Not enough space" } }
+        press(4); check(#j.used == 0 and j.last() == "Not enough space", "a refused point says why at once: " .. j.last())
+        j.preview = { canExecute = true, info = {} }
+        press(8); check(#j.used == 0 and j.last() == "Jump at the cursor, press again to confirm", "an allowed one asks: " .. j.last())
+        press(8); check(#j.used == 1, "and the second press jumps: " .. j.last())
+    end
+    -- Delete's plan is for where the character stood (review of #17, 2026-12-22).
+    j = fight(true)
+    local ctx = { cursor = { 5, 0, 0 }, from = { 0, 0, 0 }, route = function() return { reached = true, cost = 5 } end }
+    check(j.combat.action("move", ctx) == true, "the first Delete plans")
+    j.position = { 3, 0, 0 }
+    check(j.combat.action("move", ctx) == true and j.last():find("^Reachable, costs"), "after a move it says the cost again")
+    check(j.combat.action("move", ctx) == false, "and then walks")
+end
+-- Too far for this turn: the game's warning for this turn's part of the way is said as well
+-- (2026-12-23), and the preview is let go once it has answered.
+do
+    local j = fixture()
+    j.position = { 0, 0, 0 }
+    j.tick(1); j.state.inCombat = true; j.state.acting = { "Tav" }; j.state.myTurn = true; j.tick()
+    j.preview = { task = true, aoo = true, info = {} }
+    j.combat.action("move", { cursor = { 20, 0, 0 }, from = { 0, 0, 0 },
+        route = function() return { reached = true, cost = 20, nodes = { { 20, 0, 0 } } } end,
+        ground = function(p) return p, p[1] end })
+    check(j.last():find("^Too far"), "the plan first: " .. j.last())
+    j.tick(); j.tick()
+    check(j.last() == "provokes attacks of opportunity", "then the game's warning: " .. j.last())
+    check(j.walks[#j.walks] == false, "and the preview is let go")
+end
+-- The world and the fight's layer together: in a fight Enter on a way out asks first; a spell used
+-- on the way to a chest lets the chest go (review of #17, 2026-12-22); with the confirmation off
+-- one Delete walks only while what was said still holds.
+do
+    local function both(config, items)
+        local j = fixture({ groundOnly = function() return false end })
+        local w = { acted = {}, said = j.spoken, queue = {} }
+        w.actor = { id = "me", context = "A/p", position = { 0, 0, 0 }, entity = "p", name = "P", combat = false, movement = 9 }
+        local now = 0
+        local context
+        local host = { time = function() return now end, context = function() return w.actor end,
+            translate = function(_, fb) return fb end, format = function(_, fb, ...) return string.format(fb, ...) end,
+            speak = function(s) j.spoken[#j.spoken + 1] = s end, loadConfig = function() return config end, saveConfig = function() end,
+            publish = function(c) context = c end, release = function() w.queue = {} end,
+            poll = function() local e = table.remove(w.queue, 1); if e then return table.unpack(e) end end,
+            held = function() return {} end, scan = function() return items end, surface = function(p) return p end,
+            heights = function() return {} end, trace = function(_, b) return b end,
+            path = function(_, to) local d = math.sqrt((to[1] - w.actor.position[1]) ^ 2 + (to[3] - w.actor.position[3]) ^ 2); return { reached = true, cost = d, nodes = { to }, destination = to } end,
+            resolve = function(id) for _, i in ipairs(items) do if i.id == id then return { id = id, name = i.name, position = i.position, entity = i.entity, marker = i.marker, visible = not i.remembered } end end end,
+            act = function(_, p, target, move) w.acted[#w.acted + 1] = { position = p, target = target, move = move }; return true end,
+            inspect = function() return true end, place = function() return "Place" end, description = function() return "" end,
+            cue = function() return true end, loop = function() return true end, audioActive = function() end,
+            stopAudio = function() end, tone = function() end }
+        w.nav = Core.new(host, Keys, Audio, j.combat); w.j = j
+        function w.tick(dt) now = now + (dt or 0.1); j.position = w.actor.position; j.clock = now; j.combat.tick(); w.nav.tick() end
+        function w.key(key, mods) w.tick(0.01); w.queue[#w.queue + 1] = { context, Keys.chord(key, mods), false }; w.tick() end
+        function w.fight(on)
+            w.actor.combat = on; j.state.inCombat = on; j.state.acting = on and { "Tav" } or {}; j.state.myTurn = on; w.tick(1); w.tick(1)
+        end
+        w.tick(); w.tick()
+        return w
+    end
+    local exit = { id = "exit", name = "Cave exit", kind = "exits", marker = true, position = { 5, 0, 0 }, visible = true }
+    local w = both({}, { exit })
+    w.fight(true); w.nav.selected = "exit"; w.nav.touched = "scanner"
+    w.j.preview = { task = true, aoo = true, info = {} }
+    w.key("RETURN")
+    check(#w.acted == 0 and w.j.last():find("^Cave exit, Path length, 5.0") and not w.j.last():find("press again", 1, true),
+        "Enter on a way out asks in a fight: " .. w.j.last())
+    w.tick(); w.tick()
+    check(w.j.last() == "provokes attacks of opportunity, press again to confirm", "the warning, then what to press: " .. w.j.last())
+    w.key("RETURN"); check(#w.acted == 1, "the second press goes: " .. w.j.last())
+    w = both({ confirmBattle = false }, { exit })
+    w.fight(true); w.nav.selected = "exit"; w.nav.touched = "scanner"
+    w.key("RETURN"); check(#w.acted == 1, "off, the first press goes")
+    -- Off, Delete on a spot said before the character moved says the new cost first.
+    w = both({ confirmBattle = false }, {})
+    w.fight(true)
+    local function rest() w.nav.cursor = { 0, 0, 4 }; w.nav.touched = "spot"
+        w.nav.previewedAt = { point = { 0, 0, 4 }, from = { 0, 0, 0 }, actor = "me", movement = 9, turn = w.j.combat.turnKey } end
+    w.tick(0.01); rest(); w.key("DELETE"); check(#w.acted == 1, "what was said still holds: one press walks: " .. w.j.last())
+    w.actor.position = { 3, 0, 0 }; w.tick(0.01); rest(); w.key("DELETE")
+    check(#w.acted == 1 and w.j.last():find("^Reachable, costs"), "moved since, the cost is said first: " .. w.j.last())
+    -- The cursor resting on a spot too far for this turn: the cost, then the game's warning for
+    -- the part of the way this turn covers.
+    w = both({ step = 5 }, {})
+    w.fight(true); w.j.preview = { task = true, aoo = true, info = {} }
+    for _ = 1, 3 do w.key("D", 1) end
+    for _ = 1, 12 do w.tick(0.2) end
+    local cost, warned
+    for i, s in ipairs(w.j.spoken) do
+        if s:find("Path length, 15.0", 1, true) then cost = i elseif s == "provokes attacks of opportunity" then warned = i end
+    end
+    check(cost and warned and warned > cost, "too far, the resting cursor warns too: " .. table.concat(w.j.spoken, " / "))
+    -- A surface (a web) under the cursor is the ground it lies on: asked with its cost, then the
+    -- game's click there; picked in the scanner it is gone to (heard 2026-12-23: the second press
+    -- said "Target no longer available").
+    local web = { id = "surface/Web", name = "Web", kind = "hazards", surfaceType = "Web", position = { 0, 0, 3 }, visible = true, radius = 2 }
+    for _, fight in ipairs({ true, false }) do
+        w = both({}, { web }); w.fight(fight)
+        w.nav.cursor = { 0, 0, 3 }; w.nav.touched = "spot"; w.key("RETURN")
+        if fight then
+            check(#w.acted == 0 and w.j.last():find("Cursor, Path length, 3.0", 1, true), "Enter on a web asks as for the ground: " .. w.j.last())
+            w.tick(); w.nav.touched = "spot"; w.key("RETURN")
+        end
+        check(#w.acted == 1 and w.acted[1].target == nil and w.acted[1].position[3] == 3, "and goes there: " .. w.j.last())
+        w = both({}, { web }); w.fight(fight)
+        w.nav.selected = "surface/Web"; w.nav.touched = "scanner"; w.key("RETURN")
+        if fight then w.tick(); w.key("RETURN") end
+        check(#w.acted == 1 and w.acted[1].position[3] == 3, "a web picked in the scanner is gone to: " .. w.j.last())
+    end
+    -- A chest standing in the web is the chest, though the web's spot is nearer.
+    local boxed = { id = "boxed", entity = "boxed", name = "Chest", kind = "containers", position = { 0, 0, 3.6 }, visible = true }
+    for _, list in ipairs({ { web, boxed }, { boxed, web } }) do
+        w = both({}, list); w.fight(true)
+        w.nav.cursor = { 0, 0, 3 }; w.nav.touched = "spot"; w.key("RETURN")
+        check(w.j.last():find("^Chest, Path length"), "Enter in a web means the chest standing in it: " .. w.j.last())
+        w.tick(); w.nav.touched = "spot"; w.key("RETURN")
+        check(#w.acted == 1 and w.acted[1].target == "boxed", "and uses it: " .. w.j.last())
+    end
+    -- The chest on arrival, and a spell on the way.
+    for _, cast in ipairs({ true, false }) do
+        local chest = { id = "chest", entity = "chest", name = "Chest", kind = "containers", position = { 0, 0, 30 }, visible = true, remembered = true }
+        w = both({}, { chest })
+        w.nav.selected = "chest"; w.nav.touched = "scanner"; w.key("RETURN")
+        check(w.nav.useOnArrival ~= nil and w.nav.walkWatch ~= nil, "the walk to the chest keeps its use")
+        w.j.armed = { key = "Projectile_FireBolt/0", name = "Fire Bolt", spell = "Projectile_FireBolt" }; w.tick(1)
+        check(w.nav.useOnArrival ~= nil, "readying a spell keeps the walk")
+        if cast then w.nav.touched = "spot"; w.key("RETURN"); check(#w.j.used == 1, "the spell is used: " .. w.j.last()) end
+        check((w.nav.useOnArrival == nil) == cast and (w.nav.walkWatch == nil) == cast, "only a spell used lets the chest go")
+    end
+end
 -- A shared turn as the portraits show it (2026-12-18): the selected one, who acts now, and the
 -- hourglass on one that has ended while its ending can still be taken back. R names the others
 -- who can act with what each has left, after the selected character.

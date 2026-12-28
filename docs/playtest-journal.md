@@ -16,11 +16,11 @@ BootstrapClient's ORDER) takes `record(kind, detail)` from the other modules:
   `host.perform`). Focus moves are not recorded.
 - `tooltip`: Space on a row, with whether a tooltip was found (the final answer of
   `openTooltip`, not the pending retries).
-- `walk`: a walk started from the world layer (`a11y-world` walk(): Backspace, I on a quest
+- `walk`: a walk started from the world layer (`a11y-world` walk(): Delete, I on a quest
   target or a marker) with its route: `reached`, `noRoute`, `blocked` or `refused`, and
   the route's length.
 - `arrive`: how that walk ended, watched every tick: `arrived` (within 2 m of the route's
-  end), `stopped` (still for 4 s anywhere else), `timeout` (90 s), `replaced` (a new walk).
+  end), `stopped` (standing still anywhere else, the game's walk over), `replaced` (a new walk).
 - `level`: the party entered another level (`a11y-world-host` scene change).
 - `objective`: each quest's current objective once, then every change of it, with the number
   of targets the guide offers for it (`h.questRows`).
