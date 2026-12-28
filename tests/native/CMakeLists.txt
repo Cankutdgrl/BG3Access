@@ -40,6 +40,10 @@ add_test(NAME speech-lua-adapter COMMAND lua-check
     "${ROOT}/tests/speech-adapter.lua" "${ROOT}")
 set_tests_properties(speech-lua-adapter PROPERTIES TIMEOUT 15)
 
+# The stand-ins for the game's objects, against what the extender's own objects do.
+add_test(NAME game-fixture COMMAND lua-check "${ROOT}/tests/game-fixture-check.lua" "${ROOT}")
+set_tests_properties(game-fixture PROPERTIES TIMEOUT 15)
+
 add_test(NAME graph-kernel COMMAND lua-check
     "${ROOT}/tests/graph-kernel.lua" "${ROOT}")
 set_tests_properties(graph-kernel PROPERTIES TIMEOUT 15)
