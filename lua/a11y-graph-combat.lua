@@ -512,12 +512,7 @@ function M.new(ui)
     -- A named control near the root, and what its TextBlock or its TextBlocks say.
     local function named(root, wanted, cap)
         local found = {}
-        if ui.walk then
-            pcall(ui.walk, root, function(object)
-                local name = read(object, "Name")
-                if name and wanted[name] and not found[name] then found[name] = object end
-            end, cap or 4000, 32)
-        end
+        if ui.named then pcall(ui.named, root, wanted, cap or 4000, 32, found) end
         return found
     end
     local function said(object)
@@ -662,7 +657,7 @@ function M.new(ui)
     -- acts, and the turn order's length, health and who acts now (so a turn passing is heard at
     -- once). Left to the one-second reread: a slot's own state alone (a cooldown, a count), the
     -- reactions' switches and a caption. nil while a resource filter is on: the filtered bar
-    -- (SingleHotBar) is read whole on every scan, unchanged, while a crash there is looked into.
+    -- (SingleHotBar) is paced by its cost, and what it reads is unchanged while a crash there is looked into.
     local function barMark(model, combat)
         if (plain(read(model, "CurrentSingleHotbarFilter")) or "") ~= "" then return nil end
         local player = read(model, "CurrentPlayer")
@@ -737,17 +732,12 @@ function M.new(ui)
 
         -- The visible named controls, found by a walk on every whole read: a control is a game
         -- object, dead at the next tick, so none is kept (barMark). The host's refresh rule makes
-        -- whole reads rare instead. A filtered bar has no mark and is read whole on every scan.
+        -- whole reads rare instead. A filtered bar has no mark and is paced by its cost.
         local state = combat and combat.state and combat.state()
         local filterName = plain(read(model, "CurrentSingleHotbarFilter")) or ""
         local filtering = filterName ~= ""
         local named = {}
-        if ui.walk then
-            pcall(ui.walk, root, function(object)
-                local name = tostring(read(object, "Name") or "")
-                if NAMED[name] and not named[name] then named[name] = object end
-            end, 6000, 80)
-        end
+        if ui.named then pcall(ui.named, root, NAMED, 6000, 80, named) end
         if not filtering then
             snapshot.mark = function(live) return barMark(read(live.object, "DataContext"), combat) end
         end

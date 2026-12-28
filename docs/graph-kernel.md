@@ -1540,8 +1540,19 @@ pad moved at all) within the last 400 ms; when its mark changed, the mark being 
 game's focused element and its view model, and the adapter's own part; for the first second after
 it came up, since screens fill in after they open; and at the latest a second after the last whole
 read. In between a scan reads the widget list and the mark, and the last read stands. No action
-uses a kept read: `H.perform` and the tooltip reader inspect the live screen. A screen that says
-nothing is read on every scan, as before. What the rule saved is counted in the log, one line per
+uses a kept read: `H.perform` and the tooltip reader inspect the live screen.
+
+A screen that said nothing was read on every scan, and on 2026-12-24 that was the trade window:
+38 ms a read, 40 percent of the time it was open. A mark of its own would have cured that one page
+and left the next, so a screen that says nothing is now paced by what its reads cost and find. A
+whole read stands for twenty times its cost, a second at most: a read under 5 ms is made on every
+scan as before, one of 14 ms every 280 ms, the trade window's every 760. Two reads that differ
+with no press between them say the screen moves by itself (a roll, a text typed into a field),
+and it is read on every scan until it has stood still for a second. So a change nobody pressed
+for is found late once, by that wait at most, and then followed. A single read the game held up
+does not count as the screen's cost. After a press every screen, marked or not, is read whole at
+once, then again after four times the cost, and always when the 400 ms are over. What the
+rule saved is counted in the log, one line per
 screen every thirty seconds and when it goes: `refresh HotBar: whole 25 (input 10, mark 6,
 interval 9) 14.2 ms avg, kept 270 0.4 ms avg`, the reasons being input, mark, interval, arrival,
 and first. A keyboard read of 10 ms or more is a `slow scan keyboard` line, as the pad's is, and a
@@ -1553,7 +1564,7 @@ the second. The
 keyboard's bags mark nothing of their own, as their pad twin, except that while a context menu
 Backspace asked for has yet to open every scan reads, to find it. The loot window's mark is which
 item lies in each slot, so an item taken, by a key or by the game, is read at once; a count
-changing in place waits for the second. The save list is left reading every scan for now: its
+changing in place waits for the second. The save list says nothing and is paced by its cost: its
 details may arrive after the selection moves, and how late has not been heard.
 
 The action bar marks what changes on it without a key, read from the view model and the combat
@@ -1562,14 +1573,22 @@ the bar's preview and the character's own, so an action spent is heard at the ne
 fight, whose turn it is and who acts, and the turn order's length, health and who acts now, so a
 turn passing is heard at once. A slot's own state alone (a cooldown, a count), the reactions'
 switches and a caption wait for the second. While a resource filter is on, the bar has no mark
-and is read whole on every scan, as before: a crash in the filtered bar (`SingleHotBar`) is still
-being looked into, and what is read there stays as it was.
+and is paced by its cost as any screen that says nothing: a crash in the filtered bar
+(`SingleHotBar`) is still being looked into, and what a read there reads stays as it was.
 
 A keyboard screen may move the player on where the game does: a snapshot's `landKey` names the
 entry the cursor goes to. The navigator focuses it once, as soon as the entry is listed, and says
 the move as any move; while the screen keeps naming the same key the player walks on from it.
 A landing on a row the screen has just said as it arrived (the roll's result) is not said again.
 The action bar uses it for a spell's variants deck and for the way back (`docs/combat.md`).
+
+A page that takes its rows from the game's data needs the tree for its named buttons alone, and
+`H.named` finds them for all of these pages (the trade window, the camp supplies, the map, the
+reward, pickpocketing, the reaction prompt, the action bar and its wheels). It looks at a list's row
+and not inside it, and stops at the last name: the trade window's six buttons had cost a walk of
+4600 elements through every bag's cells on every read (2026-12-24). A row itself can be a wanted
+name, as the action bar's section tabs are. A name inside a row's template would be missed, so a
+page that asks for one walks for itself; the names asked for today were checked in the game's XAML.
 
 A kept read holds no game object anyone touches again. The extender ends the lifetime of every
 game object it hands to Lua when the event call that fetched it returns, so a control or a view

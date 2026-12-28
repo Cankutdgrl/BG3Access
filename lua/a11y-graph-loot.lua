@@ -239,14 +239,7 @@ function M.new(ui)
         snapshot.titleScope = table.concat(signature)
         snapshot.rebuildScope, snapshot.passiveScope = snapshot.titleScope, snapshot.titleScope
         snapshot.quietRebuild, snapshot.quietUpdates = true, true
-        local controls = {}
-        ui.walk(root, function(o)
-            local id = read(o, "Name")
-            if id == "inventoryListBox" or id == "StealBtn" or id == "CloseBtn" then
-                controls[id] = o
-                return true
-            end
-        end, 12000, 96)
+        local controls = ui.named(root, { inventoryListBox = true, StealBtn = true, CloseBtn = true }, 12000, 96)
         local inventory, steal = controls.inventoryListBox, controls.StealBtn
         local function itemAction(slot, key, label, action)
             if not inventory then return false end

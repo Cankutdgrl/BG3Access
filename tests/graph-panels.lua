@@ -161,6 +161,64 @@ check(s.title:find("Party gold: 120", 1, true) and s.title:find("Prices: 110%", 
     "gold and the price modifier are said as the window opens, and are no stop of text: " .. tostring(s.title))
 check(entry(s, "party/1/po").label == "Potion of Healing, quantity 2, 50 gold" and s.stopTitles["party/1"] == "Tav, Party gold: 120",
     "each party member's goods are their own stop")
+-- The refresh rule on a page that says nothing of how it changes (a11y-graph-host, kept): paced
+-- by what a read costs, read whole on a press, and on every scan while it changes by itself.
+do
+    local now, micro, cost, whole = 10000, 0, 38, 0
+    local savedTime, savedUtils, savedRead = Host.time, Ext.Utils, Ext.Graph.Read
+    Host.time = function() return now end
+    Ext.Utils = { MicrosecTime = function() return micro end }
+    Ext.Graph.Read = function(o, name)
+        if o == tradeModel and name == "Mode" then whole = whole + 1; micro = micro + cost * 1000 end
+        return savedRead(o, name)
+    end
+    -- Whole reads over a number of scans, 100 ms apart; each: what happens before a scan.
+    local function scans(count, each)
+        local before = whole
+        for i = 1, count do now = now + 100; if each then each(i) end; assert(Host.snapshot()) end
+        return whole - before
+    end
+    scans(20)
+    local quiet = scans(40)
+    check(quiet == 5, "a trade page of 38 ms a read, nothing pressed, is read every 760 ms: " .. quiet .. " of 40 scans")
+    tradeModel.props.TradePartyGold = 121
+    local heard
+    scans(8, function(i) if Host.snapshot().title:find("121", 1, true) then heard = heard or i end end)
+    check(heard, "a change the page does not announce is found within that time")
+    local n = 121
+    local moving = scans(10, function() n = n + 1; tradeModel.props.TradePartyGold = n end)
+    check(moving >= 9, "while the page changes by itself every scan reads it: " .. moving .. " of 10")
+    tradeModel.props.TradePartyGold = 120
+    scans(20)
+    check(scans(40) <= 6, "and once it stands still it is paced again")
+    whole = 0; now = now + 10; Host.inputSeen(now); assert(Host.snapshot())
+    check(whole == 1, "a press reads the page whole at once")
+    local after = scans(4)
+    check(after == 2 or after == 3, "while the game answers the press it is read every 150 ms or so: " .. after .. " of 4")
+    local held = scans(5, function() Host.inputSeen(now) end)
+    check(held == 5, "and every further press reads it whole: " .. held)
+    -- What the key does comes after the key's own read: the scan the navigator makes at once finds it.
+    now = now + 1000; assert(Host.snapshot())
+    now = now + 16; Host.inputSeen(now); local open = assert(Host.snapshot())
+    Host.perform(open.context, "party/1/po", "activate")
+    tradeModel.props.TradePartyGold = 119; now = now + 16
+    check(assert(Host.snapshot()).title:find("119", 1, true), "right after an action the page is read as the action left it")
+    tradeModel.props.TradePartyGold = 120
+    -- Nobody has any gold: the page is waited for once, and not again at every paced read.
+    local traderGold = tradeModel.props.TraderInventoryGold
+    tradeModel.props.TradePartyGold, tradeModel.props.TraderInventoryGold = 0, 0
+    local gone = 0
+    for i = 1, 60 do now = now + 100; if not Host.snapshot() then gone = gone + 1 end end
+    check(gone == 0, "a trade with no gold on either side stays open: gone in " .. gone .. " of 60 scans")
+    tradeModel.props.TradePartyGold, tradeModel.props.TraderInventoryGold = 120, traderGold
+    scans(20)
+    cost = 1600; scans(1, function() Host.inputSeen(now) end); cost = 38
+    scans(20)
+    check(scans(40) <= 6, "one read the game held up does not change the pace")
+    cost = 3; scans(20)
+    check(scans(10) == 10, "a light page is read on every scan")
+    Host.time, Ext.Utils, Ext.Graph.Read = savedTime, savedUtils, savedRead
+end
 -- The game's model for a member (CharacterSheetTemplates_k): the name on OwnerObject, the goods
 -- in TradeInventories, merged; Name and Inventory are not there (heard 2026-12-18: every member
 -- "Party", "Empty").
@@ -1140,4 +1198,27 @@ do
 end
 
 -- @next-panel
+-- The shared finder of named controls (a11y-graph-host H.named): a list's row is looked at, not into,
+-- a button after the lists is found, and the walk ends with the last name.
+do
+    local cells = {}
+    for i = 1, 60 do cells[i] = node("ListBoxItem", { Name = i == 1 and "ClassTab" or nil }, { node("Border", {}, { button("InCell", "x") }) }) end
+    local after = button("CloseButton", "Close")
+    local tail = node("Grid", {}, { node("Grid", {}, { textBlock("never needed") }) })
+    local page = node("Grid", {}, { node("ls.LSListBox", { Name = "Bag" }, cells), after, tail })
+    local savedChildren, opened = Ext.Graph.Children, {}
+    function Ext.Graph.Children(o) opened[o] = true; return savedChildren(o) end
+    local found = Host.named(page, { Bag = true, ClassTab = true, CloseButton = true }, 1000, 64)
+    check(found.Bag and found.ClassTab == cells[1] and found.CloseButton == after, "a list, a named row and a button after the list are found")
+    check(not opened[cells[1]] and not opened[cells[60]], "a row is not looked into")
+    check(not opened[tail], "and nothing is opened once every name is found")
+    found = Host.named(page, { CloseButton = true, InCell = true }, 1000, 64)
+    check(found.CloseButton == after and not found.InCell, "a control inside a row is the page's own to find")
+    after.props.Visibility = "Collapsed"
+    check(not Host.named(page, { CloseButton = true }, 1000, 64).CloseButton, "a hidden control is not found")
+    local kept = {}
+    check(not pcall(Host.named, page, { Bag = true, InCell = true }, 10, 64, kept) and kept.Bag,
+        "past the limit the walk raises, and what was found stays with the caller")
+    Ext.Graph.Children = savedChildren
+end
 print(string.format("%d panel graph checks passed", checks))

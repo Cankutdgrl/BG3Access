@@ -1317,6 +1317,32 @@ function M.new()
         end)
         return factor
     end
+    -- A walk's searches, spread over the frames. A target with no way to it is searched up to a dozen
+    -- times (the larger horizon, the ground around it, the ways through doors, the landings of
+    -- jumps), 50 to 140 ms each, and all of them in the key's own frame held the game for 0.6 to 1.2 s
+    -- (2026-12-26). h.inSteps(fn) runs fn as a coroutine: its step() runs on until SEARCH_MS are
+    -- spent and another search is due (h.betweenSearches), and says whether fn is through; step(true)
+    -- runs it to its end. A way found by the first search is never put off, and one search is never cut.
+    -- h.searchTime is the time without those pauses: what the searches' own limits count.
+    local SEARCH_MS=20
+    function h.inSteps(fn)
+        local co=coroutine.create(fn)
+        return function(whole)
+            h.searching={co=co,ends=not whole and h.clock()+SEARCH_MS or nil}
+            local ok,err=coroutine.resume(co)
+            h.searching=nil
+            if not ok then error(err,0) end
+            return coroutine.status(co)=="dead"
+        end
+    end
+    function h.betweenSearches()
+        local s=h.searching
+        if not s or not s.ends or h.clock()<s.ends or coroutine.running()~=s.co then return end
+        local left=h.time()
+        coroutine.yield()
+        h.searchPaused=(h.searchPaused or 0)+h.time()-left
+    end
+    function h.searchTime() return h.time()-(h.searchPaused or 0) end
     -- near: reach a point that is not itself walkable ground (a quest marker above a pod)
     -- within this many metres, in full 3D. horizon: the search's SearchHorizon when not the
     -- game's default 32000 (see h.reach).
@@ -1326,6 +1352,7 @@ function M.new()
     -- source: plan from that point instead of where the character stands (SourceAdjusted, which
     -- the game's search starts from; see the radar's nav.path).
     function h.path(from,to,entity,target,near,horizon,doors,source)
+        h.betweenSearches()
         local began=h.time()
         local path=Ext.Level.BeginPathfindingImmediate(entity,to)
         local weighted
@@ -1529,9 +1556,9 @@ function M.new()
             h.lastReach={to=copy(to),tried=tried,wideMs=wideMs}
             return route
         end
-        local began=h.time()
+        local began=h.searchTime()
         local function try(point)
-            if h.time()-began>RING_BUDGET then return nil end
+            if h.searchTime()-began>RING_BUDGET then return nil end
             tried=tried+1
             local r=h.path(from,point,entity,nil,1,horizon)
             if r and r.reached then r.approach=true; return r end
@@ -1735,6 +1762,7 @@ function M.new()
         if kept and now<kept.due and distance(kept.from,from)<=ROUTE_MOVE and not (h.routesFreshUntil and now<h.routesFreshUntil) then
             return kept.jump or nil
         end
+        h.betweenSearches()
         local reach=h.jumpReach()
         local heights,flags={},{}
         local grid={}
@@ -1759,9 +1787,9 @@ function M.new()
             return flags[k]
         end
         grid.wall=h.jumpWalled
-        local began=now
+        local began=h.searchTime()
         local nav={}
-        function nav.exhausted() return h.time()-began>0.6 end
+        function nav.exhausted() return h.searchTime()-began>0.6 end
         function nav.from(point,to)
             local r=h.path(point,to,entity,nil,near or 1,nil,nil,point)
             if r and not r.reached and r.errorCause==1 then r=h.path(point,to,entity,nil,near or 1,LONG_HORIZON,nil,point) end
@@ -1771,7 +1799,7 @@ function M.new()
         local jump,candidates,tried,walled=J.find(grid,nav,from,goal,{gapMax=reach.gapMax,up=reach.up})
         h.diagnostic("route-jump",{to=copy(goal),candidates=candidates,tried=tried or (jump and jump.tried),
             walled=walled or (jump and jump.walled),
-            gap=jump and jump.gap,takeoff=jump and jump.takeoff,landing=jump and jump.landing,ms=(h.time()-began)*1000})
+            gap=jump and jump.gap,takeoff=jump and jump.takeoff,landing=jump and jump.landing,ms=(h.searchTime()-began)*1000})
         h.jumpRoutes[key]={jump=jump or false,from=copy(from),due=now+ROUTE_FOR}
         return jump
     end
@@ -1800,6 +1828,24 @@ function M.new()
     -- swaps the tables and keeps the epoch, so a search goes on with its own character's table.
     function h.forgetReach()
         h.reachable={}; h.reachableBy={}; h.reachEpoch=(h.reachEpoch or 0)+1
+        h.reachFrom={}; h.reachDue=nil
+    end
+    -- What makes the verdicts old without a game event for it, asked on every scan:
+    -- a use of the layer's, once the character had the time to get there and the door to open
+    -- (h.act): cleared at the order, the way was searched again while still shut;
+    -- a jump, a fall or a teleport onto other ground: the place it stood at a moment ago has no
+    -- way from here any more. The step back is a few metres, so the route costs next to nothing, and
+    -- a jump beside a way round leaves the answers as right as they were.
+    local WAY_OPENS,RUN_SPEED,STEP_BACK,STEP_WAIT=5,3,2,3
+    function h.checkReach(actor)
+        local now=h.time()
+        if h.reachDue and now>=h.reachDue then h.forgetReach() end
+        if not actor or not actor.entity or not actor.position then return end
+        h.reachFrom=h.reachFrom or {}
+        local last=h.reachFrom[actor.id]
+        if last and (now-last.at<STEP_WAIT or distance(last.position,actor.position)<STEP_BACK) then return end
+        if last and not h.reaches(actor.entity,last.position) then h.forgetReach() end
+        h.reachFrom[actor.id]={position=copy(actor.position),at=now}
     end
     -- The components record reads. Only a change in one of these, or in the name, is a miss
     -- worth logging: the first session logged 711, nearly all sound, outline, culling and
@@ -2571,6 +2617,11 @@ function M.new()
         else reason="no shroud reader" end
         local ms=h.clock()-started
         if ms>=5 then h.timing(string.format("shroud read %.1f ms, %d cells",ms,shroud and #shroud.Cells or 0)) end
+        -- The same explored cells are the same map: the read before stands, and what is kept by its
+        -- cells (the room map, the openings' search, a room's unexplored share) is not built again
+        -- for fog that only faded. Any cell explored or hidden is a new map, at this read.
+        if cache and cache.level==h.level and cache.shroud and shroud and _G.WorldFrontier
+            and _G.WorldFrontier.sameExplored(cache.shroud,shroud) then shroud=cache.shroud end
         h.shroudCache={at=now,level=h.level,from=copy(here),shroud=shroud,reason=reason}
         return shroud,reason
     end
@@ -2579,13 +2630,16 @@ function M.new()
         local shroud=h.shroud()
         return shroud and _G.WorldFrontier and _G.WorldFrontier.explored(shroud,point[1],point[3])
     end
-    -- Openings cover the whole level; the costly search runs at most every 3 s and only
-    -- when the explored area changed. Placing them relative to the cursor is cheap.
+    -- Both scheduling and reuse count from the time the route was actually tested.
+    local REACH_FOR,REACH_FOR_FIGHT=60,300
+    local function reachLifetime() return h.actor and h.actor.combat and REACH_FOR_FIGHT or REACH_FOR end
+    -- Openings cover the whole level. Placing them relative to the cursor is cheap.
     function h.frontier(center,range,actor)
         local now=h.time()
         local openings={}
         local shroud,reason=h.shroud()
         if shroud and _G.WorldFrontier then
+            h.checkReach(actor)
             -- A search's openings are those its character can walk to: kept per character, as the
             -- verdicts are (h.reachableBy), and given back when that character is chosen again.
             local who=actor and actor.id or ""
@@ -2615,7 +2669,12 @@ function M.new()
             -- with the room build; the scan places the last finished search's openings meanwhile.
             -- Run in the scan's own frame it asked every opening's route at once: 39 routes held
             -- the game 0.85 to 0.92 s each time the kept answers had run out (2026-12-10).
-            if not running and (not cache or (now-cache.at>=3 and cache.cells~=shroud.Cells)) then
+            -- Searched again when ground was explored, and when the verdicts were forgotten: a door
+            -- that opened onto ground explored before would else wait for the next explored cell.
+            -- A lever operated outside the layer can change a route without a fog or
+            -- game event. Include negative answers even when no opening was shown.
+            local expired=cache and cache.oldestRoute and now-cache.oldestRoute>=reachLifetime()
+            if not running and (not cache or (now-cache.at>=3 and (expired or cache.cells~=shroud.Cells or cache.epoch~=h.reachEpoch))) then
                 local began,scene,cells,height=now,h.level,shroud.Cells,center[2]
                 _G.WorldFrontier.pace=h.pace
                 -- Taken now, not at the job's first step: a switch before that step would give
@@ -2629,7 +2688,7 @@ function M.new()
                 -- h.forgetReach) the search ends at its next step and its result is dropped: run on, it would
                 -- write answers asked before the clear into the new table, and after a level
                 -- change the old level's under fog cell keys the new level's openings share.
-                local cache={at=began,scene=scene,actor=who,cells=cells,openings=_G.WorldFrontier.openings(shroud,function(point)
+                local cache={at=began,scene=scene,actor=who,cells=cells,epoch=epoch,openings=_G.WorldFrontier.openings(shroud,function(point)
                     local p=api.SampleSurface(point); return p and copy(p) or nil
                 end,height)}
                 if h.reachEpoch~=epoch then return nil end
@@ -2643,8 +2702,11 @@ function M.new()
                 -- recedes, the rest of the opening stays. An opening any of whose cells has a
                 -- verdict takes it. Kept until a scene change, a jump, a fight ending (not its
                 -- beginning), a game event that can open or close a way, or the layer acting
-                -- (h.forgetFacts), and REACH_FOR seconds at most.
-                local REACH_FOR=30
+                -- (h.forgetFacts, h.checkReach), and REACH_FOR seconds at most: the net for a way
+                -- that opens with none of these (the pad's own A on a lever). In a fight
+                -- REACH_FOR_FIGHT: each character's verdicts are its own, and at 30 s every turn
+                -- asked all 66 openings again, 30 to 80 ms a route (2026-12-24: 1329 routes, 85 s
+                -- of a 39-minute session, most of them with no event before them).
                 local reachable,asked,kept={},0,0
                 for _,opening in ipairs(cache.openings) do
                     local target=actor and _G.WorldFrontier.place({opening},actor.position,math.huge)[1]
@@ -2654,11 +2716,12 @@ function M.new()
                         local verdict
                         for _,key in ipairs(keys) do
                             local v=known[key]
-                            if v and h.time()<v.due then verdict=v; break end
+                            if v and h.time()-v.at<reachLifetime() then verdict=v; break end
                         end
                         if verdict then kept=kept+1
-                        else asked=asked+1; verdict={yes=h.reaches(actor.entity,target.position),due=h.time()+REACH_FOR} end
+                        else asked=asked+1; verdict={yes=h.reaches(actor.entity,target.position),at=h.time()} end
                         for _,key in ipairs(keys) do known[key]=verdict end
+                        cache.oldestRoute=math.min(cache.oldestRoute or verdict.at,verdict.at)
                         ok=verdict.yes
                     end
                     if ok then reachable[#reachable+1]=opening end
@@ -2673,7 +2736,7 @@ function M.new()
                 end,function(result,err,work)
                     if err then
                         -- A failed search is not retried at once: it waits as a finished one would.
-                        local failed={at=began,scene=scene,actor=who,cells=cells,openings={},found=0,error=err}
+                        local failed={at=began,scene=scene,actor=who,cells=cells,epoch=epoch,openings={},found=0,error=err}
                         if who==h.frontierWho then h.frontierCache=failed end
                         h.diagnostic("frontier",{error=err}); return
                     end
@@ -2774,7 +2837,11 @@ function M.new()
     -- sampled into a 0.5 m raster spanning the explored area of the fog grid, segmented in
     -- a coroutine a few milliseconds per frame, and rebuilt when the explored area grows.
     -- One walkable layer at the party's height: a deck far above or below is not part of it.
-    local ROOM_CELL,ROOM_LAYER,ROOM_MAX=0.5,8,520
+    -- The window is 512 cells (256 m) a side: Lua gives a list room for a power of two of entries,
+    -- and 512 by 512 is one. At 520 every raster took twice the memory, 8 MB instead of 4, and a
+    -- build holds many at once: 132 MB at its peak and 32 MB after it, against 74 and 16
+    -- (measured offline with this module, 2026-12-26).
+    local ROOM_CELL,ROOM_LAYER,ROOM_MAX=0.5,8,512
     local function roomClass(room,stair)
         if stair then return "stairs" end
         if room.elong>2.6 and room.meanClear<2.2 then return "passage" end
@@ -4572,7 +4639,11 @@ function M.new()
         -- The action lands after the walk there: its target is read fresh for a while.
         local targetId=target and uuid(target)
         if ok and targetId then h.freshUntil[targetId]=h.time()+FRESH_AFTER_ACT end
-        if ok then h.routesFreshUntil=h.time()+FRESH_AFTER_ACT; h.routes={}; h.forgetReach() end
+        if ok then h.routesFreshUntil=h.time()+FRESH_AFTER_ACT; h.routes={} end
+        -- A use can open a way (a door, a lever); a walk alone opens none.
+        if ok and not moveOnly then
+            h.reachDue=math.max(h.reachDue or 0,h.time()+WAY_OPENS+distance(actor.position,point)/RUN_SPEED)
+        end
         h.diagnostic("controller-action",{accepted=ok,reason=detail,moveOnly=moveOnly,target=target and uuid(target),
             actor=actor.id,from=copy(actor.position),to=copy(point)})
         -- The game takes no order while it moves the character itself: a walk sent to the server

@@ -37,6 +37,27 @@ function M.explored(shroud, x, z)
     return shroud.Cells:byte(r * shroud.Width + c + 1) >= M.EXPLORED
 end
 
+-- Whether two reads of the grid hold the same explored cells. A cell's byte moves while its fog
+-- fades, and the string is then another one with nothing explored or hidden by it. A cell (4 m by
+-- 4 on the surface maps) that crosses EXPLORED, either way, is a difference. Compared by the row,
+-- so only rows that changed at all are looked through.
+function M.sameExplored(a, b)
+    if a == b then return true end
+    if not a or not b or a.Scale ~= b.Scale or a.MinX ~= b.MinX or a.MinZ ~= b.MinZ
+        or a.Width ~= b.Width or a.Height ~= b.Height or #a.Cells ~= #b.Cells then return false end
+    if a.Cells == b.Cells then return true end
+    local w = a.Width
+    for from = 1, #a.Cells, w do
+        local one, other = a.Cells:sub(from, from + w - 1), b.Cells:sub(from, from + w - 1)
+        if one ~= other then
+            for i = 1, #one do
+                if (one:byte(i) >= M.EXPLORED) ~= (other:byte(i) >= M.EXPLORED) then return false end
+            end
+        end
+    end
+    return true
+end
+
 -- shroud: { Scale, MinX, MinZ, MaxX, MaxZ, Width, Height, Cells }
 -- sample(point) -> walkable point or nil (the AI grid at that position and height)
 -- height: the height probes are taken at (the cursor's).

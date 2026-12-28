@@ -981,6 +981,73 @@ do
     check(#g.acted>orders and leg.move and leg.position[3]<40,"far off its route the walk goes on in a short leg of its own route: "..
         tostring(#g.acted-orders).." new orders, last at z "..tostring(leg.position[3]))
 end
+-- A walk whose searches take several frames (host.inSteps): the answer comes at their end, and what
+-- the player or the game does before it leaves the order of things as if it had come at once.
+local function steppedSearch(g)
+    local pausing
+    g.host.inSteps=function(fn)
+        local co=coroutine.create(fn)
+        return function(whole)
+            pausing=not whole
+            local ok,err=coroutine.resume(co); pausing=false
+            if not ok then error(err,0) end
+            return coroutine.status(co)=="dead"
+        end
+    end
+    return function() if pausing then coroutine.yield() end end
+end
+do
+    local function slow()
+        local g=fixture()
+        local pause=steppedSearch(g)
+        g.host.path=function() return {reached=false,errorCause=1} end
+        g.host.doorOnWay=pause
+        g.host.jumpToward=function() pause()
+            return {takeoff={0,0,12},landing={0,0.5,17},gap=5,walk={reached=true,cost=12,nodes={{0,0,6},{0,0,12}},destination={0,0,12}}} end
+        g.tick(1); g.nav.cursor={0,0,40}
+        g.key("DELETE")
+        return g
+    end
+    local g=slow()
+    check(#g.acted==0 and g.nav.walking(),"the way is still searched after the key's own frame")
+    g.tick(); check(#g.acted==0,"one search a frame, the key's own included")
+    g.tick()
+    check(#g.acted==1 and g.acted[1].position[3]==12 and (g.spoken[#g.spoken]):find("needs a jump",1,true),
+        "and the walk begins once it is found: "..tostring(g.spoken[#g.spoken]))
+    g=slow(); local before=#g.spoken; g.key("C")
+    check(#g.acted==1 and (g.spoken[before+1] or ""):find("needs a jump",1,true) and #g.spoken>before+1,
+        "another key is answered after the walk, not instead of it")
+    g=slow(); g.key("BACKSPACE",1); g.tick(); g.tick()
+    check(#g.acted==1 and g.acted[1].position[3]==0,"stopping ends the search: only the order to stand is given")
+    g=slow(); g.actor({context="A/other",position={0,0,0},entity="other",name="Other",combat=false}); g.tick(); g.tick()
+    check(#g.acted==0 and not g.nav.walking(),"another character does not walk for the one who asked")
+    g=slow(); g.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=true}); before=#g.spoken; g.tick(); g.tick()
+    check(#g.acted==0 and #g.spoken>before,"a fight beginning ends it, and says so")
+    g=slow(); before=#g.spoken; g.actor(nil); g.tick(); g.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=false}); g.tick(); g.tick()
+    check(#g.acted==0 and #g.spoken>before,"a page opening ends it, and says so")
+    g=slow()
+    g.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=false,map=true})
+    g.tick(); g.tick()
+    check(g.nav.inMap() and #g.acted==0 and not g.nav.walking(),"opening the map cancels a pending world search")
+    g.nav.cursor={0,0,40}; g.key("DELETE"); g.tick(); g.tick()
+    check(#g.acted==1 and g.acted[1].position[3]==12,"a walk requested on the map can still finish searching")
+    g=slow(); check(g.nav.danger()==true,"harm ends it as it ends a walk"); g.tick(); g.tick()
+    check(#g.acted==0,"and no walk begins into it")
+    -- A walk going on hop by hop knows across the pause how far was left: a next hop that gets no
+    -- closer ends it.
+    g=slow(); g.tick(); g.tick(); g.nav.walkWatch=nil
+    g.host.jumpToward=nil
+    g.host.path=function(from,to)
+        if to[3]>90 then return {reached=false,errorCause=1} end
+        local z=from[3]<1 and 50 or from[3]-1
+        return {reached=true,cost=50,nodes={{0,0,z}},destination={0,0,z}}
+    end
+    g.nav.cursor={0,0,100}; g.key("DELETE"); g.tick(); g.tick()
+    local orders=#g.acted
+    check(g.acted[orders].position[3]==50,"part of the way is walked: "..tostring(g.acted[orders].position[3]))
+    g.actor({context="A/player",position={0,0,50},entity="player",name="Player",combat=false}); g.tick(0.1); g.tick(); g.tick()
+    check(#g.acted==orders and not g.nav.walking(),"a hop back is not walked: "..tostring(g.spoken[#g.spoken]))
+end
 -- No way but a jump across a gap (GO Mods' idea): I walks to the edge, and there the landing
 -- goes under the cursor; the jump itself is the player's.
 do
@@ -1477,17 +1544,26 @@ end
 -- Enter's walk to a target out of sight ends in its use once it is in sight
 -- on arrival; out of sight there, it is said and nothing is used; Delete never uses.
 do
-    for _,case in ipairs({{key="RETURN",seen=true},{key="RETURN",seen=false},{key="I",seen=true},{key="DELETE",seen=true}}) do
+    for _,case in ipairs({{key="RETURN",seen=true},{key="RETURN",seen=false},{key="I",seen=true},{key="DELETE",seen=true},
+        {key="RETURN",seen=true,slow=true},{key="I",seen=true,slow=true},{key="DELETE",seen=true,slow=true}}) do
         local g=fixture()
         -- Listed as seen earlier (the scanner's visible), out of sight to the game (resolve).
         g.items[#g.items+1]={id="chest",entity="chest",name="Chest",kind="containers",position={0,0,20},visible=true,remembered=true}
         local chest={id="chest",entity="chest",name="Chest",kind="containers",position={0,0,20},visible=false}
         local resolve=g.host.resolve
         g.host.resolve=function(id) if id==chest.id then return chest end return resolve(id) end
-        g.host.reach=function() return {reached=true,cost=19,destination={0,0,19}} end
+        local pause=case.slow and steppedSearch(g)
+        g.host.reach=function()
+            if pause then pause() end
+            return {reached=true,cost=19,destination={0,0,19}}
+        end
         g.tick(1)
         g.nav.selected="chest"; g.nav.touched="scanner"
         g.key(case.key)
+        if pause then
+            check(g.nav.walking() and #g.acted==0,"the chest approach is still being searched")
+            g.tick()
+        end
         local walked=g.acted[#g.acted]
         check(walked and walked.move and walked.position[3]==19,"the walk goes to the chest first ("..case.key..")")
         chest.visible=case.seen
@@ -1505,7 +1581,7 @@ do
 end
 -- An Enter whose walk never starts (no route) leaves the use with nobody: the Delete walk
 -- still watched ends as its own, with its "Arrived", and uses nothing.
-do
+for _,mode in ipairs({"immediate","delayed","cancelled"}) do
     local g=fixture()
     g.items[#g.items+1]={id="chestA",entity="chestA",name="Chest A",kind="containers",position={0,0,20},visible=true,remembered=true}
     g.items[#g.items+1]={id="chestB",entity="chestB",name="Chest B",kind="containers",position={0,0,10},visible=true,remembered=true}
@@ -1513,13 +1589,28 @@ do
         chestB={id="chestB",entity="chestB",name="Chest B",kind="containers",position={0,0,10},visible=false}}
     local resolve=g.host.resolve
     g.host.resolve=function(id) return chests[id] or resolve(id) end
-    g.host.reach=function(_,to) if to[3]==10 then return {reached=false} end return {reached=true,cost=19,destination={0,0,19}} end
+    local pause=mode~="immediate" and steppedSearch(g)
+    g.host.reach=function(_,to)
+        if to[3]==10 then
+            if pause then pause() end
+            return {reached=false}
+        end
+        return {reached=true,cost=19,destination={0,0,19}}
+    end
     g.tick(1)
     g.nav.selected="chestA"; g.nav.touched="scanner"; g.key("DELETE")
     local walked=g.acted[#g.acted]
     g.nav.selected="chestB"; g.key("RETURN")
-    check(g.acted[#g.acted]==walked and (g.spoken[#g.spoken] or ""):find("No route toward the target",1,true),
-        "Enter with no route says so and orders nothing: "..tostring(g.spoken[#g.spoken]))
+    if pause then check(g.nav.search,"the second target is still being searched") end
+    if mode=="cancelled" then
+        g.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=false,map=true})
+        g.tick()
+        check(not g.nav.search and g.acted[#g.acted]==walked,"opening the map discards the second search")
+    else
+        if pause then g.tick() end
+        check(g.acted[#g.acted]==walked and (g.spoken[#g.spoken] or ""):find("No route toward the target",1,true),
+            "Enter with no route says so and orders nothing: "..tostring(g.spoken[#g.spoken]))
+    end
     chests.chestB.visible=true
     g.actor({context="A/player",position={0,0,19},entity="player",name="Player",combat=false}); g.tick(0.1)
     check(g.acted[#g.acted]==walked and (g.spoken[#g.spoken] or ""):find("Arrived; the target is near",1,true),

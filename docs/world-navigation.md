@@ -645,7 +645,10 @@ at worst, while the player walked. The build now yields on the host's clock when
 that paced: the furniture and small-room merges, the mask morphs, the watershed's ordering and
 seeding and the filling of whole-raster tables had no pace at all, and the room part of a slow
 tick still reached 2.2 s in a fight on 2026-12-08. Every loop over the raster or a list as long
-now paces; offline a 520 by 520 build's longest slice fell from 146 ms to 10. Since 2026-12-10
+now paces; offline a 520 by 520 build's longest slice fell from 146 ms to 10. The window is 512
+cells a side since 2026-12-26 (256 m, it was 260): Lua sizes a list by powers of two, so a raster
+of 520 by 520 took twice the memory of one of 512 by 512, and a build's peak fell from 132 to
+74 MB. Since 2026-12-10
 the build is one job of the host's background work (`h.startJob`, `h.advanceJobs`): every long
 map job runs as a coroutine, and all of them share the frame's 4 ms, taking turns to start a
 frame, so the room build and the opening search below never stack their slices. The build's loops
@@ -760,6 +763,14 @@ The same session found the two costs left in a category switch, both game route 
   the answer, a door opened or facts forgotten in between would get the old answer back, and
   after a level change an old search running on would write the old level's answers under fog
   cell keys, which carry no level, for thirty seconds.
+  On 2026-12-24 the thirty seconds and the drop at every walk cost 1329 routes, 85 s of a
+  39-minute session: nearly every opening has no way to it, and such a route searches all the
+  ground there is before it fails. The answer now stands for a minute, in a fight for five, and a
+  walk leaves it. It is dropped when something can have changed the ways (`h.checkReach`): a use,
+  once the character had the time to get there, and a character standing where its place of a
+  moment ago has no way from (a jump, a fall, a teleport), asked over the few metres back. A drop
+  starts a search of its own. Even on unchanged ground, the oldest route answer
+  triggers a new search when it expires, including when every route was blocked.
 
 ## Object state: doors and containers (2026-11-20)
 
@@ -968,6 +979,18 @@ edge has the last word). Only landings nearer the target than their takeoff are 
 at most eight and 0.6 s: a jump is offered when the game routes from its landing to the target
 (a route from the landing: `SourceAdjusted`, the long horizon when the default runs out) and to
 its takeoff from the character.
+
+A walk with no plain way asks up to a dozen searches (the larger horizon, the ground around the
+target, the ways through doors, the landings), 50 to 140 ms each. They run over several frames
+(`h.inSteps`, `h.betweenSearches`): a frame takes no further search once 20 ms are spent, so the
+game stands still for one search at a time and not for all of them, 0.6 to 1.2 s (2026-12-26). A
+way the first search finds is walked in the key's own frame. A key pressed before the end is
+answered after it, with the rest searched at once; another character, another level, a page opening,
+harm or a fight beginning ends the search with no walk.
+Opening the journal map cancels a pending world search even when the character stays
+the same. Delete can still start a walk from the map. A pending Enter or I interaction
+stays with its search until that search starts a walk or sends a server order. A failed
+or cancelled search leaves no interaction for an earlier walk to perform.
 
 It is said and walked: "The way needs a jump of 5 m; walking to the edge, 12 m". At the edge the
 landing goes under the exploration cursor. With "Jump across gaps on the way" on (autoJump, the

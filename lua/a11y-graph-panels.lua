@@ -77,14 +77,7 @@ function M.new(ui)
         end, cap or 2048, depth or 40)
         return out
     end
-    local function named(root, wanted)
-        local found = {}
-        walk(root, function(o)
-            local id = read(o, "Name")
-            if id and wanted[id] and not found[id] then found[id] = o end
-        end, 12000, 64)
-        return found
-    end
+    local function named(root, wanted) return ui.named(root, wanted, 12000, 64) end
     -- Stock SE Noesis command holders (ActionCommand), as the loot window uses them.
     function P.execute(owner, name, parameter)
         local holder = owner and read(owner, name)
@@ -256,8 +249,9 @@ function M.new(ui)
     local TRADE_HELD = { BalanceOfferHolder = "ContextMenu" }
     -- How long a keyboard trade page waits for its model to be filled before it is read as it
     -- stands (ms), and the page being waited for: one at a time. A wait not looked at for
-    -- TRADE_WAIT_GAP ms belongs to a window that closed (a page is read every frame while open).
-    local TRADE_FILL_LIMIT, TRADE_WAIT_GAP, tradeWait = 1000, 500, nil
+    -- TRADE_WAIT_GAP ms belongs to a window that closed: an open page is read at least once a
+    -- second (a11y-graph-host, REREAD_MS).
+    local TRADE_FILL_LIMIT, TRADE_WAIT_GAP, tradeWait = 1000, 1400, nil
     local trade = { WIDGETS = { Trade = true },
         present = function(widget) return read(widget.object, "Name") == "Trade" or twin(widget.object) end }
     function trade.inspect(widget)
