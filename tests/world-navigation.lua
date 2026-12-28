@@ -120,6 +120,47 @@ for _,keyName in ipairs({"DELETE","RETURN"}) do
     check(a and a.move and not a.target and a.position[1]==9,
         keyName.." walks to an unexplored opening beyond sight: "..tostring(fog.spoken[#fog.spoken]))
 end
+do
+    local f=fixture()
+    local group={}
+    f.items[#f.items+1]={id="nearby/grove",name="Grove",kind="places",nearbyPlace=group,position={0,0,8},visible=true}
+    f.items[#f.items+1]={id="nearby/forest",name="Forest",kind="places",nearbyPlace={},position={0,0,0},inside=true,visible=true}
+    f.items[#f.items+1]={id="place/cave",name="Cave",kind="places",placeRow=true,position={100,0,0},visible=true}
+    f.host.placeApproach=function(g)
+        if g==group then return {2,0,10},{reached=true,cost=12,destination={2,0,10}} end
+        return {0,0,0}
+    end
+    f.tick(1)
+    check(#f.nav.view==2,"places stay out of Everything")
+    f.key("PAGEUP",2)
+    check(#f.nav.view==1 and f.nav.selected=="place/cave","Unexplored keeps its own list")
+    f.key("PAGEUP",2)
+    check(#f.nav.view==2 and f.spoken[#f.spoken]:find("^Places, Forest, here"),"the current place is first")
+    f.key("DELETE")
+    check(#f.acted==0,"no walk when already inside")
+    f.key("PAGEDOWN")
+    check(f.spoken[#f.spoken]:find("^Grove, north"),"the nearest edge gives the direction")
+    f.key("DELETE")
+    check(#f.acted==1 and f.acted[1].position[1]==2 and f.acted[1].position[3]==10,
+        "Delete walks to the reachable point inside the area")
+    f.host.placeApproach=function() return {2,0,10} end
+    f.host.doorOnWay=function(_,to)
+        check(to[1]==2 and to[3]==10,"the door search uses the interior point, not the boundary")
+        return {id="gate",seen=true,position={1,0,6},entity="gate",along=6}
+    end
+    f.route({reached=true,cost=6,destination={1,0,5}})
+    f.key("DELETE")
+    check(#f.acted==2 and f.acted[2].position[3]==5,"Delete approaches the gate on the way into the place")
+    f.key("HOME")
+    f.key("DELETE")
+    check(#f.acted==3 and f.acted[3].position[3]==5,"Delete after Home uses the same entrance")
+    f.host.doorOnWay=function() return {id="hidden",position={1,0,6},entity="hidden",along=6} end
+    f.key("DELETE")
+    check(#f.acted==3,"a nearby place never points to an unseen door")
+    f.host.placeApproach=function() return {2,0,10},{reached=true,cost=12,destination={2,0,10}} end
+    f.key("RETURN")
+    check(#f.acted==4 and f.acted[4].move and not f.nav.useOnArrival,"Enter walks to a place without trying to use it")
+end
 -- Delete goes onto a marker's very ground, as Home and Delete do; I stops within its
 -- nearness (the player's wish, 2026-12-12).
 for _,keyName in ipairs({"DELETE","RETURN"}) do

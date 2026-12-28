@@ -4303,7 +4303,65 @@ function M.new()
         end
         return false
     end
-    function h.unexploredPlaces(out,actor,options)
+    -- Places recalls visits in this save. The Unexplored list's optional names
+    -- and partial map coverage never count as a visit here.
+    local function nearbyPlaces(out,level,groups,visits,center,range)
+        local nav=_G.Nav
+        if not center or not nav or not nav.placeDist then return end
+        for _,g in ipairs(groups) do
+            if visits[level.."/"..g.id] then
+                local best,point,inside
+                for _,row in ipairs(g.rows) do
+                    local d,edge=nav.placeDist(row,center)
+                    if d<=range and (not best or d<best) and h.fogAt(edge)==true then
+                        best,point,inside=d,edge,inRing(row,center)
+                    end
+                end
+                local name=point and loca(g.handle)
+                if name then
+                    out[#out+1]={id="nearby/"..level.."/"..g.id,kind="places",nearbyPlace=g,visible=true,
+                        name=name,position=copy(point),inside=inside}
+                end
+            end
+        end
+    end
+    -- A boundary can run through a wall. Only search on a walk request, using the character
+    -- rather than the cursor. Return a blocked target too so the normal door check can run.
+    function h.placeApproach(group,actor)
+        if not known("places")[roomLevel().."/"..group.id] then return nil end
+        local from=actor.position
+        local function inside(p)
+            for _,row in ipairs(group.rows) do if inRing(row,p) then return true end end
+        end
+        if inside(from) then return from end
+        local candidates={}
+        for _,row in ipairs(group.rows) do
+            local d,edge=_G.Nav.placeDist(row,from)
+            if d>0 then
+                local step=1+1.5/d
+                candidates[#candidates+1]={from[1]+(edge[1]-from[1])*step,row[4],from[3]+(edge[3]-from[3])*step}
+            end
+        end
+        for _,probe in ipairs(group.probes) do candidates[#candidates+1]=probe end
+        table.sort(candidates,function(a,b) return distance(from,a)<distance(from,b) end)
+        local blocked,tries=nil,0
+        for _,p in ipairs(candidates) do
+            local ground=h.fogAt(p)==true and h.surface(p)
+            if ground and inside(ground) and h.fogAt(ground)==true then
+                local route=h.path(from,ground,actor.entity)
+                if route and route.reached then
+                    local dest=route.destination
+                    if dest and inside(dest) and h.fogAt(dest)==true then return dest,route end
+                else
+                    blocked=blocked or ground
+                end
+                tries=tries+1
+                if tries>=3 or (h.lastPath and h.lastPath.durationMs>=FAST_FAIL) then break end
+            end
+        end
+        return blocked
+    end
+    function h.unexploredPlaces(out,actor,options,center,range)
         local here=actor and actor.position
         if not here then return end
         local level=roomLevel()
@@ -4323,6 +4381,7 @@ function M.new()
         end
         local open={}
         for _,g in ipairs(groups) do open[g]=not placeExplored(level,g,s) end
+        nearbyPlaces(out,level,groups,s.places,center,range)
         h.placeVia=h.placeVia or {}
         -- Nameless places behind the same door are one row (live 2026-12-17: thirty times
         -- "Unexplored place, entrance: door, south, 3.2 m"). Named, each keeps its own.
@@ -4547,7 +4606,7 @@ function M.new()
         part("unexplored")
         h.leadToOtherLevels(out,actor,options)
         part("other levels")
-        h.unexploredPlaces(out,actor,options)
+        h.unexploredPlaces(out,actor,options,center,range)
         part("places")
         -- The exits of the room the cursor is in (WrathAccess/WH40KRTAccess): doors, ladders
         -- and transitions in or beside it, and the gaps to neighbouring rooms that have no

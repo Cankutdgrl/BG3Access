@@ -2719,6 +2719,53 @@ do
     by=rows(nil,{10,0,10})
     check(not by.BIG and by.POND,"a place stood in is explored, and the place inside it comes up")
     check(_G.Knowledge.get("places")["TST_A/BIG"] and _G.Knowledge.get("places")["TST_A/HOME"],"the places stood in are kept in the save")
+    -- The nearby list only shows visited places on revealed ground. The names
+    -- option belongs to the existing Unexplored list and cannot expand Places.
+    do
+        _G.Nav=module("a11y-nav")
+        local oldFog,oldSurface,oldPath=ph.fogAt,ph.surface,ph.path
+        local function nearby(names,range)
+            local items,result={},{}
+            ph.unexploredPlaces(items,{position={-50,0,-50}},{placeNames=names},{30,0,50},range or 10)
+            for _,item in ipairs(items) do
+                if item.nearbyPlace then result[item.nearbyPlace.id]=item end
+            end
+            return result
+        end
+        ph.fogAt=function() return false end
+        check(not next(nearby(false)) and not next(nearby(true)),"fully fogged places stay hidden with both settings")
+        ph.fogAt=function() return true end
+        local visible=nearby(false)
+        check(visible.BIG.inside and visible.BIG.name=="Localized hbig" and not visible.HOME,
+            "the visited place at the cursor is named, the remote one is out of range")
+        check(not visible.POND and not nearby(true).POND,"an unvisited place stays out with either names setting")
+        rows(nil,{50,0,50})
+        local pond=nearby(false).POND
+        check(pond and pond.position[1]==40 and not nearby(false,9).POND,"the visited edge counts at the range limit")
+        ph.fogAt=function(p) return p[1]<40 end
+        check(not nearby(true).POND,"a visited place cannot reveal an edge under fog")
+        ph.fogAt=function() return nil end
+        check(not next(nearby(false)),"missing shroud data gives no nearby places")
+        ph.surface=function(p) return p end
+        local attempts=0
+        ph.path=function(_,p)
+            attempts=attempts+1
+            return {reached=true,destination=attempts==1 and {39,0,50} or p}
+        end
+        local actor={position={30,0,50}}
+        check(not ph.placeApproach(pond.nearbyPlace,actor) and attempts==0,"no route probes into unknown ground")
+        ph.fogAt=function() return true end
+        local spot,route=ph.placeApproach(pond.nearbyPlace,actor)
+        check(attempts==2 and route and spot[1]>40,"a route ending outside the place is rejected")
+        ph.fogAt=function(p) return p[1]~=51 end
+        ph.path=function() return {reached=true,destination={51,0,50}} end
+        check(not ph.placeApproach(pond.nearbyPlace,actor),"a path snapped to fogged ground is discarded")
+        _G.Knowledge.get("places")["TST_A/POND"]=nil
+        ph.path=function() error("a stale place must not trigger pathfinding") end
+        check(not ph.placeApproach(pond.nearbyPlace,actor),"the current save must still contain the visit")
+        ph.fogAt,ph.surface,ph.path=oldFog,oldSurface,oldPath
+        _G.Nav=nav
+    end
     -- Another island: the row stands at the first door on the way, said by what stands there
     -- once the party has seen it.
     local routed=true

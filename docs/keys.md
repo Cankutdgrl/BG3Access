@@ -229,7 +229,7 @@ comes back to your character when your turn begins, and on a switch of character
 
 The scanner lists what your character can see around you, nearest first, with direction and
 distance. Its categories: Everything, Quest targets, Marks, Characters, Interactables, Exits,
-Items, Hazards, Points of interest and Unexplored places.
+Items, Hazards, Points of interest, Places and Unexplored.
 
 With the camera following the cursor, the scanner lists what is in sight within 50 m of your
 character, the camera's reach, wherever the cursor is. A person in the camera's picture within
@@ -246,6 +246,11 @@ one who walks off or dies is dropped until seen again. Your party is never kept 
 - X: describe the selected object.
 - Home or Slash: move the exploration cursor to the selected object.
 - Semicolon: play a sound along the route to the selected object.
+
+Places lists areas you have visited in this save. It measures from the cursor to the
+nearest revealed edge within scanner range (40 m by default), or says “here” when
+the cursor is inside. Enter, I or Delete guides you to explored ground in the area.
+“Names of unexplored places” has no effect on this list.
 
 Under Unexplored, the "unexplored places" subcategory lists the places of this level you have
 not been to and that are still mostly under fog on the map, to choose where to head. By default

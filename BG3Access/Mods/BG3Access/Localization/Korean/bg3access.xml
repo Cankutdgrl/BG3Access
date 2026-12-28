@@ -667,6 +667,7 @@
   <content contentuid="BG3AccessWorldCategoryhazards" version="1">위험 요소</content>
   <content contentuid="BG3AccessWorldCategoryitems" version="1">아이템</content>
   <content contentuid="BG3AccessWorldCategorymarkers" version="1">관심 지점</content>
+  <content contentuid="BG3AccessWorldCategoryplaces" version="1">장소</content>
   <content contentuid="BG3AccessWorldCategoryunexplored" version="1">미탐험</content>
   <content contentuid="BG3AccessWorldCategoryobjects" version="1">상호 작용 대상</content>
   <content contentuid="BG3AccessWorldSettingnorthUp" version="1">카메라를 북쪽으로 고정</content>

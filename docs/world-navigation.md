@@ -1092,6 +1092,18 @@ Not yet heard in play. Our extender's path request has `CheckLockedDoors` as a w
 (external/bg3se, Ai.h and the property map, beside `SearchHorizon`); next to it stands
 `AvailableKeys`, which suggests the game passes a locked door the character has the key for.
 
+## Nearby places
+
+The world scanner's Places category uses the visit records in the current save.
+For each visited subregion, the scanner measures from the cursor to its nearest
+revealed edge within range. A cursor inside a revealed area gives “here”.
+If the map's shroud is unavailable, the category stays empty. The names setting
+for Unexplored applies only to that separate list.
+
+On a walk request the host checks the visit again, tries explored ground inside
+the outline and checks where the game actually ends the route. A closed door
+can become the approach target only if the party has seen it.
+
 ## Unexplored places (2026-12-12)
 
 The player's idea: a list of the places not yet visited, to know where to head while the world

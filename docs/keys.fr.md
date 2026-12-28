@@ -263,7 +263,7 @@ votre personnage au début de votre tour, et aussi quand vous changez de personn
 
 Le scanner liste ce que votre personnage voit autour de vous, du plus proche au plus lointain,
 avec la direction et la distance. Ses catégories : Tout, Cibles de quête, Repères,
-Personnages, Éléments interactifs, Sorties, Objets, Dangers, Points d'intérêt et Inexploré.
+Personnages, Éléments interactifs, Sorties, Objets, Dangers, Points d'intérêt, Lieux et Inexploré.
 
 Quand la caméra suit le curseur, le scanner liste ce qui est en vue à 50 m au plus de votre
 personnage, la portée de la caméra, où que soit le curseur. Une personne dans l'image de la
@@ -281,6 +281,11 @@ Votre groupe n'est jamais gardé ainsi.
 - X : décrire l'objet sélectionné.
 - Origine ou Barre oblique : amener le curseur d'exploration sur l'objet sélectionné.
 - Point-virgule : jouer un son le long de l'itinéraire vers l'objet sélectionné.
+
+La catégorie Lieux recense les endroits visités dans cette sauvegarde. La distance est mesurée
+du curseur à la limite découverte la plus proche à portée du scanner (40 m par défaut).
+Si le curseur se trouve dans le lieu, le scanner dit « ici ». Entrée, I ou Suppr vous guide
+vers un point exploré du lieu. Le réglage « Noms des lieux inexplorés » ne change pas cette liste.
 
 Dans la catégorie Inexploré, la sous-catégorie « lieux inexplorés » liste les lieux de ce niveau
 que vous n'avez pas encore visités et qui sont encore en grande partie sous le brouillard sur la

@@ -242,7 +242,7 @@ na początku Twojej tury, a także po zmianie postaci.
 
 Skaner wymienia to, co widzi Twoja postać, od najbliższego, z kierunkiem i odległością. Jego
 kategorie: Wszystko, Cele zadań, Znaczniki, Postacie, Obiekty interaktywne, Wyjścia,
-Przedmioty, Zagrożenia, Ciekawe miejsca i Niezbadane.
+Przedmioty, Zagrożenia, Ciekawe miejsca, Lokacje i Niezbadane.
 
 Gdy kamera podąża za kursorem, skaner wymienia to, co widać najwyżej 50 m od Twojej postaci, w
 zasięgu kamery, gdziekolwiek jest kursor. Osoba w obrazie kamery w tym zasięgu liczy się jako
@@ -260,6 +260,11 @@ drużyna nigdy nie jest tak zapamiętywana.
 - X: opis wybranego obiektu.
 - Home albo ukośnik: przeniesienie kursora eksploracji na wybrany obiekt.
 - Średnik: dźwięk wzdłuż drogi do wybranego obiektu.
+
+Kategoria Lokacje obejmuje miejsca odwiedzone w tym zapisie gry. Skaner podaje odległość
+od kursora do najbliższej odkrytej granicy w zasięgu skanera (domyślnie 40 m). Jeśli kursor
+jest w środku, usłyszysz „tutaj”. Enter, I lub Delete prowadzi do odkrytego punktu w lokacji.
+Ustawienie nazw niezbadanych miejsc nie zmienia tej listy.
 
 W kategorii Niezbadane podkategoria „niezbadane miejsca” wymienia te miejsca tego poziomu, w
 których jeszcze nie byłeś i które na mapie wciąż są w większości pod mgłą, żeby można było wybrać,

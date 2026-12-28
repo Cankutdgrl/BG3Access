@@ -1304,21 +1304,21 @@ local function inPlace(row, pos)
     return inside
 end
 
---- How far to the place: nought when standing in it, otherwise to its nearest edge.
+--- Distance and nearest point: the current position inside, otherwise the nearest edge.
 ---
 --- To the edge rather than to the middle, because "how far to the grove" is asked by someone
 --- who wants to know when they are there, and the middle of a hundred-metre area is not it.
 local function placeDist(row, pos)
-    if inPlace(row, pos) then return 0 end
+    if inPlace(row, pos) then return 0, pos end
     local ring = row[RING]
     local n = (type(ring) == "table") and math.floor(#ring / 2) or 0
     local x, z = pos[1], pos[3]
     if n < 3 then
         placeShape(row)
         local dx, dz = row.cx - x, row.cz - z
-        return math.sqrt(dx * dx + dz * dz)
+        return math.sqrt(dx * dx + dz * dz), {row.cx, row[4], row.cz}
     end
-    local best, j = nil, n
+    local best, nearestX, nearestZ, j = nil, nil, nil, n
     for i = 1, n do
         local ax, az = ring[j * 2 - 1], ring[j * 2]
         local bx, bz = ring[i * 2 - 1], ring[i * 2]
@@ -1331,10 +1331,12 @@ local function placeDist(row, pos)
         end
         local px, pz = ax + t * ux, az + t * uz
         local d = math.sqrt((x - px) ^ 2 + (z - pz) ^ 2)
-        if best == nil or d < best then best = d end
+        if best == nil or d < best then
+            best, nearestX, nearestZ = d, px, pz
+        end
         j = i
     end
-    return best or 0
+    return best, {nearestX, pos[2], nearestZ}
 end
 M.inPlace = inPlace
 M.placeDist = placeDist

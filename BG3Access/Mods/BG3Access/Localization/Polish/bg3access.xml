@@ -704,6 +704,7 @@
   <content contentuid="BG3AccessWorldCategoryhazards" version="1">Zagrożenia</content>
   <content contentuid="BG3AccessWorldCategoryitems" version="1">Przedmioty</content>
   <content contentuid="BG3AccessWorldCategorymarkers" version="1">Ciekawe miejsca</content>
+  <content contentuid="BG3AccessWorldCategoryplaces" version="1">Lokacje</content>
   <content contentuid="BG3AccessWorldCategoryunexplored" version="1">Niezbadane</content>
   <content contentuid="BG3AccessWorldCategoryobjects" version="1">Obiekty interaktywne</content>
   <content contentuid="BG3AccessWorldSettingnorthUp" version="1">Kamera zawsze skierowana na północ</content>

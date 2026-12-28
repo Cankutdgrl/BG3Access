@@ -34,6 +34,7 @@ local categories={
     {id="items",label="Items",subs={"all","items","tableware"}},
     {id="hazards",label="Hazards",subs={"all","hazards","traps"}},
     {id="markers",label="Points of interest",subs={"all","markers"}},
+    {id="places",label="Places",subs={"all"}},
     -- "places": the level's named places not yet explored (a11y-world-host h.unexploredPlaces).
     {id="unexplored",label="Unexplored",subs={"all","unexplored","places"}},
 }
@@ -59,6 +60,8 @@ end
 local clutterKinds={furniture=true,tableware=true}
 local function itemMatches(item,cat)
     if item.aside then return false end
+    if item.nearbyPlace then return cat=="places" end
+    if cat=="places" then return false end
     if cat=="exits" then return item.roomExit==true end
     -- A quest is one row in Quest targets and nowhere else (its targets live inside it).
     if item.questRow or cat=="quests" then return cat=="quests" and item.questRow==true end
@@ -443,7 +446,7 @@ function M.new(host,keys,audio,combat,field,minigames)
         -- A map marker says the map's own word for it (waypoint, trader, secret) instead of the list.
         if item.typeWord then
             if item.typeWord~=item.name then text=text..", "..item.typeWord end
-        elseif not item.party and not item.placeRow and item.kind~=listed then text=text..", "..E(item.kind) end
+        elseif not item.party and not item.placeRow and not item.nearbyPlace and item.kind~=listed then text=text..", "..E(item.kind) end
         if item.talk then text=text..", "..item.talk end
         -- Seen before and out of sight now: its place is where it was last seen.
         if item.remembered then text=text..", "..T("SeenEarlier", "seen earlier") end
@@ -497,7 +500,7 @@ function M.new(host,keys,audio,combat,field,minigames)
         if n.config.questHelp~="off" and item.story then
             text=text..", "..T("h489da407g8c63g442bgb59dg4f13763ceedd", "story item")
         end
-        text=text..", "..spatial(item.position)
+        text=text..", "..(item.inside and T("Here","here") or spatial(item.position))
         if item.breakable then text=text..", "..T("Breakable", "can be broken") end
         -- A downed creature has no health said (record leaves it out): its state is the game's own
         -- status in the effects below ("Sterbend"), not a word of ours from its 0, which said it
@@ -620,7 +623,7 @@ function M.new(host,keys,audio,combat,field,minigames)
         if n.map then
             for _,item in ipairs(n.items) do
                 local d=flat(n.cursor,item.position)
-                if d<=math.max(MAP_UNDER,math.min(10,item.radius or 0)) and (not gap or d<gap) then best,gap=item,d end
+                if not item.nearbyPlace and d<=math.max(MAP_UNDER,math.min(10,item.radius or 0)) and (not gap or d<gap) then best,gap=item,d end
             end
             return best
         end
@@ -628,7 +631,7 @@ function M.new(host,keys,audio,combat,field,minigames)
             for _,item in ipairs(list) do
                 local d=distance(n.cursor,item.position)
                 local reach=math.min(2.5,item.radius or 0.7)
-                if math.abs(n.cursor[2]-item.position[2])<0.8 and d<=reach then
+                if not item.nearbyPlace and math.abs(n.cursor[2]-item.position[2])<0.8 and d<=reach then
                     -- A surface lies everywhere under what stands in it: a chest in a web is the
                     -- chest, however near the web's own spot is (2026-12-23).
                     local over=best~=nil and best.surfaceType~=nil and item.surfaceType==nil
@@ -892,11 +895,19 @@ function M.new(host,keys,audio,combat,field,minigames)
         -- keeps its goal, also toward someone out of sight by then: the cursor is no goal, it
         -- has come along with the character (review of #19, 2026-12-22).
         local continued=chain~=nil or passageChain~=nil or jumpChain~=nil
-        if (guide or continued) and not fresh and item and not item.marker and item.position then fresh={position=copy(item.position)} end
+        local place=item and item.nearbyPlace
+        if (guide or continued) and not place and not fresh and item and not item.marker and item.position then fresh={position=copy(item.position)} end
         -- An unexplored opening or a room exit is walked to on the game's own path; the
         -- host checks it is still walkable navigation ground.
         local opening=not fresh and item and item.marker and host.resolve(item.id,n.actor)
-        local ground=not fresh and (opening and copy(portal and opening.passageFrom or opening.position) or surface(n.cursor,0.4))
+        local ground,route
+        if place then
+            ground,route=host.placeApproach(place,n.actor)
+            if not ground then speak(T("GuideNoRoute","No route toward the target")); return end
+            if not route and same(ground,n.actor.position) then speak(T("Here","here")); return end
+        elseif not fresh then
+            ground=opening and copy(portal and opening.passageFrom or opening.position) or surface(n.cursor,0.4)
+        end
         if not fresh and not ground then
             what.route="blocked"; journal("walk",what)
             speak(T("UnexploredOrBlocked", "Unexplored or blocked")); return
@@ -918,7 +929,9 @@ function M.new(host,keys,audio,combat,field,minigames)
         local aim=copy(fresh and fresh.position or ground)
         local near
         if not exact then near=opening and opening.near or guide and fresh and not fresh.entity and (item.near or 3) or nil end
-        local route=reach(n.actor.position,fresh and fresh.position or ground,n.actor.entity,fresh and fresh.entity,near)
+        if not place then
+            route=reach(n.actor.position,fresh and fresh.position or ground,n.actor.entity,fresh and fresh.entity,near)
+        end
         local hopLeft
         -- Out of a fight the keyboard's cursor, and with it the camera, follows the walking
         -- character as the pad's camera does, until the player moves the cursor. A walk going
@@ -933,7 +946,7 @@ function M.new(host,keys,audio,combat,field,minigames)
         -- side (usePassage, watchPassage), at most MAX_PASSAGES in one walk; off, it stops and
         -- says how to go through. A passage the game does route through needs none of this: the
         -- move order walks through it (host.path).
-        if (not route or not route.reached) and host.passageOnWay and not n.actor.combat
+        if (not route or not route.reached) and not place and host.passageOnWay and not n.actor.combat
             and (passageChain or 0)<MAX_PASSAGES then
             local goal=fresh and fresh.position or ground
             local pass=goal and host.passageOnWay(n.actor.position,goal,n.actor.entity)
@@ -978,9 +991,11 @@ function M.new(host,keys,audio,combat,field,minigames)
             end
         end
         -- No way but through a door the character cannot open: go to that door, as a sighted
-        -- player walks up to the gate in the way; opening it is theirs (M, then I).
+        -- player walks up to the gate in the way; the arrival prompt uses the current bindings.
         if (not route or not route.reached) and host.doorOnWay and not n.actor.combat then
             local door=host.doorOnWay(n.actor.position,fresh and fresh.position or ground,n.actor.entity,fresh and fresh.entity,near)
+            -- Nearby places must not point out a hidden entrance.
+            if place and door and not door.seen then door=nil end
             local toDoor=door and reach(n.actor.position,door.position,n.actor.entity,door.entity)
             -- A door the game will not approach as an object is gone up to as ground.
             if door and not (toDoor and toDoor.reached) then toDoor=reach(n.actor.position,door.position,n.actor.entity,nil,1.5) end
@@ -999,6 +1014,9 @@ function M.new(host,keys,audio,combat,field,minigames)
                 end)
                 release(); return
             end
+        end
+        if place and not route then
+            speak(T("GuideNoRoute","No route toward the target")); return
         end
         -- No way but a jump across a gap (host.jumpToward, GO Mods' idea): walk to the edge, and
         -- there the landing goes under the cursor. With "Jump across gaps on the way" on, the walk
@@ -1584,7 +1602,7 @@ function M.new(host,keys,audio,combat,field,minigames)
         -- A shrine on another level is reached by the map's fast travel, not by walking.
         if item.travel then speak(F("QuestFastTravelHow", "Open the map with Ctrl+%s and travel to this waypoint", gameKey("M"))); return end
         -- There is nothing to use at an opening or a room exit; acting on it means going there.
-        if item.marker then return walk(item) end
+        if item.marker or item.nearbyPlace then return walk(item) end
         -- Resolve the entity, visibility and position again immediately before acting.
         local fresh=host.resolve(item.id,n.actor)
         if not fresh or fresh.visible~=true then speak(T("TargetNoLongerAvailable", "Target no longer available")); return end
@@ -1647,7 +1665,7 @@ function M.new(host,keys,audio,combat,field,minigames)
         if not fightAsk(item.name,tostring(item.id),item.passageFrom or item.position,not item.marker and item.entity or nil,item.near) then return end
         -- A surface picked in the scanner is gone to: there is nothing on it to use.
         if item.surfaceType then return walk(item,true) end
-        if item.marker or n.actor.combat then return interact(item) end
+        if item.marker or item.nearbyPlace or n.actor.combat then return interact(item) end
         local fresh=host.resolve(item.id,n.actor)
         local inSight=fresh and fresh.visible==true and fresh.entity~=nil and fresh.position
             and distance(fresh.position,n.actor.position)<=CAMERA_REACH
@@ -2555,7 +2573,7 @@ function M.new(host,keys,audio,combat,field,minigames)
                     if not (route and route.reached) then spot=nil end
                 end
                 local gap
-                if not spot and n.actor then
+                if not spot and n.actor and not item.nearbyPlace then
                     local route=reach(n.actor.position,item.position,n.actor.entity,item.entity,item.near or 3)
                     if route and route.reached and route.destination then
                         spot=copy(route.destination); gap=distance(spot,item.position)
@@ -2618,7 +2636,9 @@ function M.new(host,keys,audio,combat,field,minigames)
             speak((host.place(n.cursor,n.actor) or T("LocationUnknown", "Location unknown"))..(room and ", "..host.roomDescription(room) or "")
                 ..(fogged and ", "..T("Unexplored", "unexplored") or ""))
         elseif id=="describe" then
-            local item=selected(); speak(item and host.description(item) or T("NothingSelected", "Nothing selected"))
+            local item=selected()
+            if item and item.nearbyPlace then return describe(item,nil,nil,nil,nil,true) end
+            speak(item and host.description(item) or T("NothingSelected", "Nothing selected"))
         elseif id=="inspectReview" or id=="inspectCursor" then
             local item=id=="inspectReview" and selected() or cursorItem()
             if not item or not host.inspect(item) then speak(T("InspectionUnavailable", "Inspection unavailable")) end
@@ -2740,7 +2760,7 @@ function M.new(host,keys,audio,combat,field,minigames)
         if fogged or host.fogAt and host.fogAt(n.cursor)==false then parts[#parts+1]=T("FogOfWar", "fog of war") end
         local names={}
         for _,item in ipairs(n.items) do
-            if math.abs(n.cursor[2]-item.position[2])<0.8 and distance(n.cursor,item.position)<=math.max(n.config.step/2,math.min(2.5,item.radius or 0.7)) then
+            if not item.nearbyPlace and math.abs(n.cursor[2]-item.position[2])<0.8 and distance(n.cursor,item.position)<=math.max(n.config.step/2,math.min(2.5,item.radius or 0.7)) then
                 names[#names+1]=item.name
             end
         end
