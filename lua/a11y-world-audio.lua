@@ -193,6 +193,29 @@ function M.new(host)
                 went and string.format("%.0f",went) or "nowhere",speed,off and string.format(", %.0f off the push",off) or "",class,heard))
         end
     end
+    -- A running minigame's sounds (a11y-minigames), heard from the cursor like every other sound,
+    -- each at its own pace. The pan is the direction itself, not the metres aside as in the
+    -- sonar, which is full left or right from 2.5 m on: here directions are compared. Behind is
+    -- lower, as in the radar. Quieter with distance, but never lost across the course.
+    local function gameCue(sound,state)
+        local from,to=state.cursor,sound.at
+        local dx,dz=to[1]-from[1],to[3]-from[3]
+        local flat=math.sqrt(dx*dx+dz*dz)
+        local r=state.facing*math.pi/180
+        local right,ahead=dx*math.cos(r)-dz*math.sin(r),dx*math.sin(r)+dz*math.cos(r)
+        host.cue(sound.sound,state.config.volume*math.max(0.45,1/(1+flat/12)),flat>0.1 and right/flat or 0,ahead<0 and 0.8 or 1)
+    end
+    local function gameTick(state,now)
+        local sounds=state.minigames and state.minigames.sounds()
+        if not sounds then a.gameNext=nil; return false end
+        a.gameNext=a.gameNext or {}
+        for _,sound in ipairs(sounds) do
+            if sound.at and now>=(a.gameNext[sound.id] or 0) then
+                gameCue(sound,state); a.gameNext[sound.id]=now+sound.every
+            end
+        end
+        return true
+    end
     function a.tick(state,now,moving)
         local cfg=state.config
         local enabled=state.enabled and state.overlay~="off" and not state.menu
@@ -271,7 +294,10 @@ function M.new(host)
                 a.lastHeight=cursor[2]
             end
         end
-        local sonar=cfg.sonar=="continuous" or cfg.sonar=="moving" and moving or state.held.holdSonar
+        -- The sonar plays the same kinds of sound for whoever stands around: during a minigame it
+        -- sounds only while its key is held.
+        local playing=gameTick(state,now)
+        local sonar=not playing and (cfg.sonar=="continuous" or cfg.sonar=="moving" and moving) or state.held.holdSonar
         if sonar and now>=a.nextPing and #state.items>0 then
             a.index=a.index%#state.items+1
             local item=state.items[a.index]
