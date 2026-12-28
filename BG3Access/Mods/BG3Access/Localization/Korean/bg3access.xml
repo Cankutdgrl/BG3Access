@@ -626,14 +626,14 @@
   <content contentuid="BG3AccessWorldBindingholdWalls" version="1">누르는 동안 벽 소리 재생</content>
   <content contentuid="BG3AccessWorldBindinginspectCursor" version="1">커서 위치의 대상 살펴보기</content>
   <content contentuid="BG3AccessWorldBindinginspectReview" version="1">선택한 대상 살펴보기</content>
-  <content contentuid="BG3AccessWorldBindinginteractCursor" version="1">커서 위치에서 상호 작용</content>
+  <content contentuid="BG3AccessWorldBindinginteractCursor" version="2">대상까지 이동해 사용</content>
   <content contentuid="BG3AccessWorldBindingcastNow" version="1">선택한 대상에 바로 시전</content>
   <content contentuid="BG3AccessWorldBindinginteractReview" version="1">선택한 대상과 상호 작용</content>
-  <content contentuid="BG3AccessWorldBindingmenuReview" version="1">선택한 대상의 게임 메뉴</content>
+  <content contentuid="BG3AccessWorldBindingmenuReview" version="2">대상의 게임 메뉴</content>
   <content contentuid="BG3AccessWorldBindingleft" version="1">커서를 왼쪽으로 이동</content>
   <content contentuid="BG3AccessWorldBindingmarkers" version="1">다음 관심 지점</content>
   <content contentuid="BG3AccessWorldBindingmarkersPrevious" version="1">이전 관심 지점</content>
-  <content contentuid="BG3AccessWorldBindingmove" version="1">커서 위치로 이동</content>
+  <content contentuid="BG3AccessWorldBindingmove" version="2">대상까지 이동</content>
   <content contentuid="BG3AccessWorldBindingneutrals" version="1">다음 중립 캐릭터</content>
   <content contentuid="BG3AccessWorldBindingneutralsPrevious" version="1">이전 중립 캐릭터</content>
   <content contentuid="BG3AccessWorldBindingnext" version="1">다음 스캐너 대상</content>
@@ -864,7 +864,7 @@
   <content contentuid="BG3AccessCombatMovementLeft" version="1">이동력 [1]</content>
   <content contentuid="BG3AccessCombatMovePlan" version="1">이동 가능, [1] 소모</content>
   <content contentuid="BG3AccessCombatMoveTooFar" version="1">너무 멉니다, [1], 이동력 [2] 남음</content>
-  <content contentuid="BG3AccessCombatWalkThereFirst" version="1">[1]. 거리 [2], I를 다시 누르면 그곳으로 이동</content>
+  <content contentuid="BG3AccessCombatWalkThereFirst" version="2">[1]. 거리 [2], Enter를 다시 누르면 그곳으로 이동</content>
   <content contentuid="BG3AccessCombatWalkingTo" version="1">이동 중: [1]</content>
   <content contentuid="BG3AccessCombatMovePartialPlan" version="1">너무 멉니다, [1]. 이번 턴에 [2] 이동, [3] 남음</content>
   <content contentuid="BG3AccessCombatMovingToward" version="1">[1] 이동 중, 목적지: [2], [3] 남음</content>
@@ -971,19 +971,19 @@
   <content contentuid="BG3AccessRouteDoorNamed" version="1">닫힌 문을 지나는 경로, [1], 문까지 [2]</content>
   <content contentuid="BG3AccessRouteDoorLocked" version="1">잠긴 문을 지나는 경로, [1], 문까지 [2]</content>
   <content contentuid="BG3AccessMovingToDoor" version="1">길목의 닫힌 문으로 이동 중, [1]</content>
-  <content contentuid="BG3AccessAtShutDoor" version="1">닫힌 문 앞입니다. M을 누르면 문을 선택하고, I를 누르면 상호 작용합니다</content>
+  <content contentuid="BG3AccessAtShutDoor" version="2">닫힌 문 앞입니다. M을 누르면 문을 선택하고, Enter를 누르면 상호 작용합니다</content>
   <content contentuid="BG3AccessWorldSettingusePassages" version="1">경로상의 통로 지나가기</content>
   <content contentuid="BG3AccessRouteThroughPassageNamed" version="1">통과: [1]</content>
   <content contentuid="BG3AccessRouteThroughPassage" version="1">통로 통과</content>
   <content contentuid="BG3AccessMovingToPassageNamed" version="1">길목의 통로로 이동 중: [1], [2]</content>
   <content contentuid="BG3AccessMovingToPassage" version="1">길목의 통로로 이동 중, [1]</content>
-  <content contentuid="BG3AccessAtPassageNamed" version="1">길목의 통로 앞: [1]. V를 누르면 목록에서 선택하고, I를 누르면 지나갑니다</content>
-  <content contentuid="BG3AccessAtPassage" version="1">길목의 통로 앞입니다. V를 누르면 목록에서 선택하고, I를 누르면 지나갑니다</content>
+  <content contentuid="BG3AccessAtPassageNamed" version="2">길목의 통로 앞: [1]. V를 누르면 목록에서 선택하고, Enter를 누르면 지나갑니다</content>
+  <content contentuid="BG3AccessAtPassage" version="2">길목의 통로 앞입니다. V를 누르면 목록에서 선택하고, Enter를 누르면 지나갑니다</content>
   <content contentuid="BG3AccessGoingThroughPassageNamed" version="1">통과 중: [1]</content>
   <content contentuid="BG3AccessGoingThroughPassage" version="1">통로를 지나는 중</content>
   <content contentuid="BG3AccessPassageNotTaken" version="1">일행이 통로를 지나지 못했습니다</content>
-  <content contentuid="BG3AccessPassageLockedNamed" version="1">길목의 통로 앞: [1]. 잠겨 있습니다. 열쇠를 쓰거나 자물쇠를 따면 열립니다. I를 누르면 상호 작용합니다</content>
-  <content contentuid="BG3AccessPassageLocked" version="1">길목의 통로 앞입니다. 잠겨 있습니다. 열쇠를 쓰거나 자물쇠를 따면 열립니다. I를 누르면 상호 작용합니다</content>
+  <content contentuid="BG3AccessPassageLockedNamed" version="2">길목의 통로 앞: [1]. 잠겨 있습니다. 열쇠를 쓰거나 자물쇠를 따면 열립니다. Enter를 누르면 상호 작용합니다</content>
+  <content contentuid="BG3AccessPassageLocked" version="2">길목의 통로 앞입니다. 잠겨 있습니다. 열쇠를 쓰거나 자물쇠를 따면 열립니다. Enter를 누르면 상호 작용합니다</content>
   <content contentuid="BG3AccessPassageClosedNamed" version="1">길이 없습니다. 계속 가려면 지나야 하는 통로: [1]. 일반적인 방법으로는 사용할 수 없습니다</content>
   <content contentuid="BG3AccessPassageClosed" version="1">길이 없습니다. 계속 가려면 통로를 지나야 하지만, 일반적인 방법으로는 사용할 수 없습니다</content>
   <content contentuid="BG3AccessPassageFitsSmall" version="1">, 소형 캐릭터만 지나갈 수 있음</content>
@@ -1314,4 +1314,16 @@
   <content contentuid="BG3AccessGlossaryIllusion" version="1">예정 위치: 준비한 환영술 주문이 적에게 닿음</content>
   <content contentuid="BG3AccessGlossaryNecromancy" version="1">예정 위치: 준비한 사령술 주문이 적에게 닿음</content>
   <content contentuid="BG3AccessGlossaryTransmutation" version="1">예정 위치: 준비한 변환술 주문이 적에게 닿음</content>
+  <content contentuid="BG3AccessCombatWalkThenJump" version="1">[1] 이동 후 도약</content>
+  <content contentuid="BG3AccessCombatWalkThenUse" version="1">[1] 이동 후 사용</content>
+  <content contentuid="BG3AccessWorldSettingconfirmBattle" version="1">전투 중 이동 키를 누르면 확인 요청</content>
+  <content contentuid="BG3AccessCombatPressAgain" version="1">다시 누르면 확정</content>
+  <content contentuid="BG3AccessCombatAttackOn" version="1">[1] 공격</content>
+  <content contentuid="BG3AccessKeyBackToDefault" version="1">"[1]" 키가 다른 키와 겹쳐 기본값 [2](으)로 되돌렸습니다</content>
+  <content contentuid="BG3AccessWalkStoppedShort" version="1">이동이 멈췄습니다. 남은 거리 [1]</content>
+  <content contentuid="BG3AccessCombatFiringSpotFor" version="1">[1] 공격 위치</content>
+  <content contentuid="BG3AccessCombatFiringPartialPlan" version="1">공격 위치까지 경로 [1], 이번 턴 [2], 남은 거리 [3]</content>
+  <content contentuid="BG3AccessArrivedNotInSight" version="1">도착했습니다. [1]: 보이지 않음</content>
+  <content contentuid="BG3AccessKeysPadAUse" version="1">A, 이동해 사용: 스캐너로 이동한 뒤에는 스캐너 대상, 그 외에는 게임이 가리키는 대상</content>
+  <content contentuid="BG3AccessWalkNotStarted" version="1">이동이 시작되지 않았습니다</content>
 </contentList>
