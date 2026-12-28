@@ -2630,8 +2630,10 @@ function M.new()
         local shroud=h.shroud()
         return shroud and _G.WorldFrontier and _G.WorldFrontier.explored(shroud,point[1],point[3])
     end
-    -- Openings cover the whole level; the costly search runs at most every 3 s and only
-    -- when the explored area changed. Placing them relative to the cursor is cheap.
+    -- Both scheduling and reuse count from the time the route was actually tested.
+    local REACH_FOR,REACH_FOR_FIGHT=60,300
+    local function reachLifetime() return h.actor and h.actor.combat and REACH_FOR_FIGHT or REACH_FOR end
+    -- Openings cover the whole level. Placing them relative to the cursor is cheap.
     function h.frontier(center,range,actor)
         local now=h.time()
         local openings={}
@@ -2669,7 +2671,10 @@ function M.new()
             -- the game 0.85 to 0.92 s each time the kept answers had run out (2026-12-10).
             -- Searched again when ground was explored, and when the verdicts were forgotten: a door
             -- that opened onto ground explored before would else wait for the next explored cell.
-            if not running and (not cache or (now-cache.at>=3 and (cache.cells~=shroud.Cells or cache.epoch~=h.reachEpoch))) then
+            -- A lever operated outside the layer can change a route without a fog or
+            -- game event. Include negative answers even when no opening was shown.
+            local expired=cache and cache.oldestRoute and now-cache.oldestRoute>=reachLifetime()
+            if not running and (not cache or (now-cache.at>=3 and (expired or cache.cells~=shroud.Cells or cache.epoch~=h.reachEpoch))) then
                 local began,scene,cells,height=now,h.level,shroud.Cells,center[2]
                 _G.WorldFrontier.pace=h.pace
                 -- Taken now, not at the job's first step: a switch before that step would give
@@ -2702,7 +2707,6 @@ function M.new()
                 -- REACH_FOR_FIGHT: each character's verdicts are its own, and at 30 s every turn
                 -- asked all 66 openings again, 30 to 80 ms a route (2026-12-24: 1329 routes, 85 s
                 -- of a 39-minute session, most of them with no event before them).
-                local REACH_FOR,REACH_FOR_FIGHT=60,300
                 local reachable,asked,kept={},0,0
                 for _,opening in ipairs(cache.openings) do
                     local target=actor and _G.WorldFrontier.place({opening},actor.position,math.huge)[1]
@@ -2712,11 +2716,12 @@ function M.new()
                         local verdict
                         for _,key in ipairs(keys) do
                             local v=known[key]
-                            if v and h.time()-v.at<(h.actor and h.actor.combat and REACH_FOR_FIGHT or REACH_FOR) then verdict=v; break end
+                            if v and h.time()-v.at<reachLifetime() then verdict=v; break end
                         end
                         if verdict then kept=kept+1
                         else asked=asked+1; verdict={yes=h.reaches(actor.entity,target.position),at=h.time()} end
                         for _,key in ipairs(keys) do known[key]=verdict end
+                        cache.oldestRoute=math.min(cache.oldestRoute or verdict.at,verdict.at)
                         ok=verdict.yes
                     end
                     if ok then reachable[#reachable+1]=opening end

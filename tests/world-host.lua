@@ -2268,6 +2268,24 @@ do
     fogHost.actor=nil; cells=string.char(255,0,0,255); now=now+4000
     search()
     check(asked==2,"past its minute it is: "..asked)
+    -- No exploration or game event: a changed route still expires, even when the
+    -- last result was empty. Placing the same openings must not extend their life.
+    local function expire(combat,seconds,reachable)
+        fogHost.actor={combat=combat}
+        local queries=0
+        local old=fogHost.reaches
+        fogHost.reaches=function() queries=queries+1; return reachable end
+        now=now+(seconds-1)*1000
+        local previous=search()
+        check(queries==0 and (#previous>0)~=reachable,"keep the old answer up to its deadline")
+        now=now+1000
+        local refreshed=search()
+        check(queries==1 and (#refreshed>0)==reachable,"refresh on unchanged ground at "..seconds.." seconds")
+        fogHost.reaches=old
+    end
+    expire(false,60,false)
+    expire(true,300,true)
+    fogHost.actor=nil
     -- Forgotten answers are asked again with nothing newly explored: the way a door opened can
     -- lead onto ground long known.
     fogHost.forgetFacts(); now=now+4000
