@@ -124,6 +124,13 @@ check(cardText(snapshot.context, "item/1/d-1"):find("1d4 Piercing", 1, true), "S
 check(cardText(snapshot.context, "item/1/p-1"):find("Drink to heal.", 1, true),
     "an item whose cell is not drawn keeps its description")
 widget.children, dagger.props.Description = {}, nil
+-- Weights as the cards of 2026-12-26 and 12-03 have them: a key, a goblin's scimitar.
+local weight = potion.props.Stats.props.Weight.props
+for value, said in pairs({ [0.05] = "Weight: 0.05 kg", [1.35] = "Weight: 1.35 kg", [2] = "Weight: 2 kg", [10] = "Weight: 10 kg" }) do
+    weight.Value = value
+    check(cardText(snapshot.context, "item/1/p-1"):find(said, 1, true), "a weight keeps two decimals: " .. said)
+end
+weight.Value = 0.5
 
 check(perform(snapshot.context, "item/1/d-1", "focus"), "focusing an item needs no control")
 check(#executed == 0, "browsing takes nothing")

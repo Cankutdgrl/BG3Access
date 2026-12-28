@@ -124,10 +124,7 @@ function M.new(ui)
         local details = {}
         local description = text(read(item, "Description"))
         if description and not description:find("%[%d+%]") then details[#details + 1] = description end
-        local stats = read(item, "Stats")
-        local weight = stats and read(stats, "Weight")
-        weight = weight and number(read(weight, "Value"))
-        if weight then details[#details + 1] = ui.format("LootWeight", "Weight: %s kg", weight) end
+        details[#details + 1] = ui.weightLine(item)
         return label, value, #details > 0 and table.concat(details, ". ") or nil
     end
     local function builder(key, title)
