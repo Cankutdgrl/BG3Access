@@ -708,6 +708,18 @@ do
 end
 check(not h.accept({actor="other",sequence=1,entities={},tiles={}}),"sight snapshot cannot cross actors")
 check(not h.accept({actor="player",sequence=0,entities={},tiles={}}),"old snapshot cannot overwrite newer sight")
+-- The minigame rides on the snapshot: told, gone with the next one, unknown once none comes.
+do
+    local was,seq,last,at,seen,game=h.actor,h.sequence,h.lastSequence,h.sightAt,h.visible,h.game
+    h.actor={id="player",entity=player}; h.sequence=h.sequence+2
+    for q=h.sequence-1,h.sequence do h.pending[q]={scene=h.scene,at=h.time()} end
+    check(h.accept({actor="player",sequence=h.sequence-1,entities={},tiles={},minigame={id="chickenChase",phase="wait"}})
+        and h.minigame().phase=="wait","the server's minigame is told")
+    local clock=h.time; local now=clock()
+    h.time=function() return now+4 end; check(h.minigame()==nil,"four seconds without a snapshot: not known"); h.time=clock
+    check(h.accept({actor="player",sequence=h.sequence,entities={},tiles={}}) and h.minigame()==false,"a snapshot without one: there is none")
+    h.actor,h.sequence,h.lastSequence,h.sightAt,h.visible,h.game=was,seq,last,at,seen,game
+end
 check(h.path({0,0,0},{0,0,2},player).reached,"complete 3D path accepted")
 check(path.CloseEnoughMin==0 and path.CloseEnoughMax==0.25,
     "coordinate path requests disable the entity interaction stand-off before searching")

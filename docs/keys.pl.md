@@ -100,6 +100,8 @@ który mod czyta.
   pytaniach, wyborze reakcji, samouczkach, polu nazwy zapisu i oknach innych modów.
 - Ctrl+F1: wymienia klawisze, które są tu ważne: klawisze danego okna albo krótką listę
   klawiszy świata, a w walce także klawisze walki.
+- Ctrl+F2: objaśnia minigrę, która na ciebie czeka albo trwa, na przykład pogoń goblinów za
+  kurczakiem: jak się zaczyna, co robić i co znaczą jej dźwięki. Gdy gra czeka, mod raz mówi to sam.
 
 Na ekranie wyszukuje każdy klawisz, który w twoim układzie wpisuje literę, więc literowe
 klawisze samej gry nic tam nie robią. Inna droga do każdego z nich:
@@ -427,6 +429,7 @@ W menu i na ekranach gry:
 - Back + X: odczytanie podpowiedzi przycisków na ekranie.
 - LT + RT razem: wymienia klawisze, które są tu ważne, jak Ctrl+F1. B + LT + RT: wymienia
   każdą kombinację z B i z Back.
+- Back + krzyżak w górę: objaśnia minigrę, która czeka albo trwa, jak Ctrl+F2.
 - Back + Y: Wstecz z samej gry.
 - Pasek drużyny (LT): krzyżak w górę i w dół przechodzi po postaciach, przywołane istoty i
   chowańce są wśród nich. W lewo i w prawo idzie po wierszu postaci: jej zasoby i komórki

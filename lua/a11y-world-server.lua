@@ -206,6 +206,8 @@ function M.snapshot(actor,user,sequence,story,quests,regions,sides,gone)
     local out={actor=uuid(actor),sequence=sequence,entities={},states={},tiles={}}
     local actorId=out.actor
     out.entities[actorId]="allies"
+    -- A minigame that waits for the party or runs (a11y-minigames); absent when there is none.
+    out.minigame=_G.Minigames and _G.Minigames.serverState(soft(function() return tostring(actor.Level.LevelName) end)) or nil
     local count=0
     for _,entity in ipairs(visible) do
         local id=uuid(entity)

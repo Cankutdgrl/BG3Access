@@ -1179,6 +1179,24 @@
   <content contentuid="BG3AccessCombatThreatRanged" version="1">Fernkampf: [1]</content>
   <content contentuid="BG3AccessWorldBindingcombatThreat" version="1">Wer die Stelle erreicht</content>
   <content contentuid="BG3AccessWorldBindingkeyHelp" version="1">Tasten nennen</content>
+  <content contentuid="BG3AccessWorldBindingminigameHelp" version="1">Minispiel erklären</content>
+  <content contentuid="BG3AccessMinigameNone" version="1">Hier wartet oder läuft kein Minispiel</content>
+  <content contentuid="BG3AccessMinigameAgain" version="1">[1] sagt das noch einmal</content>
+  <content contentuid="BG3AccessMinigameOnlyPlayer" version="1">Nur [1] kann es spielen</content>
+  <content contentuid="BG3AccessMinigameChaseWaits" version="1">Ein Spiel wartet darauf, dass du es beginnst: die Hühnerjagd</content>
+  <content contentuid="BG3AccessMinigameChaseWaitsAgain" version="1">Die Hühnerjagd wartet darauf, dass du sie beginnst. [1] erklärt sie</content>
+  <content contentuid="BG3AccessMinigameChaseGoalCub" version="1">Treibe das Eulenbärenjunge innerhalb von 60 Sekunden zwischen den beiden Pfosten hindurch</content>
+  <content contentuid="BG3AccessMinigameChaseGoalBird" version="1">Treibe das Huhn innerhalb von 60 Sekunden zwischen den beiden Pfosten hindurch</content>
+  <content contentuid="BG3AccessMinigameChaseBlocked" version="1">Es kann gerade nicht beginnen: Jemand anderes aus deiner Gruppe steht auf der Bahn</content>
+  <content contentuid="BG3AccessMinigameChaseAlone" version="1">Du musst allein spielen. Löse deine Figur mit der Gruppentaste des Spiels aus der Gruppe, G, falls du sie nicht geändert hast, und lass die anderen weit weg von der Bahn stehen</content>
+  <content contentuid="BG3AccessMinigameChaseAlonePad" version="1">Du musst allein spielen. Löse deine Figur aus der Gruppe: linker Trigger für die Gruppenleiste, dann Y auf der Figur. Lass die anderen weit weg von der Bahn stehen</content>
+  <content contentuid="BG3AccessMinigameChaseBeginCub" version="1">Geh dann zum Eulenbärenjungen, an seine nordöstliche Seite. Dort beginnt das Spiel</content>
+  <content contentuid="BG3AccessMinigameChaseBeginBird" version="1">Geh dann südlich neben die Goblinfrau, die das Spiel leitet. Dort beginnt das Spiel</content>
+  <content contentuid="BG3AccessMinigameChaseSounds" version="1">Während es läuft, tickt das Tier schnell, und die Lücke zwischen den Pfosten klingt langsam</content>
+  <content contentuid="BG3AccessMinigameChasePush" version="1">Kommst du nah heran, läuft das Tier ein paar Schritte genau von dir weg und bleibt dann stehen. Komm von der Seite, die von den Pfosten abgewandt ist, und geh sofort hinterher</content>
+  <content contentuid="BG3AccessMinigameChaseTipCub" version="1">Tipp: [1] setzt den Cursor auf das Eulenbärenjunge. Beweg deine Figur dann auf die Seite, die von den Pfosten abgewandt ist</content>
+  <content contentuid="BG3AccessMinigameChaseTipBird" version="1">Tipp: [1] setzt den Cursor auf das Huhn. Beweg deine Figur dann auf die Seite, die von den Pfosten abgewandt ist</content>
+  <content contentuid="BG3AccessMinigameChaseTipPad" version="1">Tipp: Lenke mit dem linken Stick so, dass das Tier zwischen dir und den Pfosten bleibt</content>
   <content contentuid="BG3AccessPadChord" version="1">[1] + [2]</content>
   <content contentuid="BG3AccessPadBothTriggers" version="1">beide Trigger</content>
   <content contentuid="BG3AccessKeysCursor" version="1">[1], Cursor bewegen</content>

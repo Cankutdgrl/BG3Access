@@ -105,6 +105,8 @@ M.defaults={
     bind("combatThreat","Who can reach the spot",{"SEMICOLON"},1),
     -- The keys that matter here, said (a11y-world's keyHelp; the graph names a window's own).
     bind("keyHelp","Name the keys",{"F1"},2),
+    -- Beside the key list: how the minigame that waits or runs is played (a11y-minigames).
+    bind("minigameHelp","Explain the minigame",{"F2"},2),
 }
 -- The pad (controller plan 5a): hold B for navigation, hold Back for information; a lone
 -- tap of either goes back to the game. Same action ids as the keys above. SDL controller
@@ -151,6 +153,7 @@ M.pad={
     pad("combatSummary","BACK","START"),
     pad("combatLog","BACK","LEFTSHOULDER"), pad("combatLogNewer","BACK","RIGHTSHOULDER"),
     pad("ping","BACK","RIGHTSTICK"), pad("markers","BACK","LEFTSTICK"),
+    pad("minigameHelp","BACK","DPAD_UP"),
     -- The key list: both triggers name the keys that matter here, B and both triggers every
     -- B and Back chord.
     pad("padHelp",nil,"TRIGGERS"), pad("padHoldHelp","B","TRIGGERS"),

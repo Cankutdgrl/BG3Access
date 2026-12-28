@@ -849,6 +849,35 @@ behind the cursor's sun, the cone the one behind the game's IsInSightPyramid con
 of sight the check the attack of opportunity preview makes. Creatures the scanner leaves out (hidden or invisible ones, the no-spoilers rule) are
 not asked, as a sighted player sees no cone for them either.
 
+## Minigames (2026-12-27)
+
+Some games inside the world explain themselves by sight alone. The goblin camp's chicken chase was
+accepted in a player's save on 13 December and waited there for two weeks: the goblin only says to
+get going, and nothing says where to stand, or that companions on the course hold it up. So each
+such game has an entry in `a11y-minigames`, which holds all the layer knows about it: how the
+story's flags say that it waits or runs, how it is played, and its sounds. The rest of the layer
+knows no game by name.
+
+- The server reads the flags with each sight snapshot (`snapshot.minigame`), so a game that
+  already waited when a save is loaded is known too.
+- A game that waits is explained once by itself, near its course; a new try gets one sentence.
+  Ctrl+F2 (Back and d-pad up) explains it again at any time, and says when someone else of the
+  party holds up the start. The key list names that key while a game waits or runs.
+- While it runs, its sounds play from the cursor, like every other sound. They are panned by
+  direction, since directions are what the player compares; behind is lower. The sonar is silent
+  meanwhile unless its key is held, because it uses the same sounds for whoever stands around.
+
+A new game is one more entry in `M.games` (its fields are named at the top of the file), its
+sentences in the language files, and a case in `tests/minigames.lua`.
+
+The chicken chase: a bird, or an owlbear cub, has to pass between two posts within sixty seconds.
+The posts are scenery and the goal is a trigger of the story script, so the scanner has nothing to
+list. The runner ticks every 0.4 s with the sound of a neutral character, the gap between the posts
+every 1.6 s with the sound of a quest target. The runner flees about 3 m, straight away from
+whoever of the party comes within about 3 m, and stops there. In the round that was won the player
+put the cursor on the cub, stepped it to the side away from the posts and walked there, eight times
+in 55 seconds. Walking straight to the posts fails: the game's route goes around the animal.
+
 ## Jumps across gaps (2026-12-12)
 
 The game's routes take ladders and portals, never a free jump. GO Mods found a 5 m gap north of

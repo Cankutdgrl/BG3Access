@@ -1179,6 +1179,24 @@
   <content contentuid="BG3AccessCombatThreatRanged" version="1">Z dystansu: [1]</content>
   <content contentuid="BG3AccessWorldBindingcombatThreat" version="1">Kto dosięgnie tego miejsca</content>
   <content contentuid="BG3AccessWorldBindingkeyHelp" version="1">Wymień klawisze</content>
+  <content contentuid="BG3AccessWorldBindingminigameHelp" version="1">Objaśnij minigrę</content>
+  <content contentuid="BG3AccessMinigameNone" version="1">Żadna minigra tu nie czeka ani nie trwa</content>
+  <content contentuid="BG3AccessMinigameAgain" version="1">[1] powtarza to objaśnienie</content>
+  <content contentuid="BG3AccessMinigameOnlyPlayer" version="1">Może w nią grać tylko [1]</content>
+  <content contentuid="BG3AccessMinigameChaseWaits" version="1">Gra czeka, aż ją zaczniesz: pogoń za kurczakiem</content>
+  <content contentuid="BG3AccessMinigameChaseWaitsAgain" version="1">Pogoń za kurczakiem czeka, aż ją zaczniesz. [1] ją objaśnia</content>
+  <content contentuid="BG3AccessMinigameChaseGoalCub" version="1">Przepędź młode sowoniedźwiedzia między dwoma słupkami w ciągu 60 sekund</content>
+  <content contentuid="BG3AccessMinigameChaseGoalBird" version="1">Przepędź kurczaka między dwoma słupkami w ciągu 60 sekund</content>
+  <content contentuid="BG3AccessMinigameChaseBlocked" version="1">Gra nie może się teraz zacząć: na torze stoi ktoś inny z twojej drużyny</content>
+  <content contentuid="BG3AccessMinigameChaseAlone" version="1">Musisz grać bez pozostałych. Odłącz swoją postać klawiszem grupy z gry, G, jeśli go nie zmieniono, i zostaw resztę daleko od toru</content>
+  <content contentuid="BG3AccessMinigameChaseAlonePad" version="1">Musisz grać bez pozostałych. Odłącz swoją postać: lewy spust otwiera pasek drużyny, potem Y na postaci. Zostaw resztę daleko od toru</content>
+  <content contentuid="BG3AccessMinigameChaseBeginCub" version="1">Potem podejdź do młodego sowoniedźwiedzia od północnego wschodu. Tam zaczyna się gra</content>
+  <content contentuid="BG3AccessMinigameChaseBeginBird" version="1">Potem stań tuż na południe od goblinki, która prowadzi grę. Tam zaczyna się gra</content>
+  <content contentuid="BG3AccessMinigameChaseSounds" version="1">W trakcie gry zwierzę tyka szybko, a przerwa między słupkami brzmi powoli</content>
+  <content contentuid="BG3AccessMinigameChasePush" version="1">Gdy podejdziesz blisko, zwierzę odbiega o kilka kroków prosto od ciebie i staje. Podchodź od strony przeciwnej do słupków i od razu idź za nim</content>
+  <content contentuid="BG3AccessMinigameChaseTipCub" version="1">Wskazówka: [1] ustawia kursor na młodym sowoniedźwiedzia. Potem przejdź swoją postacią na stronę przeciwną do słupków</content>
+  <content contentuid="BG3AccessMinigameChaseTipBird" version="1">Wskazówka: [1] ustawia kursor na kurczaku. Potem przejdź swoją postacią na stronę przeciwną do słupków</content>
+  <content contentuid="BG3AccessMinigameChaseTipPad" version="1">Wskazówka: kieruj lewą gałką tak, by zwierzę było między tobą a słupkami</content>
   <content contentuid="BG3AccessPadChord" version="1">[1] + [2]</content>
   <content contentuid="BG3AccessPadBothTriggers" version="1">oba spusty</content>
   <content contentuid="BG3AccessKeysCursor" version="1">[1], ruch kursora</content>

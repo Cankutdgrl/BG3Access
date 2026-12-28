@@ -107,6 +107,9 @@ les autres écrans que le mod lit.
   tutoriels, le champ du nom de sauvegarde ni les fenêtres d'autres mods.
 - Ctrl+F1 : annoncer les touches utiles ici : celles d'une fenêtre, ou la courte liste du
   monde, avec les touches de combat en plus pendant un combat.
+- Ctrl+F2 : expliquer le mini-jeu qui vous attend ou qui est en cours, comme la course au poulet
+  des gobelins : comment il commence, que faire et ce que disent ses sons. C'est dit une fois
+  tout seul quand un jeu attend.
 
 Dans un écran, chaque touche qui tape une lettre dans votre disposition cherche : les touches
 lettres du jeu lui-même n'y font donc rien. L'autre chemin vers chacune (touches nommées selon
@@ -465,6 +468,7 @@ Dans les menus et les écrans du jeu :
 - Retour + X : lire les invites de boutons à l'écran.
 - LT + RT ensemble (gâchette gauche et gâchette droite) : annoncer les touches utiles ici, comme
   Ctrl+F1. B + LT + RT : annoncer toutes les combinaisons avec B et avec Retour.
+- Retour + croix haut : expliquer le mini-jeu qui attend ou qui est en cours, comme Ctrl+F2.
 - Retour + Y : le Retour du jeu lui-même.
 - La ligne du groupe (LT) : la croix haut et bas passe d'un personnage à l'autre, invocations
   et familiers compris. Gauche et droite parcourent la ligne du personnage : ses ressources et

@@ -67,7 +67,7 @@ end
 -- combat (optional, a11y-combat.lua): sees each announced creature (aiming) and gets the
 -- first refusal of every action (combat keys; I, Enter and Backspace while aiming).
 -- field (optional, a11y-world-field.lua): who is around, as groups (U and Shift+U).
-function M.new(host,keys,audio,combat,field)
+function M.new(host,keys,audio,combat,field,minigames)
     local n={enabled=true,items={},view={},selected=nil,category=1,subcategory=1,held={},
         facing=0,overlay="continuous",lastScan=-math.huge,lastTime=nil,stepAt=0,serial=0,menu=nil,questTarget={}}
     n.config={}
@@ -107,6 +107,7 @@ function M.new(host,keys,audio,combat,field)
     n.padMenu={}
     for button,key in pairs(keys.padMenu or {}) do n.padMenu[keys.padChord(button)]=keys.chord(key) end
     n.audio=audio.new(host)
+    n.minigames=minigames and minigames.new(host)
     -- Where a slow frame goes. The d-pad lagged on 2026-12-06: the world tick ran 50 ms or more
     -- some 39 times a minute, a category switch 51 to 78 ms, and the log could not say which part
     -- of the tick took it. Each part of a tick is timed; a tick over SLOW_MS is logged whole,
@@ -1583,7 +1584,23 @@ function M.new(host,keys,audio,combat,field)
         local ids={}
         for _,id in ipairs(HELP) do ids[#ids+1]=id end
         if fight then for _,id in ipairs(HELP_FIGHT) do ids[#ids+1]=id end end
+        if n.minigames and n.minigames.current then ids[#ids+1]="minigameHelp" end
         return ids
+    end
+    -- The first key, or pad button, bound to each action, for a sentence that names them.
+    function n.keysFor(...)
+        local names={}
+        for _,id in ipairs({...}) do
+            if n.actor and n.actor.keyboard==false then
+                for _,entry in ipairs(keys.padFor(n.config.padLayout)) do
+                    if entry.id==id then names[#names+1]=padChordName(entry.chord); break end
+                end
+            else
+                local b=bindingNamed(id)
+                if b and b.chords[1] then names[#names+1]=keys.label(b.chords[1]) end
+            end
+        end
+        return table.concat(names,", ")
     end
     local function sayKeys()
         local fight=n.actor and n.actor.combat
@@ -1661,6 +1678,10 @@ function M.new(host,keys,audio,combat,field)
         if id=="keyHelp" then sayKeys(); return end
         if id=="padHelp" then sayPadKeys(); return end
         if id=="padHoldHelp" then sayPadHolds(); return end
+        if id=="minigameHelp" then
+            if n.minigames and n.actor then n.minigames.explain(n.actor,n.keysFor) end
+            return
+        end
         if field and n.actor and id=="combatSummary" then fieldSummary(); return end
         if field and n.actor and id=="fieldList" then fieldList(); return end
         if combat then
@@ -2057,6 +2078,7 @@ function M.new(host,keys,audio,combat,field)
             release(); dropPadAim(); n.actor=actor; recenter(); n.items={}; n.view={}; n.selected=nil; n.menu=nil; n.trapsSaid={}
         else n.actor=actor end
         if host.keepNorth then host.keepNorth(n.config.northUp~=false) end
+        if n.minigames and n.enabled and not n.menu then n.minigames.tick(actor,n.keysFor) end
         -- On the pad the layer moves no cursor of its own: the cursor is where the game's camera
         -- looks in its pan mode (left stick click), else the character; the listener faces the
         -- way the camera does (controller plan 5a).
@@ -2365,6 +2387,7 @@ function M.new(host,keys,audio,combat,field)
     function n.stopWalk() if n.walking() then stopWalk() end end
     function n.stop()
         release(); dropPadAim(); n.audio.stop(); n.actor=nil; n.menu=nil
+        if n.minigames then n.minigames.stop() end
         if host.keepNorth then host.keepNorth(false) end
     end
     function n.status() return {active=n.actor~=nil and n.enabled,keyboard=n.actor~=nil and n.actor.keyboard~=false,cursor=n.cursor and copy(n.cursor),selected=n.selected,
