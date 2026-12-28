@@ -1342,7 +1342,12 @@ function M.new(host)
 
     -- Returns true when the key was handled here (the world then does nothing more).
     function c.action(id, ctx)
-        if id ~= "interactReview" and id ~= "interactCursor" then c.asked = nil end
+        -- Enter and Backspace each take back what the other's first press said, so the second press
+        -- does what was heard last: after a Backspace, Enter's question about an attack was
+        -- followed by a Backspace that set off at once (2026-12-28).
+        if id ~= "interactReview" and id ~= "interactCursor" then c.asked = nil
+        else c.plan = nil; c.partial = nil end
+        if id == "move" then c.approach = nil end
         if id == "combatThreat" then threat(); return true end
         if id == "combatStatus" then status(); return true end
         if id == "combatOrder" then order(); return true end
@@ -1462,7 +1467,10 @@ function M.new(host)
         for i, name in ipairs(s.acting) do
             names[i] = s.downed and s.downed[name] and (name .. " " .. T("h371b7c23g65beg45f4g8680gbcd03907e57f", "Downed")) or name
         end
-        if s.partyTurn and not s.myTurn then
+        if s.othersTurn then
+            -- Multiplayer: only other players' characters are in this turn (a11y-combat-host).
+            say(F("CombatTurnOf", "%s's turn", table.concat(names, ", ")), false)
+        elseif s.partyTurn and not s.myTurn then
             -- The selected character is done; the others' portraits are still active.
             say(F("CombatPartyTurn", "Your turn: %s", table.concat(names, ", ")), false)
         elseif s.myTurn and s.actor and #s.acting > 1 then

@@ -111,6 +111,9 @@ function M.new(ui)
         end
         return best, #open
     end
+    -- Whether a window seen open still was at the last look, by its snapshot's widgetId: the one
+    -- Ctrl+Tab left is not closed.
+    function A.isOpen(widgetId) return openedAt[widgetId] ~= nil end
     -- The next open window after the one read now.
     function A.cycle(now)
         local open = openWindows(now)
@@ -132,7 +135,7 @@ function M.new(ui)
 
     function A.inspect(window)
         local title = shown(field(window, "Label")) or ui.translate("ModWindow", "Mod window")
-        local snapshot = { key = "ModWindow/" .. title, title = title, entries = {}, noGameFocus = true,
+        local snapshot = { key = "ModWindow/" .. title, title = title, widgetId = id(window), entries = {}, noGameFocus = true,
             noTypeAhead = true, -- another mod's window may hold fields of its own to type in
             stopTitles = { tabs = ui.translate("ModWindowTabs", "Tabs"), content = title } }
         local bindings, nodes = {}, 0

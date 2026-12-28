@@ -375,6 +375,43 @@
   <content contentuid="BG3AccessNotSelected" version="1">niewybrane</content>
   <content contentuid="BG3AccessNotStoppingPressAgain" version="1">Nie zatrzymuje się, naciśnij ponownie</content>
   <content contentuid="BG3AccessStopUnsupported" version="1">Nie zatrzymuje się. Ta wersja nie potrafi wyczyścić kolejki, więc zatrzymanie jest niemożliwe</content>
+  <content contentuid="BG3AccessStopRefusedNotYours" version="1">Nie zatrzymuje się: nie sterujesz tą postacią</content>
+  <content contentuid="BG3AccessKnowledgeImported" version="1">Pamięć sprzed aktualizacji skopiowana do tego zapisu</content>
+  <content contentuid="BG3AccessSlotClosed" version="1">zamknięte</content>
+  <content contentuid="BG3AccessSlotOpen" version="1">wolne</content>
+  <content contentuid="BG3AccessHost" version="1">gospodarz</content>
+  <content contentuid="BG3AccessLobbyReady" version="1">gotowy</content>
+  <content contentuid="BG3AccessLobbyNotReady" version="1">niegotowy</content>
+  <content contentuid="BG3AccessPlayerSlot" version="1">Gracz [1]: [2]</content>
+  <content contentuid="BG3AccessInvite" version="1">Zaproś</content>
+  <content contentuid="BG3AccessLobbyKick" version="1">Wyrzuć: [1]</content>
+  <content contentuid="BG3AccessLobby" version="1">Poczekalnia</content>
+  <content contentuid="BG3AccessLobbyPlayers" version="1">Gracze</content>
+  <content contentuid="BG3AccessLobbySettings" version="1">Ustawienia sesji</content>
+  <content contentuid="BG3AccessDirectCode" version="1">Kod połączenia bezpośredniego</content>
+  <content contentuid="BG3AccessCharacterAssign" version="1">Przydziel postacie</content>
+  <content contentuid="BG3AccessCharacterNumber" version="1">Postać [1]</content>
+  <content contentuid="BG3AccessAssignMoveLeft" version="1">Przekaż: [1] poprzedniemu graczowi</content>
+  <content contentuid="BG3AccessAssignMoveRight" version="1">Przekaż: [1] następnemu graczowi</content>
+  <content contentuid="BG3AccessMultiplayerGames" version="1">Gry wieloosobowe</content>
+  <content contentuid="BG3AccessDirectConnectAddress" version="1">Adres lub kod połączenia bezpośredniego</content>
+  <content contentuid="BG3AccessRefresh" version="1">Odśwież</content>
+  <content contentuid="BG3AccessSessionSettings" version="1">Ustawienia sesji</content>
+  <content contentuid="BG3AccessCrossplayFriends" version="1">Znajomi cross-play</content>
+  <content contentuid="BG3AccessCrossplayProfile" version="1">Profil gracza</content>
+  <content contentuid="BG3AccessLarianAccount" version="1">Konto Larian</content>
+  <content contentuid="BG3AccessReportPlayer" version="1">Zgłoś gracza</content>
+  <content contentuid="BG3AccessReportSummary" version="1">Co się stało</content>
+  <content contentuid="BG3AccessAccessibilityOff" version="1">Dostępność wyłączona. Control Shift F11 włącza ją z powrotem.</content>
+  <content contentuid="BG3AccessAccessibilityCannotStart" version="1">Nie udało się uruchomić dostępności: część moda się nie wczytała.</content>
+  <content contentuid="BG3AccessWorldBindinglistenIn" version="1">Przysłuchuj się rozmowie innego gracza</content>
+  <content contentuid="BG3AccessListenInAvailable" version="1">[1] z kimś rozmawia. [2], aby się przysłuchiwać.</content>
+  <content contentuid="BG3AccessAnotherPlayer" version="1">Inny gracz</content>
+  <content contentuid="BG3AccessNoConversationToJoin" version="1">Żaden inny gracz z nikim nie rozmawia</content>
+  <content contentuid="BG3AccessListenInRefused" version="1">Gra nie pozwoliła się przysłuchiwać</content>
+  <content contentuid="BG3AccessListeningIn" version="1">Przysłuchiwanie: [1]</content>
+  <content contentuid="BG3AccessListeningInPlain" version="1">Przysłuchiwanie</content>
+  <content contentuid="BG3AccessListenInUnread" version="1">Nie udało się odczytać portretów graczy</content>
   <content contentuid="BG3AccessNotTrained" version="1">bez biegłości</content>
   <content contentuid="BG3AccessNotWalkable" version="1">Nie da się przejść</content>
   <content contentuid="BG3AccessNotWalkingSelected" version="1">Nie idziemy. Wybrano: </content>
@@ -1000,6 +1037,7 @@
   <content contentuid="BG3AccessJumpingAcross" version="1">Skaczę, [1]</content>
   <content contentuid="BG3AccessJumpRefused" version="1">Skoku nie będzie: [1]. [2]</content>
   <content contentuid="BG3AccessJumpNotMade" version="1">Skok się nie udał; miejsce lądowania jest pod kursorem. Ctrl+Z przygotowuje skok, Enter skacze</content>
+  <content contentuid="BG3AccessWalkStoppedShort" version="1">Marsz się zatrzymał, zostało [1]</content>
   <content contentuid="BG3AccessCountLadderOne" version="1">[1] drabina</content>
   <content contentuid="BG3AccessCountLadderFew" version="1">[1] drabiny</content>
   <content contentuid="BG3AccessCountLadderMany" version="1">[1] drabin</content>
@@ -1106,6 +1144,8 @@
   <content contentuid="BG3AccessPickpocket" version="1">Kradzież kieszonkowa</content>
   <content contentuid="BG3AccessExamine" version="1">Zbadaj</content>
   <content contentuid="BG3AccessCombine" version="1">Łączenie przedmiotów</content>
+  <content contentuid="BG3AccessCombineSlot" version="1">Miejsce [1] z [2], [3]</content>
+  <content contentuid="BG3AccessCombineReady" version="1">Dostępna akcja „[1]”</content>
   <content contentuid="BG3AccessTadpolePowers" version="1">Moce illithidów</content>
   <content contentuid="BG3AccessAmount" version="1">Ilość</content>
   <content contentuid="BG3AccessModsInstalled" version="1">Zainstalowane mody</content>
@@ -1185,6 +1225,24 @@
   <content contentuid="BG3AccessCombatThreatRanged" version="1">Z dystansu: [1]</content>
   <content contentuid="BG3AccessWorldBindingcombatThreat" version="1">Kto dosięgnie tego miejsca</content>
   <content contentuid="BG3AccessWorldBindingkeyHelp" version="1">Wymień klawisze</content>
+  <content contentuid="BG3AccessWorldBindingminigameHelp" version="1">Objaśnij minigrę</content>
+  <content contentuid="BG3AccessMinigameNone" version="1">Żadna minigra tu nie czeka ani nie trwa</content>
+  <content contentuid="BG3AccessMinigameAgain" version="1">[1] powtarza to objaśnienie</content>
+  <content contentuid="BG3AccessMinigameOnlyPlayer" version="1">Może w nią grać tylko [1]</content>
+  <content contentuid="BG3AccessMinigameChaseWaits" version="1">Gra czeka, aż ją zaczniesz: pogoń za kurczakiem</content>
+  <content contentuid="BG3AccessMinigameChaseWaitsAgain" version="1">Pogoń za kurczakiem czeka, aż ją zaczniesz. [1] ją objaśnia</content>
+  <content contentuid="BG3AccessMinigameChaseGoalCub" version="1">Przepędź młode sowoniedźwiedzia między dwoma słupkami w ciągu 60 sekund</content>
+  <content contentuid="BG3AccessMinigameChaseGoalBird" version="1">Przepędź kurczaka między dwoma słupkami w ciągu 60 sekund</content>
+  <content contentuid="BG3AccessMinigameChaseBlocked" version="1">Gra nie może się teraz zacząć: na torze stoi ktoś inny z twojej drużyny</content>
+  <content contentuid="BG3AccessMinigameChaseAlone" version="1">Musisz grać bez pozostałych. Odłącz swoją postać klawiszem grupy z gry, G, jeśli go nie zmieniono, i zostaw resztę daleko od toru</content>
+  <content contentuid="BG3AccessMinigameChaseAlonePad" version="1">Musisz grać bez pozostałych. Odłącz swoją postać: lewy spust otwiera pasek drużyny, potem Y na postaci. Zostaw resztę daleko od toru</content>
+  <content contentuid="BG3AccessMinigameChaseBeginCub" version="1">Potem podejdź do młodego sowoniedźwiedzia od północnego wschodu. Tam zaczyna się gra</content>
+  <content contentuid="BG3AccessMinigameChaseBeginBird" version="1">Potem stań tuż na południe od goblinki, która prowadzi grę. Tam zaczyna się gra</content>
+  <content contentuid="BG3AccessMinigameChaseSounds" version="1">W trakcie gry zwierzę tyka szybko, a przerwa między słupkami brzmi powoli</content>
+  <content contentuid="BG3AccessMinigameChasePush" version="1">Gdy podejdziesz blisko, zwierzę odbiega o kilka kroków prosto od ciebie i staje. Podchodź od strony przeciwnej do słupków i od razu idź za nim</content>
+  <content contentuid="BG3AccessMinigameChaseTipCub" version="1">Wskazówka: [1] ustawia kursor na młodym sowoniedźwiedzia. Potem przejdź swoją postacią na stronę przeciwną do słupków</content>
+  <content contentuid="BG3AccessMinigameChaseTipBird" version="1">Wskazówka: [1] ustawia kursor na kurczaku. Potem przejdź swoją postacią na stronę przeciwną do słupków</content>
+  <content contentuid="BG3AccessMinigameChaseTipPad" version="1">Wskazówka: kieruj lewą gałką tak, by zwierzę było między tobą a słupkami</content>
   <content contentuid="BG3AccessPadChord" version="1">[1] + [2]</content>
   <content contentuid="BG3AccessPadBothTriggers" version="1">oba spusty</content>
   <content contentuid="BG3AccessKeysCursor" version="1">[1], ruch kursora</content>

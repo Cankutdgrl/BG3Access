@@ -40,6 +40,10 @@ add_test(NAME speech-lua-adapter COMMAND lua-check
     "${ROOT}/tests/speech-adapter.lua" "${ROOT}")
 set_tests_properties(speech-lua-adapter PROPERTIES TIMEOUT 15)
 
+# The stand-ins for the game's objects, against what the extender's own objects do.
+add_test(NAME game-fixture COMMAND lua-check "${ROOT}/tests/game-fixture-check.lua" "${ROOT}")
+set_tests_properties(game-fixture PROPERTIES TIMEOUT 15)
+
 add_test(NAME graph-kernel COMMAND lua-check
     "${ROOT}/tests/graph-kernel.lua" "${ROOT}")
 set_tests_properties(graph-kernel PROPERTIES TIMEOUT 15)
@@ -142,8 +146,15 @@ add_test(NAME nav-routes COMMAND lua-check "${ROOT}/tests/nav-routes.lua" "${ROO
 set_tests_properties(nav-routes PROPERTIES TIMEOUT 15)
 add_test(NAME nav-quests COMMAND lua-check "${ROOT}/tests/nav-quests.lua" "${ROOT}")
 set_tests_properties(nav-quests PROPERTIES TIMEOUT 15)
+add_test(NAME knowledge COMMAND lua-check "${ROOT}/tests/knowledge.lua" "${ROOT}")
+set_tests_properties(knowledge PROPERTIES TIMEOUT 15)
+add_test(NAME off-switch COMMAND lua-check "${ROOT}/tests/off-switch.lua" "${ROOT}")
+set_tests_properties(off-switch PROPERTIES TIMEOUT 15)
 add_test(NAME world-field COMMAND lua-check "${ROOT}/tests/world-field.lua" "${ROOT}")
 set_tests_properties(world-field PROPERTIES TIMEOUT 15)
+
+add_test(NAME minigames COMMAND lua-check "${ROOT}/tests/minigames.lua" "${ROOT}")
+set_tests_properties(minigames PROPERTIES TIMEOUT 15)
 
 add_test(NAME localization COMMAND lua-check "${ROOT}/tests/localization.lua" "${ROOT}")
 set_tests_properties(localization PROPERTIES TIMEOUT 15)

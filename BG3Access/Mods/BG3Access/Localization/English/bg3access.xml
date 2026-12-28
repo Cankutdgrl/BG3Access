@@ -375,6 +375,43 @@
   <content contentuid="BG3AccessNotSelected" version="1">not selected</content>
   <content contentuid="BG3AccessNotStoppingPressAgain" version="1">Not stopping, press again</content>
   <content contentuid="BG3AccessStopUnsupported" version="1">Not stopping. This build cannot clear the queue, so a stop is impossible</content>
+  <content contentuid="BG3AccessStopRefusedNotYours" version="1">Not stopping: you do not steer this character</content>
+  <content contentuid="BG3AccessKnowledgeImported" version="1">Memory from before the update copied into this save</content>
+  <content contentuid="BG3AccessSlotClosed" version="1">closed</content>
+  <content contentuid="BG3AccessSlotOpen" version="1">open</content>
+  <content contentuid="BG3AccessHost" version="1">host</content>
+  <content contentuid="BG3AccessLobbyReady" version="1">ready</content>
+  <content contentuid="BG3AccessLobbyNotReady" version="1">not ready</content>
+  <content contentuid="BG3AccessPlayerSlot" version="1">Player [1]: [2]</content>
+  <content contentuid="BG3AccessInvite" version="1">Invite</content>
+  <content contentuid="BG3AccessLobbyKick" version="1">Kick [1]</content>
+  <content contentuid="BG3AccessLobby" version="1">Lobby</content>
+  <content contentuid="BG3AccessLobbyPlayers" version="1">Players</content>
+  <content contentuid="BG3AccessLobbySettings" version="1">Session settings</content>
+  <content contentuid="BG3AccessDirectCode" version="1">Direct connection code</content>
+  <content contentuid="BG3AccessCharacterAssign" version="1">Assign characters</content>
+  <content contentuid="BG3AccessCharacterNumber" version="1">Character [1]</content>
+  <content contentuid="BG3AccessAssignMoveLeft" version="1">Give [1] to the player before</content>
+  <content contentuid="BG3AccessAssignMoveRight" version="1">Give [1] to the player after</content>
+  <content contentuid="BG3AccessMultiplayerGames" version="1">Multiplayer games</content>
+  <content contentuid="BG3AccessDirectConnectAddress" version="1">Direct connection address or code</content>
+  <content contentuid="BG3AccessRefresh" version="1">Refresh</content>
+  <content contentuid="BG3AccessSessionSettings" version="1">Session settings</content>
+  <content contentuid="BG3AccessCrossplayFriends" version="1">Crossplay friends</content>
+  <content contentuid="BG3AccessCrossplayProfile" version="1">Player profile</content>
+  <content contentuid="BG3AccessLarianAccount" version="1">Larian account</content>
+  <content contentuid="BG3AccessReportPlayer" version="1">Report a player</content>
+  <content contentuid="BG3AccessReportSummary" version="1">What happened</content>
+  <content contentuid="BG3AccessAccessibilityOff" version="1">Accessibility off. Control Shift F11 turns it on.</content>
+  <content contentuid="BG3AccessAccessibilityCannotStart" version="1">Accessibility could not start: part of the mod did not load.</content>
+  <content contentuid="BG3AccessWorldBindinglistenIn" version="1">Listen in on another player's conversation</content>
+  <content contentuid="BG3AccessListenInAvailable" version="1">[1] is talking to someone. [2] listens in.</content>
+  <content contentuid="BG3AccessAnotherPlayer" version="1">Another player</content>
+  <content contentuid="BG3AccessNoConversationToJoin" version="1">No other player is talking to anyone</content>
+  <content contentuid="BG3AccessListenInRefused" version="1">The game did not let you listen in</content>
+  <content contentuid="BG3AccessListeningIn" version="1">Listening in: [1]</content>
+  <content contentuid="BG3AccessListeningInPlain" version="1">Listening in</content>
+  <content contentuid="BG3AccessListenInUnread" version="1">The player portraits could not be read</content>
   <content contentuid="BG3AccessNotTrained" version="1">not trained</content>
   <content contentuid="BG3AccessNotWalkable" version="1">Not walkable</content>
   <content contentuid="BG3AccessNotWalkingSelected" version="1">Not walking. Selected: </content>
@@ -1000,6 +1037,7 @@
   <content contentuid="BG3AccessJumpingAcross" version="1">Jumping across, [1]</content>
   <content contentuid="BG3AccessJumpRefused" version="1">The jump is not made: [1]. [2]</content>
   <content contentuid="BG3AccessJumpNotMade" version="1">The jump was not made; the landing is under the cursor. Ctrl+Z readies the jump, Enter jumps</content>
+  <content contentuid="BG3AccessWalkStoppedShort" version="1">The walk stopped, [1] to go</content>
   <content contentuid="BG3AccessCountLadderOne" version="1">[1] ladder</content>
   <content contentuid="BG3AccessCountLadderFew" version="1">[1] ladders</content>
   <content contentuid="BG3AccessCountLadderMany" version="1">[1] ladders</content>
@@ -1106,6 +1144,8 @@
   <content contentuid="BG3AccessPickpocket" version="1">Pickpocket</content>
   <content contentuid="BG3AccessExamine" version="1">Examine</content>
   <content contentuid="BG3AccessCombine" version="1">Combine items</content>
+  <content contentuid="BG3AccessCombineSlot" version="1">Slot [1] of [2], [3]</content>
+  <content contentuid="BG3AccessCombineReady" version="1">[1] available</content>
   <content contentuid="BG3AccessTadpolePowers" version="1">Illithid powers</content>
   <content contentuid="BG3AccessAmount" version="1">Amount</content>
   <content contentuid="BG3AccessModsInstalled" version="1">Installed mods</content>
@@ -1185,6 +1225,24 @@
   <content contentuid="BG3AccessCombatThreatRanged" version="1">Ranged: [1]</content>
   <content contentuid="BG3AccessWorldBindingcombatThreat" version="1">Who can reach the spot</content>
   <content contentuid="BG3AccessWorldBindingkeyHelp" version="1">Name the keys</content>
+  <content contentuid="BG3AccessWorldBindingminigameHelp" version="1">Explain the minigame</content>
+  <content contentuid="BG3AccessMinigameNone" version="1">No minigame is waiting or running here</content>
+  <content contentuid="BG3AccessMinigameAgain" version="1">[1] says this again</content>
+  <content contentuid="BG3AccessMinigameOnlyPlayer" version="1">Only [1] can play it</content>
+  <content contentuid="BG3AccessMinigameChaseWaits" version="1">A game is waiting for you to begin it: the chicken chase</content>
+  <content contentuid="BG3AccessMinigameChaseWaitsAgain" version="1">The chicken chase is waiting for you to begin it. [1] explains it</content>
+  <content contentuid="BG3AccessMinigameChaseGoalCub" version="1">Drive the owlbear cub between the two posts within 60 seconds</content>
+  <content contentuid="BG3AccessMinigameChaseGoalBird" version="1">Drive the chicken between the two posts within 60 seconds</content>
+  <content contentuid="BG3AccessMinigameChaseBlocked" version="1">It cannot begin now: someone else of your party is on the course</content>
+  <content contentuid="BG3AccessMinigameChaseAlone" version="1">You have to play alone. Ungroup your character with the game's group key, G unless you changed it, and leave the others well away from the course</content>
+  <content contentuid="BG3AccessMinigameChaseAlonePad" version="1">You have to play alone. Split your character off: left trigger for the party line, then Y on the character. Leave the others well away from the course</content>
+  <content contentuid="BG3AccessMinigameChaseBeginCub" version="1">Then walk up to the owlbear cub, on its northeast side. The game begins there</content>
+  <content contentuid="BG3AccessMinigameChaseBeginBird" version="1">Then walk to the south of the goblin who runs the game. The game begins there</content>
+  <content contentuid="BG3AccessMinigameChaseSounds" version="1">While it runs, the animal ticks quickly and the gap between the posts sounds slowly</content>
+  <content contentuid="BG3AccessMinigameChasePush" version="1">Come close and the animal runs a few steps straight away from you, then stops. Come from the side away from the posts, and follow at once</content>
+  <content contentuid="BG3AccessMinigameChaseTipCub" version="1">Tip: [1] puts the cursor on the owlbear cub. Then move your character to its side away from the posts</content>
+  <content contentuid="BG3AccessMinigameChaseTipBird" version="1">Tip: [1] puts the cursor on the chicken. Then move your character to its side away from the posts</content>
+  <content contentuid="BG3AccessMinigameChaseTipPad" version="1">Tip: steer with the left stick so that the animal stays between you and the posts</content>
   <content contentuid="BG3AccessPadChord" version="1">[1] + [2]</content>
   <content contentuid="BG3AccessPadBothTriggers" version="1">both triggers</content>
   <content contentuid="BG3AccessKeysCursor" version="1">[1], move the cursor</content>
