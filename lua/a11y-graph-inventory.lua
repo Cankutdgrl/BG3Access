@@ -455,7 +455,11 @@ function M.new(host)
                     label = host.format("InventoryMenuSubItem", "%s: %s", section, label)
                 else section = nil end
                 local enabled = read(item, "IsEnabled") ~= false and not (header and read(header, "IsEnabled") == false)
-                rows[#rows + 1] = { index = i, item = item, label = label, heading = heading, enabled = enabled }
+                -- A choice that is a crime is drawn in the alert colour, usable or not
+                -- (DefaultTheme.Styles.xaml): the word the scanner has for such a use.
+                local crime = not heading and read(item, "IsLegal") == false
+                rows[#rows + 1] = { index = i, item = item, label = label, heading = heading, enabled = enabled,
+                    reason = crime and host.translate("ForbiddenUse", "forbidden") or nil }
             end
         end
         return rows
@@ -474,7 +478,7 @@ function M.new(host)
             local key = "menu/" .. row.index
             snapshot.entries[#snapshot.entries + 1] = { key = key, label = label, stop = "menu",
                 role = heading and "Text" or "Button", speechRole = false, enabled = heading or enabled,
-                activate = not heading }
+                reason = row.reason, activate = not heading }
             bindings[key] = heading and { inventory = true, passive = true, control = item }
                 or { inventory = true, menuItem = item, menu = menu, enabled = enabled }
             snapshot.initialKey = snapshot.initialKey or (not heading and enabled and key) or nil
@@ -1095,7 +1099,8 @@ function M.new(host)
         for _, row in ipairs(rows) do
             local key = "menu/" .. row.index
             snapshot.entries[#snapshot.entries + 1] = { key = key, label = row.label, stop = "menu",
-                role = row.heading and "Text" or "Button", speechRole = false, enabled = row.heading or row.enabled }
+                role = row.heading and "Text" or "Button", speechRole = false, enabled = row.heading or row.enabled,
+                reason = row.reason }
             bindings[key] = { inventory = true, passive = true, control = row.item }
             if (focus and id(focus) == id(row.item)) or (not snapshot.focusKey and not focus
                 and (read(row.item, "IsHighlighted") == true or read(row.item, "IsKeyboardFocused") == true)) then

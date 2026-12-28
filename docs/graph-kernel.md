@@ -1465,7 +1465,9 @@ the navigator performs the `secondary` action. On an item or a worn slot it call
 `targetElement`; when the game did not handle it, the adapter opens that element's
 `ContextMenu` (`PlacementTarget`, `IsOpen`). No OS mouse input is used. The open menu then
 becomes the screen: `MenuItem` entries read from their Header view model (`Header`, `IsTitle`,
-`IsEnabled`), Enter raises a click on the entry (`ClickControl`), and Escape sets
+`IsEnabled`), one that is a crime (`IsLegal` false, drawn in the alert colour) said as "forbidden",
+Enter runs the entry's own command and then closes the menu as the click would
+(`runMenuCommand`; without a command it raises a click, `ClickControl`), and Escape sets
 `IsOpen` false. A requested menu that does not open within a second is forgotten.
 
 `tests/graph-inventory.lua` covers the adapter, Backspace and both menu paths against

@@ -417,9 +417,10 @@ check(snapshot.title == "Actions, 3" and entry(snapshot, "button/UICancel").valu
 fresh(); Nav.start(); tick()
 check(has(last(), "Actions, 3") and has(last(), "Pick up") and has(last(), "2 of 3"), "opening says the menu and the row: " .. last())
 check(has(table.concat(logs, "|"), "context menu open on WorldContextEntity"), "which element carried the menu is logged")
-menu.props.FocusElement = examine
+menu.props.FocusElement, examine.props.IsLegal = examine, false
 tick()
-check(has(last(), "Examine") and has(last(), "3 of 3"), "the game's next row is said")
+check(has(last(), "Examine, forbidden") and has(last(), "3 of 3"), "the game's next row is said, a crime as one: " .. last())
+examine.props.IsLegal = nil
 menu.props.IsOpen = false
 tick()
 check(quiet(), "the menu took no key and drove nothing")

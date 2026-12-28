@@ -247,6 +247,40 @@ check(table.concat(spoken, "|", said + 1):find("Nothing happened", 1, true) == n
 bag.children = cells
 nav.stop()
 
+-- The world object's menu (WorldContextMenu.xaml: WorldContextEntity's ContextMenu; rows and their
+-- Header from DefaultTheme.Styles.xaml). A row's command leaves the menu open, as every log has it.
+local function menuRow(label, extra)
+    local header = { Header = label, IsTitle = false, IsIndented = false, IsEnabled = true }
+    local props = { IsEnabled = true, Command = node("ls.DelegateCommand"), Header = node("ls.VMContextMenuItem", header) }
+    for k, v in pairs(extra or {}) do props[k] = v end
+    return node("ls.ContextMenuItem", props)
+end
+-- IsLegal sits on the row itself; the game colours the text by it (DefaultTheme.Styles.xaml).
+local use, attack = menuRow("Use", { IsLegal = true }), menuRow("Attack", { IsLegal = false })
+local menu = node("ls.ContextMenu", { IsOpen = true }, { use, attack })
+local world = node("ls.UIWidget", { Name = "WorldContextMenu", ContextName = "WorldContextMenu" },
+    { node("Control", { Name = "WorldContextEntity", ContextMenu = menu }) })
+canvas.children = { world }
+now = now + 5000
+local order, takes = {}, true
+function Ext.Graph.RunCommand(control)
+    order[#order + 1] = game.behind(control).props.Header.props.Header .. (menu.props.IsOpen and ", open" or ", closed")
+    return takes
+end
+check(snap().key == "InventoryMenu", "the object's menu is the screen")
+check(row("menu/2").reason == "forbidden" and row("menu/1").reason == nil, "a choice that is a crime says forbidden, another nothing")
+attack.props.IsEnabled = false
+check(row("menu/2").reason == "forbidden" and row("menu/2").enabled == false, "so does one that cannot be chosen now, drawn red too")
+attack.props.IsEnabled = true
+takes = false
+check(not perform(snap().context, "menu/2", "activate") and menu.props.IsOpen, "a choice the game refuses leaves the menu open")
+takes = true
+check(perform(snap().context, "menu/1", "activate") and not menu.props.IsOpen, "a choice it takes closes the menu")
+check(table.concat(order, "|") == "Attack, open|Use, open", "after the command: " .. table.concat(order, "|"))
+menu.props.IsOpen = true
+check(perform(snap().context, "menu/1", "focus") and menu.props.IsOpen, "walking the menu does not close it")
+canvas.children = { panel }
+
 -- Alchemy: an ingredient's kind, name and count are one line (CraftingSlot: Title, Name, Count); a
 -- count after a button is not the ingredient's.
 panel.children[1].props.Visibility = "Collapsed"
