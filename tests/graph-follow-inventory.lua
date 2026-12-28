@@ -366,6 +366,13 @@ tav.props.Equipment.props.ShowAvailableEquipment = true
 panelPad.props.FocusedElement = selectorCell
 tick()
 check(has(last(), "Helmet") and has(last(), "Iron Helmet"), "the equipment selector opens with its slot and the item under the cursor")
+-- A puts it on: the game marks the cell (EquippedItemIconIndicator, PreloadedCharacterPanel_c.xaml).
+local helmet = selectorCell.props.DataContext.props
+helmet.Equipped, helmet.EquippedBy = "gui::VMItem::EPartyEquippedType::Equipped", tav
+tick()
+check(last() == "Equipped", "an item put on under the cursor says it is worn: " .. last())
+helmet.Equipped = "gui::VMItem::EPartyEquippedType::NotEquipped"
+tick()
 selector.props.Visibility = "Collapsed"
 tav.props.Equipment.props.ShowAvailableEquipment = false
 panelPad.props.FocusedElement = helmetRoot

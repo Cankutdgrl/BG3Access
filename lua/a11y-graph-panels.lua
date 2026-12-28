@@ -355,7 +355,7 @@ function M.new(ui)
                     if item ~= nil and type(item) ~= "string" then
                         local label, description = priced(item)
                         add({ key = area.stop .. "/" .. tostring(read(item, "EntityUUID") or area.cells), label = label,
-                            stop = area.stop, parent = area.header },
+                            stop = area.stop, parent = area.header, reason = _G.InventoryGraph.worn(ui, item) },
                             { passive = true, control = o, model = item, description = description })
                     else
                         -- Keyed by the cell itself: the grid lists its focused cell last, so a count
@@ -526,13 +526,14 @@ function M.new(ui)
                 area.items = area.items + 1
                 local label, _, description = itemRow(item)
                 local key = area.stop .. "/" .. tostring(read(item, "EntityUUID") or area.cells)
+                local worn = _G.InventoryGraph.worn(ui, item)
                 if follow then
-                    add({ key = key, label = label, stop = area.stop, parent = area.header },
+                    add({ key = key, label = label, stop = area.stop, parent = area.header, reason = worn },
                         { passive = true, control = object, model = item, description = description })
                 else
                     present[key] = true
                     local donated = run(model, "DonateItemsCommand", item)
-                    add({ key = key, label = label, stop = area.stop, activate = true }, { run = function()
+                    add({ key = key, label = label, stop = area.stop, activate = true, reason = worn }, { run = function()
                         if not donated() then return false end
                         donating[key] = { label = label, since = ui.time and tonumber(ui.time()) or nil }
                         return true

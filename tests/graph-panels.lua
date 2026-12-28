@@ -371,6 +371,10 @@ donors.children = built
 s = assert(Host.snapshot())
 check(s.key == "Donate" and s.title == "Consumable Items" and s.initialKey == "party/1/ring",
     "the page opens on its first item, under the game's title")
+ring.props.Equipped, ring.props.EquippedBy = "gui::VMItem::EPartyEquippedType::Equipped", node("ls.Character", { Name = "Tav" })
+check(entry(assert(Host.snapshot()), "party/1/ring").reason == "Equipped by Tav" and not entry(s, "party/1/amulet").reason,
+    "a worn item is marked as its cell is (EquippedItemIconIndicator, Donate.xaml)")
+ring.props.Equipped = "gui::VMItem::EPartyEquippedType::NotEquipped"
 check(entry(s, "party/1/amulet").label == "Amulet of Misty Step" and s.stopTitles["party/1"] == "Tav",
     "each member's items are their own stop")
 check(entry(s, "party/2/empty").label == "Empty" and s.stopTitles["party/2"] == "Gale", "a member with nothing to give says so")

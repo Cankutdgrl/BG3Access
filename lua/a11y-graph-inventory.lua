@@ -125,6 +125,7 @@ local SLOT_ORDER = {}
 for i, slot in ipairs({ "Helmet", "Cloak", "Breast", "Gloves", "Boots", "Max", "LightSource", "VanityBody",
     "VanityBoots", "Underwear", "Amulet", "Ring", "Ring2", "MusicalInstrument", "MeleeMainHand", "MeleeOffHand",
     "RangedMainHand", "RangedOffHand" }) do SLOT_ORDER[slot] = i end
+local EQUIPPED, EQUIPPED_BY = "ha1ff7c28g1ddcg41d2g92e4g3b15371c596d", "h7660812bg5518g4b67g8fbdg835faf6ef636"
 local INVENTORY = "h283ce3cbg6733g4d4fgb15ag88eaac9d99fa"
 local EQUIPMENT = "h091222a8ga54fg4ac6g862dg4b260b2c37f0"
 local PARTY_GOLD = "ha6564037g4678g44cdga274gadc09cbef56f"
@@ -289,6 +290,17 @@ function M.runMenuCommand(api, menu, item)
     return true
 end
 
+-- Who wears an item, as the mark on its cell tells (DataTemplates.xaml, EquippedItemIconIndicator):
+-- the game's word for the character asked about, with the wearer's name for anyone else.
+function M.worn(host, item, character)
+    local state = host.read(item, "Equipped")
+    state = state ~= nil and tostring(state):match("([%w_]+)$")
+    if not state or state == "NotEquipped" then return nil end
+    local wearer = host.read(item, "EquippedBy")
+    local name = wearer ~= nil and tostring(wearer) ~= tostring(character) and host.characterName(wearer)
+    return name and host.format(EQUIPPED_BY, "Equipped by %s", name) or host.translate(EQUIPPED, "Equipped")
+end
+
 function M.new(host)
     local read, text, walk, class = host.read, host.text, host.walk, host.class
     local S = {}
@@ -327,8 +339,9 @@ function M.new(host)
         local count = tonumber(read(item, "Count")) or 1
         return count > 1 and host.format("LootItemCount", "%s, quantity %s", name, count) or name
     end
-    local function itemStates(item)
-        local states = {}
+    -- character: whose equipment the list is for, where the game marks what is worn.
+    local function itemStates(item, character)
+        local states = { character and M.worn(host, item, character) }
         if read(item, "IsNew") == true then states[#states + 1] = host.translate("InventoryNew", "new") end
         if read(item, "IsStolen") == true then states[#states + 1] = host.translate("Stolen", "stolen") end
         return #states > 0 and table.concat(states, ", ") or nil
@@ -537,10 +550,10 @@ function M.new(host)
         end
         return snapshot, bindings, add, addPrompts
     end
-    local function cellRow(cell, item, multi)
+    local function cellRow(cell, item, multi, character)
         local selected = multi and read(cell, "IsSelected") == true or nil
         if item then
-            return { label = itemLabel(item), reason = itemStates(item), selected = selected },
+            return { label = itemLabel(item), reason = itemStates(item, character), selected = selected },
                 { container = cell, model = item, description = detailsOnDemand(item), findTooltip = tooltipFinder(cell) }
         end
         return { label = text(EMPTY) or "Empty", role = "Text", selected = selected }, { container = cell }
@@ -652,7 +665,7 @@ function M.new(host)
             snapshot.stopTitles.available = snapshot.title
             for i, cell in ipairs(selector.cells) do
                 local item = read(cell, "DataContext")
-                local row, binding = cellRow(cell, item)
+                local row, binding = cellRow(cell, item, nil, character)
                 row.key, row.stop = item and "available/" .. tostring(read(item, "EntityUUID") or i) or "available/empty/" .. i, "available"
                 binding.control, binding.container = cell, nil
                 add(row, binding)
@@ -1083,7 +1096,7 @@ function M.new(host)
             if not camp then
                 camp = _G.CampGraph.new(host, {
                     enum = enum, list = list, menuFor = menuFor,
-                    name = itemName, label = itemLabel, states = itemStates,
+                    name = itemName, label = itemLabel, states = function(item) return itemStates(item) end,
                     details = detailsOnDemand, tooltipFinder = tooltipFinder,
                     sectionLabels = function() return text(INVENTORY) or "Inventory", text(EMPTY) or "Empty" end,
                 })
@@ -1236,7 +1249,7 @@ function M.new(host)
                         if menu then return menu, menuBindings end
                         available.entries[#available.entries + 1] = { key = key, label = itemLabel(item),
                             stop = "available", role = "Button", speechRole = false, enabled = button ~= nil,
-                            reason = itemStates(item), activate = true, secondary = true }
+                            reason = itemStates(item, character), activate = true, secondary = true }
                         availableBindings[key] = { inventory = true, control = button, container = row.container,
                             list = popup.list, model = row.slot, description = itemDetails(item),
                             findTooltip = tooltipFinder(row.container) }

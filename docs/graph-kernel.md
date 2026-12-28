@@ -1441,7 +1441,8 @@ ignored `build/native/ui-reference`.
 
 While the available-equipment popup (`EquipmentInvHolder`) is shown it is the screen: its
 header and the `PopOutInventoryHolder` items (Enter presses the item's button, which equips
-it); Escape presses its Close (`HideAvailableEquipmentCommand`), which is no entry. Space reads an item's native tooltip, found on
+it, or takes it off when it is worn), the worn one marked as its cell is (`Equipped`, `EquippedBy`:
+"Equipped", or "Equipped by" somebody else); Escape presses its Close (`HideAvailableEquipmentCommand`), which is no entry. Space reads an item's native tooltip, found on
 demand (`findTooltip`), else its description, value and weight. Arrows only scroll a row into
 view. Party members switch with the game's own `[`, `]` and F1-F4, which the graph leaves alone.
 
@@ -1476,8 +1477,8 @@ expanded state, and each cell is its item, with new and stolen, or Empty. The sl
 keyboard's slot handles, and each paperdoll section is a zone named by its heading on screen
 (camp clothes, melee, ranged, light; the main section is the equipment): the game calls camp
 shoes "Boots" as it does the real ones, and on 2026-12-03 the two were heard as two boots. When A on a slot opens `EquipmentSelector` (while
-`Equipment.ShowAvailableEquipment`), the selector is the screen, titled by its slot, until it
-closes; when `UIFilter` opens `InventoryFilter` (or the selector's `EquipmentFilter`), the
+`Equipment.ShowAvailableEquipment`), the selector is the screen, titled by its slot and with the
+worn item marked, until it closes; when `UIFilter` opens `InventoryFilter` (or the selector's `EquipmentFilter`), the
 drawer is the screen, its filters and sort options in two groups and the checked ones
 "selected". On the other tabs the rows are the elements the game's focus lands on, as on the
 examine sheet: the stat entries (`EntryRoot`), each condition, resistance, feature and skill
