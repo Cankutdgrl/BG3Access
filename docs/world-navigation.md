@@ -1341,7 +1341,12 @@ a remembered enemy is no target to aim a readied action at or to attack, and the
 target, which names the one in sight, is not taken for the memory. One the client no longer holds
 (a summon that expired, or someone beyond what the client keeps loaded) is left out of the list
 but kept in the memory, and is seen earlier again once the client holds them where they were
-seen. The party is never remembered: the game
+seen. A person or thing the story takes out of the world while nobody looks is not always told to
+the client: the owlbear cub, on its way to the camp and off stage on the server, was "seen
+earlier" where the client still had it standing (2026-12-27). So the server is asked about what
+would be listed from memory, every 5 s and at most 64 at a time: what does not exist there, is off
+stage, held invisible or in an inventory is left out, and kept in the memory like the summon. No
+answer leaves it listed. The party is never remembered: the game
 shows every member's portrait and minimap mark. How far off counts as moved began at 2 m and
 became 7 m the next day (2026-12-20): the goblin camp's trader Grat, by his behaviour script,
 walks at random between four points beside his stall up to 6.8 m apart, and was forgotten while

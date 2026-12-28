@@ -422,6 +422,28 @@ function M.new()
         sideAsk={}
         return #ids>0 and ids or nil
     end
+    -- Whether something remembered is no longer in the world, by the server (M.gone there): the
+    -- client can hold it where it last stood long after. Asked again every GONE_EVERY seconds
+    -- while it would be listed; until an answer comes, and when none does, it is not gone.
+    local GONE_EVERY,GONE_AT_ONCE=5,64
+    h.gone={}
+    local goneAsk,goneAsked={},{}
+    function h.askGone(id)
+        if h.time()-(goneAsked[id] or -math.huge)>=GONE_EVERY then goneAsk[id]=true end
+        return h.gone[id]==true
+    end
+    -- Seen again: what was answered before is over.
+    function h.seenAgain(id) h.gone[id],goneAsk[id],goneAsked[id]=nil,nil,nil end
+    function h.takeGoneAsk()
+        local ids={}
+        for id in pairs(goneAsk) do
+            if #ids>=GONE_AT_ONCE then break end
+            ids[#ids+1]=id
+        end
+        for _,id in ipairs(ids) do goneAsk[id]=nil; goneAsked[id]=h.time() end
+        return #ids>0 and ids or nil
+    end
+    function h.forgetGone() h.gone,goneAsk,goneAsked={},{},{} end
     -- Whether taking a thing, and using it (opening a container), is a crime, as the game itself
     -- decides it on the client (Ext.Navigation.IllegalInteraction, the checks behind the red name
     -- of its world tooltip and search list, and behind its context menu). Take is illegal on
@@ -522,6 +544,7 @@ function M.new()
             h.questSteps=set
         end
         for sided,side in pairs(type(snapshot.sides)=="table" and snapshot.sides or {}) do h.sides[sided]=side end
+        for id,gone in pairs(type(snapshot.gone)=="table" and snapshot.gone or {}) do h.gone[id]=gone==true or nil end
         if type(snapshot.regions)=="table" then
             h.regions=h.regions or {}
             for id,level in pairs(snapshot.regions) do
@@ -766,7 +789,7 @@ function M.new()
         local scene=level.."/"..id
         if h.scene~=scene then
             local sameLevel=(h.level or h.scene and h.scene:match("^(.*)/[^/]*$"))==level
-            h.scene=scene; h.level=level; h.visible={}; h.sides={}; h.states={}; h.known={}; h.knownCount=0; h.sightAt=-math.huge
+            h.scene=scene; h.level=level; h.visible={}; h.sides={}; h.forgetGone(); h.states={}; h.known={}; h.knownCount=0; h.sightAt=-math.huge
             if not sameLevel then
                 h.playtest("level",{level=level})
                 if h.noteLevel then h.noteLevel(level) end
@@ -865,7 +888,7 @@ function M.new()
             local regions=due and h.regionAsk and #h.regionAsk>0 and h.regionAsk or nil
             if story or quests or regions then h.storyRequestedAt=now end
             Ext.Net.PostMessageToServer(M.channel,Ext.Json.Stringify({actor=id,sequence=h.sequence,story=story or nil,
-                quests=quests,regions=regions,sides=h.takeSideAsk()}))
+                quests=quests,regions=regions,sides=h.takeSideAsk(),gone=h.takeGoneAsk()}))
         end
         if now-h.sightAt>1.2 then h.visible={} end
         part("sight request")
@@ -3816,6 +3839,7 @@ function M.new()
         local watch=h.stopwatch(); local part=watch.part
         local out={}; local surfaces={}; h.surfaces={}; h.markers={}
         for id in pairs(h.visible) do
+            h.seenAgain(id)
             local item=h.resolve(id,actor)
             if item and distance(center,item.position)<=range then out[#out+1]=item end
         end
@@ -3854,7 +3878,8 @@ function M.new()
                     -- or a buried chest not yet found. Both are read live, not from the kept facts.
                     -- Both are passed over, not forgotten: the memory is the playthrough's, and a
                     -- save loaded from before puts the object back where it lay, "seen earlier" again.
-                    local gone=entity~=nil and (component(entity,"Invisibility")~=nil
+                    -- The server is asked too (h.askGone), since the client is not always told.
+                    local gone=h.askGone(id) or entity~=nil and (component(entity,"Invisibility")~=nil
                         or soft(function() return entity.InventoryMember.Inventory end)~=nil)
                     -- A remembered person the client no longer holds is passed over, not
                     -- forgotten: a summon that expired would otherwise stay "seen earlier" for
