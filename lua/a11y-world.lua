@@ -5,7 +5,7 @@ local M={}
 local defaults={speed=4.572,step=1.524,range=40,sonarRange=12,wallRange=4.572,
     volume=0.6,walls="continuous",sonar="continuous",slope=true,wallSlide=false,
     primary="continuous",units="metres",padChords=true,padLayout="dpad",hideLooted=true,hideFurnishings=true,hideTargetless=false,questHelp="hints",placeNames=false,
-    rememberSeen=true,marks=true,usePassages=true,autoJump=true,confirmBattle=true,bindings={},radarSounds={},northUp=true,sayLit=false,sayCreatureRace=false,hazardCues=true,footsteps=false,footstepVolume="medium",keyboardLayout="layoutAuto"}
+    rememberSeen=true,marks=true,usePassages=true,autoJump=true,confirmBattle=true,bindings={},radarSounds={},northUp=true,cameraFollows=true,sayLit=false,sayCreatureRace=false,hazardCues=true,footsteps=false,footstepVolume="medium",keyboardLayout="layoutAuto"}
 -- The quest helper, from what a sighted player sees to being led: see h.questHelp in
 -- a11y-world-host. "hints" is where the old "Story item hints" (on) stood. The ids are kept
 -- for saved configs; the player hears "guide" as "help" and "lead" as "guide" (Russian
@@ -654,6 +654,33 @@ function M.new(host,keys,audio,combat,field,minigames)
     -- 50 m in all four camera profiles (camera probe, 2026-12-19). A sighted player sees
     -- farther only on the map, which is another screen.
     local CAMERA_REACH=50
+    -- With "Camera follows the cursor" on the keyboard, the cursor is where the camera looks,
+    -- as on the pad, and stays within the camera's reach of the character (leash).
+    -- Not with navigation focus off (Ctrl+Shift+A): the game's own keys move its camera then.
+    local function follows() return n.enabled and n.config.cameraFollows==true and n.actor~=nil and n.actor.keyboard~=false end
+    -- When the layer stops holding the camera (the setting off, navigation focus off, the pad
+    -- taken, the layer stopped), the camera is given back once, onto the character, for the
+    -- game to follow it again; nothing in the game brings back a camera left in the player's
+    -- hold (camera probe, 2026-12-19). Inside the world tick, where the camera's writes take.
+    local function giveCamera()
+        if n.camWritten and n.actor and host.cameraTo then host.cameraTo(n.actor.position,true) end
+        n.camWritten=nil
+        if host.holdEdgePan then host.holdEdgePan(false) end
+    end
+    local function leash(point)
+        if not follows() then return point,false end
+        local a=n.actor.position
+        local dx,dz=point[1]-a[1],point[3]-a[3]
+        local d=math.sqrt(dx*dx+dz*dz)
+        if d<=CAMERA_REACH then return point,false end
+        local p={a[1]+dx*CAMERA_REACH/d,point[2],a[3]+dz*CAMERA_REACH/d}
+        return surface(p,10) or p,true
+    end
+    -- Said once when the cursor meets the edge of the reach, again after it has left it.
+    local function reachEdge(held)
+        if held and not n.atReach then speak(T("CameraReachEdge", "Edge of the camera's reach"),false) end
+        n.atReach=held
+    end
     -- The live test's journal (a11y-playtest): each walk, and how it ended.
     local function journal(kind,detail) if host.playtest then host.playtest(kind,detail) end end
     -- When the game finds no route to a far point (live 2026-11-30: a quest lead 160 m off and
@@ -755,6 +782,9 @@ function M.new(host,keys,audio,combat,field,minigames)
     local function order(route,ground,answer)
         n.asking=nil
         local ok,reason=host.act(n.actor,ground,nil,true)
+        -- Which way the last order went, for the camera log (host.cameraWatch): the game's move
+        -- order, a server leg, or a shorter leg of the game's route.
+        n.lastOrder=ok and "controller" or nil
         if ok then answer(true,ground); return end
         local nodes=route and route.nodes
         if not nodes or #nodes<2 then answer(false,nil,reason); return end
@@ -763,7 +793,7 @@ function M.new(host,keys,audio,combat,field,minigames)
             for _,limit in ipairs(LEGS) do
                 if limit<(route.cost or math.huge) then
                     local pick=farthest(nodes,from,limit)
-                    if pick and distance(pick,from)>2 and host.act(n.actor,pick,nil,true) then answer(true,copy(pick),nil,limit); return end
+                    if pick and distance(pick,from)>2 and host.act(n.actor,pick,nil,true) then n.lastOrder="leg"..limit; answer(true,copy(pick),nil,limit); return end
                 end
             end
             answer(false,nil,reason)
@@ -772,7 +802,7 @@ function M.new(host,keys,audio,combat,field,minigames)
             local pick=(route.cost or math.huge)<=SERVER_LEG and ground or farthest(nodes,from,SERVER_LEG)
             if pick and distance(pick,from)>1 and ask(function(heard) return host.walkMove(n.actor,pick,heard) end,
                 function(taken,number,heard)
-                    if taken then answer(true,copy(pick),nil,"server",number)
+                    if taken then n.lastOrder="server"; answer(true,copy(pick),nil,"server",number)
                     -- No word from the server, or a fight begun since: no other order after it.
                     elseif not heard or n.actor.combat then answer(false,nil,reason)
                     else shorter() end
@@ -783,6 +813,12 @@ function M.new(host,keys,audio,combat,field,minigames)
     -- guide: Delete (the quest guide) goes toward a target out of sight too, to where it
     -- stands, never through its entity.
     -- Defined after walk (it is used from walk's passage branch and walks on itself).
+    -- The player's own jump: the cursor stands on the landing and stays there. While the walk to
+    -- the edge ran, it had followed the character, and Enter would have aimed the jump at the
+    -- character's own feet (review of #19, 2026-12-22).
+    local function ontoLanding(landing)
+        n.cursor=copy(landing); n.audio.lastHeight=nil; n.lastScan=-math.huge; n.followWalk=nil
+    end
     local usePassage
     -- Enter's use at the end of the mod's walk (useTarget, below), called from watchWalk.
     local useOnArrival
@@ -799,7 +835,11 @@ function M.new(host,keys,audio,combat,field,minigames)
         if fresh and (fresh.visible~=true or not fresh.entity) then
             fresh=guide and fresh.position and {position=copy(fresh.position)} or nil
         end
-        if guide and not fresh and not item.marker and item.position then fresh={position=copy(item.position)} end
+        -- A walk going on by itself (a hop's end, the far side of a passage, a jump's landing)
+        -- keeps its goal, also toward someone out of sight by then: the cursor is no goal, it
+        -- has come along with the character (review of #19, 2026-12-22).
+        local continued=n.hopChain~=nil or n.passageChain~=nil or n.jumpChain~=nil
+        if (guide or continued) and not fresh and item and not item.marker and item.position then fresh={position=copy(item.position)} end
         -- An unexplored opening or a room exit is walked to on the game's own path; the
         -- host checks it is still walkable navigation ground.
         local opening=not fresh and item and item.marker and host.resolve(item.id,n.actor)
@@ -827,6 +867,11 @@ function M.new(host,keys,audio,combat,field,minigames)
         if not exact then near=opening and opening.near or guide and fresh and not fresh.entity and (item.near or 3) or nil end
         local route=reach(n.actor.position,fresh and fresh.position or ground,n.actor.entity,fresh and fresh.entity,near)
         local hopLeft
+        -- Out of a fight the keyboard's cursor, and with it the camera, follows the walking
+        -- character as the pad's camera does, until the player moves the cursor. A walk going
+        -- on by itself (continued) keeps what the player left: a cursor moved away during the
+        -- walk is not taken back.
+        local function followed() if not continued and not n.actor.combat then n.followWalk=true end end
         -- A walk going on from the far side of a passage (watchPassage): how many it has used.
         local passageChain=n.passageChain; n.passageChain=nil; n.passageRetry=nil
         local jumpChain=n.jumpChain; n.jumpChain=nil; n.jumpWatch=nil
@@ -868,6 +913,7 @@ function M.new(host,keys,audio,combat,field,minigames)
                         journal("walk",what)
                         if ok then
                             if n.walkWatch then journal("arrive",{target=n.walkWatch.target,quest=n.walkWatch.quest,result="replaced"}) end
+                            followed()
                             n.walkWatch={target=what.target,quest=what.quest,goal=aim,goalNear=near,named=item~=nil,position=copy(stop),started=host.time(),expect=toPass.cost,
                                 still=host.time(),last=copy(n.actor.position),final=leg and copy(toPass.destination) or nil,legs=leg and 1 or nil,
                                 server=number,passage=onward}
@@ -893,6 +939,7 @@ function M.new(host,keys,audio,combat,field,minigames)
                     what.leg=leg; journal("walk",what)
                     if ok then
                         if n.walkWatch then journal("arrive",{target=n.walkWatch.target,quest=n.walkWatch.quest,result="replaced"}) end
+                        followed()
                         n.walkWatch={target=what.target,quest=what.quest,goal=aim,goalNear=near,named=item~=nil,position=copy(stop),started=host.time(),expect=toDoor.cost,
                             still=host.time(),last=copy(n.actor.position),final=leg and copy(toDoor.destination) or nil,legs=leg and 1 or nil,
                             server=number,door=true}
@@ -919,7 +966,7 @@ function M.new(host,keys,audio,combat,field,minigames)
                     n.cursor=copy(jump.landing); n.audio.lastHeight=nil; n.lastScan=-math.huge; touch("spot")
                     local ahead=length(distance(n.actor.position,jump.landing))
                     local function yours(why)
-                        n.jumpWatch=nil
+                        n.jumpWatch=nil; ontoLanding(jump.landing)
                         local hint=F("JumpAtEdge","At the edge; the landing is under the cursor, %s ahead. Ctrl+Z readies the jump, Enter jumps",ahead)
                         why=type(why)=="string" and why:gsub("[%s%.!]+$","") or ""
                         speak(why~="" and F("JumpRefused","The jump is not made: %s. %s",why,hint) or hint)
@@ -942,6 +989,7 @@ function M.new(host,keys,audio,combat,field,minigames)
                     journal("walk",what)
                     if ok then
                         if n.walkWatch then journal("arrive",{target=n.walkWatch.target,quest=n.walkWatch.quest,result="replaced"}) end
+                        followed()
                         n.walkWatch={target=what.target,quest=what.quest,goal=aim,goalNear=near,named=item~=nil,position=copy(stop),started=host.time(),expect=walkRoute.cost,
                             still=host.time(),last=copy(n.actor.position),final=leg and copy(walkRoute.destination or jump.takeoff) or nil,
                             legs=leg and 1 or nil,server=number,jump=atEdge}
@@ -985,6 +1033,7 @@ function M.new(host,keys,audio,combat,field,minigames)
             -- A walk in legs goes on from each leg's end to the end of the route (watchWalk).
             if ok then
                 if n.walkWatch then journal("arrive",{target=n.walkWatch.target,quest=n.walkWatch.quest,result="replaced"}) end
+                followed()
                 n.walkWatch={target=what.target,quest=what.quest,goal=aim,goalNear=near,named=item~=nil,position=copy(stop),started=host.time(),expect=route.cost,
                     still=host.time(),last=copy(n.actor.position),final=leg and copy(ground) or nil,legs=leg and 1 or nil,server=number,guide=guide,
                     -- A place, a way or a quest's target is used by getting there: said for Enter too.
@@ -1154,7 +1203,7 @@ function M.new(host,keys,audio,combat,field,minigames)
             else jw.stillSince=nil end
             jw.last=copy(here)
             if not jw.landed and now-jw.at>JUMP_WAIT then
-                n.jumpWatch=nil
+                n.jumpWatch=nil; ontoLanding(jw.landing)
                 journal("arrive",{target=jw.item and jw.item.name,result="jumpNotMade"})
                 speak(T("JumpNotMade","The jump was not made; the landing is under the cursor. Ctrl+Z readies the jump, Enter jumps"))
             end
@@ -1440,6 +1489,8 @@ function M.new(host,keys,audio,combat,field,minigames)
         local fresh=host.resolve(item.id,n.actor)
         if not fresh or fresh.visible~=true then speak(T("TargetNoLongerAvailable", "Target no longer available")); return end
         local function said(ok,reason)
+            -- The game walks there itself: the keyboard's camera follows, as for the mod's walk.
+            if ok and n.actor and not n.actor.combat then n.followWalk=true end
             speak(ok and (fresh.entity and F("InteractingWithTarget", "Interacting with %s", fresh.name) or T("ActionAtCursor", "Action at cursor")) or (reason or T("InteractionUnavailable", "Interaction unavailable")))
         end
         -- An object is asked of the game first and followed after (host.actChecked): its reason
@@ -1543,6 +1594,9 @@ function M.new(host,keys,audio,combat,field,minigames)
         {key="units",label="Distance units",values={"metres","feet"}},
         {key="wallSlide",label="Slide along walls",boolean=true},
         {key="northUp",label="Keep the camera facing north",boolean=true},
+        -- The keyboard's cursor is the camera's spot, as the pad's is (2026-12-19). Off gives the
+        -- cursor apart from the camera, as before.
+        {key="cameraFollows",label="Camera follows the cursor",boolean=true},
         -- "changes": a11y-world-radar sounds a direction only when its way opens or closes.
         {key="walls",label="Wall tones",values={"off","moving","changes","continuous"}},
         {key="sonar",label="Sonar",values={"off","moving","continuous"}},
@@ -1838,7 +1892,7 @@ function M.new(host,keys,audio,combat,field,minigames)
     -- The key list (Ctrl+F1, both triggers, B and both triggers): the keys that matter on the world,
     -- named from the tables they are bound in, so a rebinding is said as it is. A fight adds its
     -- own keys; a modifier's list leaves out what only works in a fight while there is none.
-    local HELP={"interactCursor","move","menuReview","stopWalk","howFar","next","previous","categoryNext","categoryPrevious","describe","combatSummary","fieldList"}
+    local HELP={"interactCursor","move","menuReview","stopWalk","howFar","next","previous","categoryNext","categoryPrevious","describe","combatSummary","fieldList","faceNorth"}
     local HELP_FIGHT={"combatHud","combatStatus","combatOrder","combatLog","aimDetails","castNow","combatThreat"}
     local FIGHT_ONLY={combatHud=true,combatOrder=true,aimDetails=true,combatThreat=true}
     local function bindingNamed(id) for _,b in ipairs(n.bindings) do if b.id==id then return b end end end
@@ -2094,6 +2148,12 @@ function M.new(host,keys,audio,combat,field,minigames)
                 end
                 n.cursor=spot or groundNear(item.position) or copy(item.position); n.audio.lastHeight=nil
                 n.lastScan=-math.huge
+                -- Within the camera's reach only (leash): beyond it the cursor stops at its
+                -- edge on the way there, and says how far is left.
+                local wanted=copy(n.cursor)
+                local held
+                n.cursor,held=leash(n.cursor)
+                n.followWalk=nil
                 -- On the pad the cursor is the layer's own until the stick or the camera moves,
                 -- as after a flick (padStep). In a fight the game's hover goes there too, so the
                 -- game's own A walks to it, as Backspace does: a metre short of the item, on the
@@ -2117,7 +2177,8 @@ function M.new(host,keys,audio,combat,field,minigames)
                     diagnose("pad-cursor-to-target",{item=item.name,cursor=copy(n.cursor),aim=n.padOwn.aim~=nil})
                 end
                 local text=F("CursorOnTarget", "Cursor on %s", item.name)
-                if gap and gap>1 then text=text..", "..F("NearestReachable", "nearest reachable point, %s from it", length(gap))
+                if held then text=F("CursorAtReachEdge", "%s is beyond the camera's reach; cursor at its edge, %s from it", item.name, length(distance(n.cursor,wanted)))
+                elseif gap and gap>1 then text=text..", "..F("NearestReachable", "nearest reachable point, %s from it", length(gap))
                 elseif not spot and (item.questMarker or fight) then text=text..", "..T("NoRoute", "no route") end
                 speak(text)
             else speak(T("NothingSelected", "Nothing selected")) end
@@ -2133,6 +2194,9 @@ function M.new(host,keys,audio,combat,field,minigames)
         elseif id=="stopWalk" then stopWalk()
         elseif id=="howFar" then howFar()
         elseif id=="interactCursor" then useTarget()
+        elseif id=="faceNorth" then
+            n.facing=0
+            speak(T("Facing", "Facing").." "..compass(0))
         elseif id=="where" or id=="describePlace" then
             local room=host.roomAt and host.roomAt(n.cursor)
             local fogged=host.fogAt and host.fogAt(n.cursor)==false
@@ -2152,7 +2216,7 @@ function M.new(host,keys,audio,combat,field,minigames)
                     if sample then best=sample[2] end
                 end
             end
-            if best then n.cursor[2]=best; n.audio.lastHeight=nil; n.lastScan=-math.huge; touch("spot"); speak((dir>0 and T("SurfaceAbove", "Surface above") or T("SurfaceBelow", "Surface below"))..", "..spatial(n.cursor,n.actor.position))
+            if best then n.cursor[2]=best; n.audio.lastHeight=nil; n.lastScan=-math.huge; n.followWalk=nil; touch("spot"); speak((dir>0 and T("SurfaceAbove", "Surface above") or T("SurfaceBelow", "Surface below"))..", "..spatial(n.cursor,n.actor.position))
             else speak((dir>0 and T("NoWalkableSurfaceAbove", "No walkable surface above") or T("NoWalkableSurfaceBelow", "No walkable surface below"))) end
         elseif id=="mark" then
             if not n.config.marks then speak(T("MarksOff", "Marks are off in the navigation settings")); return end
@@ -2208,8 +2272,9 @@ function M.new(host,keys,audio,combat,field,minigames)
         intended[3]=n.gridOrigin[3]+math.floor((intended[3]-n.gridOrigin[3])/n.config.step+0.5)*n.config.step
         local ground=surface(intended,10)
         n.stepFrom=copy(from)
-        n.cursor=ground or intended; n.lastMoveStepped=true
-        touch("spot")
+        local held
+        n.cursor,held=leash(ground or intended); n.lastMoveStepped=true
+        n.followWalk=nil; touch("spot"); reachEdge(held)
         refresh(now,true)
         -- WrathAccess's cell readout: where from the party; the ground; fog; what is here.
         local parts={spatial(n.cursor,n.actor.position)}
@@ -2282,8 +2347,10 @@ function M.new(host,keys,audio,combat,field,minigames)
             traced=host.trace(from,{intended[1],from[2],from[3]})
             if same(traced,from) then traced=host.trace(from,{from[1],from[2],intended[3]}) end
         end
-        n.cursor=traced or from; n.lastMoveStepped=false
-        if not same(from,n.cursor) then touch("spot") end
+        local held
+        n.cursor,held=leash(traced or from); n.lastMoveStepped=false
+        reachEdge(held)
+        if not same(from,n.cursor) then n.followWalk=nil; touch("spot") end
         return not same(from,n.cursor)
     end
     local function publish()
@@ -2343,6 +2410,72 @@ function M.new(host,keys,audio,combat,field,minigames)
                 if not n.actor or context~="pad/world/"..n.actor.context.."/"..n.serial then break end
             end
         end
+    end
+    -- The keyboard's camera, with "Camera follows the cursor" on (2026-12-19): the cursor is
+    -- where the camera looks, as the pad's cursor is the camera's spot. Written on each change
+    -- of the cursor (host.cameraTo), never held against the game frame by frame; every
+    -- CAMERA_CHECK s the camera's destination is compared with the last write, and one the game
+    -- moved more than a metre is written back (logged). Out of a fight the cursor goes with the
+    -- walking character, quietly, as the pad's camera does, until the player moves it. In a
+    -- fight, while another acts, the game's camera shows who acts and nothing is written; at
+    -- the start of our turn the cursor comes back to the character, as the pad's selector does.
+    -- A change of the character steered brings it there too, as the game's camera goes there.
+    -- Also the passive camera log (host.cameraWatch), on the keyboard with the setting on or off.
+    local CAMERA_CHECK=0.5
+    local function cameraTick(now)
+        local a=n.actor
+        if not a then return end
+        local switched=n.camActorId~=nil and n.camActorId~=a.id
+        n.camActorId=a.id
+        if n.camActorAt and distance(n.camActorAt,a.position)>0.02 then n.camMovedAt=now end
+        n.camActorAt=copy(a.position)
+        local moving=n.camMovedAt~=nil and now-n.camMovedAt<PAD_SETTLE
+        if a.keyboard~=false and host.cameraWatch then
+            local w=n.walkWatch
+            host.cameraWatch({position=a.position,moving=moving,follows=follows(),written=n.camWritten,lastKey=n.lastKey,
+                combat=a.combat==true,walk=w and {target=w.target,legs=w.legs,order=n.lastOrder,
+                since=math.floor((now-w.started)*10+0.5)/10} or nil})
+        end
+        if not follows() or not host.cameraTo then giveCamera(); n.wasOurTurn=nil; return end
+        -- The Options can turn it on again in between.
+        if host.holdEdgePan and now-(n.edgePanAt or -math.huge)>=CAMERA_CHECK then n.edgePanAt=now; host.holdEdgePan(true) end
+        if switched then recenter(); n.followWalk=nil end
+        local ours=a.combat and combat and combat.ourTurn and combat.ourTurn() or false
+        if ours and not n.wasOurTurn then
+            recenter(); n.followWalk=nil
+            diagnose("camera-turn-home",{cursor=copy(n.cursor)})
+        end
+        n.wasOurTurn=ours
+        if a.combat and not ours then n.camWritten=nil; return end
+        if not a.combat and n.followWalk and moving and not same(n.cursor,a.position) then
+            if distance(n.cursor,a.position)>3 then n.audio.lastHeight=nil end
+            n.cursor=copy(a.position)
+            -- The rooms passed on the way are not said afterwards at the next key (heard
+            -- 2026-12-19): the cursor's room is kept quietly while it follows.
+            if host.roomAt and now-(n.followRoomAt or -math.huge)>=0.5 then
+                n.followRoomAt=now
+                local room=host.roomAt(n.cursor); if room then n.roomId=room.id end
+            end
+        end
+        local write=not n.camWritten or distance(n.camWritten,n.cursor)>0.05
+        if not write and now-(n.camCheckAt or -math.huge)>=CAMERA_CHECK then
+            n.camCheckAt=now
+            local state=host.cameraState and host.cameraState()
+            local d=state and state.destination
+            if d and math.sqrt((d[1]-n.camWritten[1])^2+(d[3]-n.camWritten[3])^2)>1 then
+                -- Not in the player's control and on the character itself: the game brought its
+                -- camera home, as after a way out that moved the party (2026-12-21: 127 m, the
+                -- old spot written back every half second). The cursor goes there too.
+                if state.inControl==false and math.sqrt((d[1]-a.position[1])^2+(d[3]-a.position[3])^2)<=2 then
+                    recenter(); n.followWalk=nil
+                    diagnose("camera-home-by-game",{destination=d,written=copy(n.camWritten)})
+                else
+                    diagnose("camera-taken",{destination=d,written=copy(n.camWritten),inControl=state.inControl})
+                end
+                write=true
+            end
+        end
+        if write and host.cameraTo(n.cursor) then n.camWritten=copy(n.cursor) end
     end
     local tickBody
     -- The glossary's sound and the graph's key capture, before the world's own tick: both run
@@ -2405,7 +2538,8 @@ function M.new(host,keys,audio,combat,field,minigames)
         -- Enter's use is the character's who was given it: another taken over on the way walked
         -- off and used it.
         if n.useOnArrival and n.useOnArrival.actor~=actor.id then n.useOnArrival=nil end
-        if host.keepNorth then host.keepNorth(n.config.northUp~=false) end
+        -- Following the cursor, the camera faces the way Q and E turned the listener.
+        if host.keepNorth then host.keepNorth(n.config.northUp~=false,follows() and n.facing or 0) end
         if n.minigames and n.enabled and not n.menu then n.minigames.tick(actor,n.keysFor) end
         -- On the pad the layer moves no cursor of its own: the cursor is where the game's camera
         -- looks in its pan mode (left stick click), else the character; the listener faces the
@@ -2545,6 +2679,7 @@ function M.new(host,keys,audio,combat,field,minigames)
                 if n.menu then menuKey(chord,repeated)
                 else
                     local binding=n.keymap[chord]
+                    if binding then n.lastKey=binding.id end
                     if binding and not binding.held and (not repeated or binding.repeatable) then
                         n.action(binding.id); diagnose("command-result",{action=binding.id,chord=chord})
                     elseif binding and binding.held and not repeated then
@@ -2663,7 +2798,12 @@ function M.new(host,keys,audio,combat,field,minigames)
                 end
                 -- On settling, the object under the cursor, only when it changed.
                 local item=cursorItem()
-                if item and item.id~=n.settledId then describe(item) end
+                -- Not the character itself: the cursor rests beside it after every walk it
+                -- followed (heard 2026-12-19: "lenar, north, 0.1 metres" at each nudge). A
+                -- companion the cursor rests on is still named. In a fight resting on the
+                -- character is said: it gives up the planned spot.
+                local quiet=item and n.actor and not n.actor.combat and item.id==n.actor.id
+                if item and item.id~=n.settledId and not quiet then describe(item) end
                 n.settledId=item and item.id
                 -- Resting on the character itself is no place to walk to: the game finds no
                 -- route to the ground it stands on, which was said as "No path to cursor"
@@ -2712,17 +2852,24 @@ function M.new(host,keys,audio,combat,field,minigames)
             n.wasMoving=moved; n.audio.tick(n,now,moved or not not attempting)
             lap("audio")
         elseif not n.sample then n.audio.stop() end
+        cameraTick(now)
+        lap("camera")
     end
     -- For the pad's left stick (a11y-pad onAxis): a walk the mod watches, and stopping it.
     function n.walking() return n.walkWatch~=nil and n.actor~=nil and not n.actor.combat end
+    -- The keyboard's camera is the cursor's (cameraTick): off the character on purpose, so the
+    -- old "camera is far away" warning (a11y-nav cameraTick) keeps quiet.
+    function n.holdsCamera() return follows() and n.camWritten~=nil end
     function n.stopWalk() if n.walking() then stopWalk() end end
     function n.stop()
+        giveCamera()
         release(); dropPadAim(); n.audio.stop(); n.actor=nil; n.menu=nil
         if n.minigames then n.minigames.stop() end
         if host.keepNorth then host.keepNorth(false) end
     end
     function n.status() return {active=n.actor~=nil and n.enabled,keyboard=n.actor~=nil and n.actor.keyboard~=false,cursor=n.cursor and copy(n.cursor),selected=n.selected,
         touched=n.touched,
+        cameraFollows=n.config.cameraFollows,
         facing=n.facing,overlay=n.overlay,items=#n.items,settings=n.menu~=nil,scanAvailable=n.scanAvailable,
         category=categories[n.category].id,subcategory=categories[n.category].subs[n.subcategory],
         audio={walls=n.config.walls,sonar=n.config.sonar,volume=n.config.volume}} end
