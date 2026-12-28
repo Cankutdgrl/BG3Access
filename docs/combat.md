@@ -766,6 +766,17 @@ menu (B + X, Shift+I) aimed at one, and the game then hung in its own update. Un
 WriteHover leaves the controller's `Selection` as it is; whether the pad's X wants the
 selection set instead of the hover is still to hear.
 
+**Two points, not one (2026-12-27).** In a fight in the goblin camp six shots of the party, and
+one dart of a Magic Missile, were spent with neither hit nor miss, each with a fair chance and no
+block said. All flew at targets as low as the shooter or lower. The hover had put the target's
+own place, the floor under its feet, in every position it writes. The game keeps two: the hit's own
+(`CharacterPosition`, `DeadCharacterPosition`, `ItemPosition`), which a spell's target takes as
+the place to fly to (`0x141f714c0`, `0x141c422e0`), and the floor in `Position`, read only when
+nothing is named. The pad's target cycle (`0x141c49310`) fills the first from the target's
+physics body, else the middle of what is seen of it (`0x141c40640`). WriteHover now asks that same
+function, for creatures, corpses and objects alike; a point aimed at, and ActAt, stay as they were.
+The aim log's `aim` and `finish` say where the shot is meant to go and where its flight ends.
+
 ## Using an action (live 2026-11-20)
 
 Installing the client Spell task does not attack: `ActAt` on the aimed imp chose task type 4

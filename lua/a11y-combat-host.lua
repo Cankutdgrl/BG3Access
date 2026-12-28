@@ -1197,7 +1197,8 @@ function M.new()
     -- are three kinds of hit, and a hit of the wrong kind hangs the game.
     -- aimTarget is an entity or a point ({x, y, z}); aimUntil ends a temporary aim (a click
     -- with nothing aimed before).
-    local aimTarget, aimIsPoint, aimUntil, aimSub
+    local aimTarget, aimIsPoint, aimUntil, aimSub, aimNoted
+    local trace
     local function writeAim()
         if not aimTarget then return end
         if aimUntil and h.time() > aimUntil then
@@ -1212,6 +1213,12 @@ function M.new()
         local ok, reason = Ext.Navigation.WriteHover(p, entity)
         -- Inactive picking (a menu over the world) is the game's, not a fault.
         if not ok and reason ~= "picking helper inactive" then error(reason) end
+        -- A target is aimed at on its body, by the game's own point; the fork says when it has
+        -- none and the floor is aimed at, where a shot can end with neither hit nor miss. Once a target.
+        if entity and ok and reason ~= "hover written" and aimNoted ~= entity then
+            aimNoted = entity
+            trace(string.format("aim at %s: %s", entityName(entity), tostring(reason)))
+        end
     end
     -- Until when a fired click still needs the hover (fireOn): a release of the aim asked for
     -- in that time waits for it, as the hover's own end. A readied attack from the bar (the
@@ -1287,7 +1294,7 @@ function M.new()
     -- log group as it appears or changes, with its depth and entry types, to see what an attack
     -- logs. Until 2026-12-09 combat-trace.txt kept the last 400 lines, so a long fight lost its
     -- start (2026-12-01: the party's death in a cave was read from what was left).
-    local function trace(line)
+    function trace(line)
         if _G.Log then _G.Log.channel("combat-trace").line(line) end
     end
     h.trace = trace

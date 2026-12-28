@@ -1610,6 +1610,13 @@ do
     postUpdate()
     check(#hovers == 1 and hovers[1].e == me and hovers[1].p[3] == 3,
         "each frame the fork builds the hover for the aimed entity, at its position (one rule with ActAt)")
+    -- The game's own aim point missing is noted in the trace, once an aim, and the hover stands.
+    local said, writeHover, savedLog = {}, _G.Ext.Navigation.WriteHover, _G.Log
+    _G.Log = { channel = function() return { line = function(line) said[#said + 1] = line end } end }
+    _G.Ext.Navigation.WriteHover = function() return true, "hover written, aimed at the floor: no aim point from the game" end
+    postUpdate(); postUpdate()
+    check(#said == 1 and said[1]:find("aimed at the floor", 1, true), "an aim at the floor is traced once: " .. #said)
+    _G.Ext.Navigation.WriteHover, _G.Log = writeHover, savedLog
     h.aimPoint({ 4, 5, 6 }); postUpdate()
     check(hovers[2].e == nil and hovers[2].p[1] == 4, "a point is aimed with no entity")
     -- On the pad, a d-pad target said (h.aim) leaves the flick cell's point aimed.
