@@ -1083,6 +1083,11 @@ both sums and the prices again. A screen whose title carries such lines also giv
 mode, the rest's name, the victim's, the quest's, "Choose a reaction"). A new `titleScope`
 (another reaction's event, another reason the map refuses travel) is said whole again.
 
+A page the game changes in several steps after one press also sets `saidOncePerPress` (the
+keyboard's trade: a sale rebuilds its lists up to three times within 0.3 s). The press is
+answered once; a later step that leaves the cursor's row and the `shortTitle` as they were is
+silent, and only puts the game's hover back. Trace: `settling`.
+
 - Trade: mode, party gold, trader's gold and prices open the window; the trader's gold heads
   the trader's goods, the party's gold each member's goods, an offer's gold its offer. A sum that
   is 0 as the window opens is left out of the opening, on the pad too: the game fills the two sums

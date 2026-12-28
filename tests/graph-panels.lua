@@ -871,6 +871,46 @@ do
     tradeModel.props.TraderInventory = slots({}); tradeModel.props.TradePartyGold = 90; tick(); tick()
     check(not saidSince(mark, "Party gold") and not saidSince(mark, "Prices"),
         "a buy does not say the gold and the prices again: " .. tostring(said[#said]))
+    -- A sale the game settles in steps (log of 2026-12-28, 532787.843 to 532788.082: the lists
+    -- rebuilt three times under one press, the cursor on the same row, its place 80 and then 81).
+    do
+        local more = {}
+        for i = 1, 4 do more[i] = item("Ware " .. i, { EntityUUID = "w" .. i, Gold = i }) end
+        local function goods(...) tradeModel.props.TraderInventory = slots({ ... }) end
+        local function count(from, text)
+            local n = 0
+            for i = from + 1, #said do if said[i]:find(text, 1, true) then n = n + 1 end end
+            return n
+        end
+        goods(sword, more[1], more[2]); tick(); tick()
+        while nav.status().focus ~= "trader/sw" do press("HOME") end
+        local performed = {}
+        local perform = Host.perform
+        Host.perform = function(context, key, action, ...)
+            performed[#performed + 1] = action .. " " .. key
+            if action == "activate" then return true end
+            return perform(context, key, action, ...)
+        end
+        mark = #said
+        press("RETURN")
+        goods(sword, more[1]); tick()
+        check(count(mark, "Longsword") == 1 and saidSince(mark, "Trade mode"), "the press is answered: " .. table.concat(said, " / ", mark + 1))
+        performed = {}
+        goods(sword, more[1], more[3]); tick(); goods(sword, more[1], more[3], more[4]); tick(); tick()
+        check(count(mark, "Longsword") == 1 and count(mark, "Trade mode") == 1,
+            "and the steps after it are silent: " .. table.concat(said, " / ", mark + 1))
+        check(table.concat(performed, ","):find("focus trader/sw", 1, true), "the game's hover is put back on the row each time")
+        sword.props.Gold = 25; tick(); tick()
+        check(count(mark, "25 gold") == 1, "a row that did change is said: " .. tostring(said[#said]))
+        mark = #said
+        tradeModel.props.Mode = "Barter"; tick(); tick()
+        check(saidSince(mark, "Barter mode"), "so is another mode: " .. tostring(said[#said]))
+        tradeModel.props.Mode = "Trade"; tick(); tick()
+        mark = #said
+        press("RETURN"); goods(sword); tick(); tick()
+        check(count(mark, "Longsword") == 1, "and the next press is answered again: " .. table.concat(said, " / ", mark + 1))
+        Host.perform, sword.props.Gold = perform, 30
+    end
     canvas.children = { hotbar }; tick(); tick()
     -- Camp: a supply chosen says the rest's name again, not the count in the title.
     canvas.children = { hotbar, campWidget }; tick(); tick()

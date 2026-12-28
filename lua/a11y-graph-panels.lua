@@ -292,7 +292,7 @@ function M.new(ui)
         snapshot.title = follow and ui.sentences({ modeLabel, openingParty, openingTrader, prices })
             or ui.sentences({ modeLabel, traderTitle, openingParty, prices })
         -- After a buy or a sale only the mode is said again; the new sums are in the headings.
-        if not follow then snapshot.shortTitle = modeLabel end
+        if not follow then snapshot.shortTitle, snapshot.saidOncePerPress = modeLabel, true end
         -- The price the trade asks (TradePrice, with the trader's modifier) where the game gives it.
         -- A pile of gold is said by its amount alone: its count is its worth, and "Gold, quantity
         -- 720, 720 gold" said it twice (heard 2026-12-18). The pile is the game's OBJ_GoldPile
