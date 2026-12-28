@@ -5,6 +5,7 @@ local K = assert(loadfile(root .. "/lua/a11y-graph.lua"))()
 Tooltips = assert(loadfile(root .. "/lua/a11y-tooltips.lua"))()
 TooltipSource = assert(loadfile(root .. "/lua/a11y-tooltip-source.lua"))()
 ReactionGraph = assert(loadfile(root .. "/lua/a11y-graph-reaction.lua"))()
+InventoryGraph = assert(loadfile(root .. "/lua/a11y-graph-inventory.lua"))()
 PanelsGraph = assert(loadfile(root .. "/lua/a11y-graph-panels.lua"))()
 local Host = assert(loadfile(root .. "/lua/a11y-graph-host.lua"))()
 local checks, serial = 0, 0
@@ -87,6 +88,8 @@ do
     check(stops.choices and not stops.event and not stops.actions, "the keyboard prompt is one stop, with no Tab between choosing and confirming")
 end
 check(labels(s):find("Imp attacks Shadowheart: 14 to hit.", 1, true) == 1, "the event's own sentence comes first")
+check(Host.stillOpen(s.widgetId) and Host.screenUp() and not Host.stillOpen(tostring(shadowheart)) and not Host.stillOpen(nil),
+    "a screen names its widget, and the host says whether the game still shows it")
 local shieldKey, rebukeKey = "react/1/1/Shield", "react/1/1/Rebuke"
 check(entry(s, shieldKey).label == "Shadowheart: Shield" and entry(s, shieldKey).value == "1st level slot",
     "a reaction names who reacts, with what, and its cost")
@@ -158,6 +161,64 @@ check(s.title:find("Party gold: 120", 1, true) and s.title:find("Prices: 110%", 
     "gold and the price modifier are said as the window opens, and are no stop of text: " .. tostring(s.title))
 check(entry(s, "party/1/po").label == "Potion of Healing, quantity 2, 50 gold" and s.stopTitles["party/1"] == "Tav, Party gold: 120",
     "each party member's goods are their own stop")
+-- The refresh rule on a page that says nothing of how it changes (a11y-graph-host, kept): paced
+-- by what a read costs, read whole on a press, and on every scan while it changes by itself.
+do
+    local now, micro, cost, whole = 10000, 0, 38, 0
+    local savedTime, savedUtils, savedRead = Host.time, Ext.Utils, Ext.Graph.Read
+    Host.time = function() return now end
+    Ext.Utils = { MicrosecTime = function() return micro end }
+    Ext.Graph.Read = function(o, name)
+        if o == tradeModel and name == "Mode" then whole = whole + 1; micro = micro + cost * 1000 end
+        return savedRead(o, name)
+    end
+    -- Whole reads over a number of scans, 100 ms apart; each: what happens before a scan.
+    local function scans(count, each)
+        local before = whole
+        for i = 1, count do now = now + 100; if each then each(i) end; assert(Host.snapshot()) end
+        return whole - before
+    end
+    scans(20)
+    local quiet = scans(40)
+    check(quiet == 5, "a trade page of 38 ms a read, nothing pressed, is read every 760 ms: " .. quiet .. " of 40 scans")
+    tradeModel.props.TradePartyGold = 121
+    local heard
+    scans(8, function(i) if Host.snapshot().title:find("121", 1, true) then heard = heard or i end end)
+    check(heard, "a change the page does not announce is found within that time")
+    local n = 121
+    local moving = scans(10, function() n = n + 1; tradeModel.props.TradePartyGold = n end)
+    check(moving >= 9, "while the page changes by itself every scan reads it: " .. moving .. " of 10")
+    tradeModel.props.TradePartyGold = 120
+    scans(20)
+    check(scans(40) <= 6, "and once it stands still it is paced again")
+    whole = 0; now = now + 10; Host.inputSeen(now); assert(Host.snapshot())
+    check(whole == 1, "a press reads the page whole at once")
+    local after = scans(4)
+    check(after == 2 or after == 3, "while the game answers the press it is read every 150 ms or so: " .. after .. " of 4")
+    local held = scans(5, function() Host.inputSeen(now) end)
+    check(held == 5, "and every further press reads it whole: " .. held)
+    -- What the key does comes after the key's own read: the scan the navigator makes at once finds it.
+    now = now + 1000; assert(Host.snapshot())
+    now = now + 16; Host.inputSeen(now); local open = assert(Host.snapshot())
+    Host.perform(open.context, "party/1/po", "activate")
+    tradeModel.props.TradePartyGold = 119; now = now + 16
+    check(assert(Host.snapshot()).title:find("119", 1, true), "right after an action the page is read as the action left it")
+    tradeModel.props.TradePartyGold = 120
+    -- Nobody has any gold: the page is waited for once, and not again at every paced read.
+    local traderGold = tradeModel.props.TraderInventoryGold
+    tradeModel.props.TradePartyGold, tradeModel.props.TraderInventoryGold = 0, 0
+    local gone = 0
+    for i = 1, 60 do now = now + 100; if not Host.snapshot() then gone = gone + 1 end end
+    check(gone == 0, "a trade with no gold on either side stays open: gone in " .. gone .. " of 60 scans")
+    tradeModel.props.TradePartyGold, tradeModel.props.TraderInventoryGold = 120, traderGold
+    scans(20)
+    cost = 1600; scans(1, function() Host.inputSeen(now) end); cost = 38
+    scans(20)
+    check(scans(40) <= 6, "one read the game held up does not change the pace")
+    cost = 3; scans(20)
+    check(scans(10) == 10, "a light page is read on every scan")
+    Host.time, Ext.Utils, Ext.Graph.Read = savedTime, savedUtils, savedRead
+end
 -- The game's model for a member (CharacterSheetTemplates_k): the name on OwnerObject, the goods
 -- in TradeInventories, merged; Name and Inventory are not there (heard 2026-12-18: every member
 -- "Party", "Empty").
@@ -429,25 +490,39 @@ local mapWidget = node("ls.UIWidget", { Name = "JournalMap", ContextName = "Jour
 loca.h6fefa28bg2149g4cacga071gd95b236b2d0b = "Close"
 canvas.children = { hotbar, mapWidget }
 s = assert(Host.snapshot())
-check(s.key == "JournalMap" and s.initialKey == "waypoint/grove", "the map opens on the first waypoint it can travel to")
-check(entry(s, "waypoint/grove").label == "Emerald Grove" and s.stopTitles[entry(s, "waypoint/grove").stop] == "Shattered Sanctum region",
-    "waypoints are grouped under their region")
+check(s.key == "JournalMap" and s.initialKey == "map" and entry(s, "map").worldKeys and entry(s, "map").stop == "map",
+    "the map opens on its map cursor, a stop whose keys are the world layer's")
+check(entry(s, "waypoint/grove").label == "Emerald Grove" and entry(s, "waypoint/grove").stop == "waypoints"
+    and entry(s, "waypoint/ruins").stop == "waypoints" and s.regionTitles[entry(s, "waypoint/grove").region] == "Shattered Sanctum region"
+    and s.zoneOnEntry, "the waypoints are one stop, their regions zones inside it")
 check(not entry(s, "waypoint/ruins").enabled, "a waypoint that cannot be used now stays readable")
 check(s.title:find("Wilderness", 1, true) and not entry(s, "zone") and entry(s, "tab/MapButton").selected and entry(s, "tab/QuestsButton").activate,
     "the region is said with the map's name and the journal's other pages are reachable: " .. tostring(s.title))
 check(Host.perform(s.context, "waypoint/grove", "activate") and clicks[#clicks] == "WaypointEntryButton",
     "Enter travels through the waypoint's own button")
-mapModel.props.CurrentPlayer.props.TravelError = "InCombat"
+-- The values and the sentences the page has for them: JournalTemplates.xaml, WaypointErrorMessage.
+Reasons = assert(loadfile(root .. "/lua/a11y-reasons.lua"))()
+loca.h5c1ae8e5g296cg4507g88ebg820ccb9b0192 = "Party members that are in danger cannot fast travel."
+loca.h022192abg6d4cg4233g9f2bg69b1b573de56 = "You cannot fast travel from this area."
+mapModel.props.CurrentPlayer.props.TravelError = "Combat"
 s = assert(Host.snapshot())
 local openContext = s.context
-check(s.title:find("Fast travel is not possible now: InCombat", 1, true) and not entry(s, "travelError"),
+check(s.title:find("Party members that are in danger cannot fast travel.", 1, true) and not s.title:find("Combat", 1, true)
+    and not s.title:find("not possible now", 1, true) and not entry(s, "travelError"),
     "a refused travel says so as the map opens: " .. tostring(s.title))
-check(s.stopTitles[entry(s, "waypoint/grove").stop]:find("Fast travel is not possible now: InCombat", 1, true),
+check(s.stopTitles[entry(s, "waypoint/grove").stop]:find("Party members that are in danger cannot fast travel.", 1, true),
     "and heads the waypoints, where it can be heard again: " .. tostring(s.stopTitles[entry(s, "waypoint/grove").stop]))
-check(s.titleScope == "InCombat" and s.shortTitle == "Map", "another reason is said whole, the same one is not")
-mapModel.props.CurrentPlayer.props.TravelError = "PartyNotTogether"
+check(s.titleScope == "Combat" and s.shortTitle == "Map", "another reason is said whole, the same one is not")
+mapModel.props.CurrentPlayer.props.TravelError = "Location"
 s = assert(Host.snapshot())
-check(s.context ~= openContext and s.titleScope == "PartyNotTogether", "a changed reason changes the screen, so it is said")
+check(s.context ~= openContext and s.titleScope == "Location" and s.title:find("from this area", 1, true), "a changed reason changes the screen, so it is said")
+local printed, print_ = {}, _P
+_P = function(line) printed[#printed + 1] = line end
+mapModel.props.CurrentPlayer.props.TravelError = "SomethingNew"
+s = assert(Host.snapshot()); s = assert(Host.snapshot())
+check(s.title:find("Fast travel is not possible now", 1, true) and not s.title:find("SomethingNew", 1, true) and #printed == 1,
+    "a value the page has no sentence for gets ours, and the value goes to the log, once: " .. tostring(s.title))
+_P = print_
 check(s.back == "button/CloseButton" and not entry(s, "button/CloseButton"), "Escape closes the map, and Close is no entry")
 local mapController = node("ls.UIWidget", { Name = "JournalMap_c", ContextName = "JournalMap" }, {})
 canvas.children = { hotbar, mapController }
@@ -516,6 +591,48 @@ check(not entry(s, "button/CloseButton") and entry(s, "text/1") and entry(s, "te
     "the line before Close stays in the description: " .. tostring(entry(s, "text/1") and entry(s, "text/1").stop))
 canvas.children = {}
 
+-- Examine.xaml: a creature's stats column is the character sheet's template, one row for each
+-- thing it says (heard 2026-12-20: "STR", then "12"); an item's card has its values named.
+do
+    loca.hc410bc67g130dg4ccdgbb36g42bb0a72c08e, loca.hd4969285gc8d8g41afg8e2cg12d5444acbe2 = "Hit Points", "Item Weight"
+    loca.h98a4ccfbg20f4g4294g9bf7g624c95711539 = "Resistances"
+    local function tip() return node("ls.LSTooltip") end
+    local function resistances() return node("Control", { Name = "ResistanceContainer" }, {
+        node("Grid", { Name = "Object", ToolTip = tip(), DataContext = node("ls.VMResistance",
+            { DamageType = "Fire", Full = "Immune", NonMagical = "None", Magical = "None" }) }) }) end
+    local function action(name, says) return node("Rectangle", { Name = "Icon", DataContext = node("ls.VMTooltipBoost", { Name = name }),
+        ToolTip = node("ls.LSTooltip", { Content = says }) }) end
+    local creature = node("Control", { Name = "CharacterInfoPanel" }, {
+        node("TabItem", { Name = "SummaryTab", IsSelected = true }), textBlock("Level 1 Beast"),
+        node("Control", { Name = "HealthText" }, { textBlock("2/2") }),
+        node("Grid", { Name = "root", ToolTip = tip() }, { textBlock("AC"), textBlock("12") }), textBlock("Cat"),
+        node("StackPanel", { Name = "AbilityBlock", ToolTip = tip(), DataContext = node("ls.VMAbility") }, { textBlock("STR"), textBlock("3") }),
+        node("StackPanel", { Name = "AbilityBlock", ToolTip = tip(), DataContext = node("ls.VMAbility") }, { textBlock("DEX"), textBlock("15") }),
+        textBlock("Resistances"), resistances() })
+    local card = node("Grid", { Name = "ItemInfoPanel", Visibility = "Collapsed" }, {
+        node("StackPanel", { Name = "HealthTextStack" }, { textBlock("26", "HealthText"), textBlock("/26", "HealthMaxText") }),
+        textBlock("Iron Gate"), node("StackPanel", { Name = "armorDisplay" }, {
+            node("Grid", { ToolTip = node("ls.LSTooltip", { Content = "Hard to hit." }) }, { textBlock("14") }), textBlock("Armour Class") }),
+        node("StackPanel", { Name = "ActionsPanel" }, { textBlock("Unlocks:"), action("Brace", "Aim."), action("Slash", "Cut.") }),
+        node("StackPanel", { Name = "WeightContainer", ToolTip = tip() }, { textBlock("2.25") }),
+        textBlock("Resistances"), resistances() })
+    canvas.children = { node("ls.UIWidget", { Name = "Examine", ContextName = "Examine" }, { card, button("CloseExamine", nil), creature }) }
+    s = assert(Host.snapshot())
+    check(labels(s) == "Level 1 Beast|Hit Points: 2/2|AC, 12|Cat|STR, 3|DEX, 15|Resistances|Fire, immune",
+        "a creature's sheet names each value on one row: " .. labels(s))
+    creature.props.Visibility, card.props.Visibility = "Collapsed", nil
+    s = assert(Host.snapshot())
+    check(labels(s) == "Hit Points: 26/26|Iron Gate|14 Armour Class|Unlocks: Brace, Slash|Item Weight: 2.25|Resistances|Fire, immune",
+        "an item's sheet names its hit points and weight, and says its resistances: " .. labels(s))
+    local class = Host.tooltip(s.context, "text/3")
+    check(class and class.lines[1].text == "Hard to hit.", "Space on a joined line opens the tooltip that hangs on a piece of it")
+    local unlocks = Host.tooltip(s.context, "text/4")
+    local refs = unlocks and unlocks.lines[1].refs or {}
+    local slash = refs[2] and Host.tooltip(s.context, "text/4", refs[2].target)
+    check(#refs == 2 and slash and slash.lines[1].text == "Cut.", "Space on the actions a weapon unlocks opens each one's card")
+    canvas.children = {}
+end
+
 -- The in-game mod manager: the installed list with its page tabs lent by Home.
 local toggleMod = button("modEnableToggle", nil, { IsChecked = false }, "ls.LSToggleButton")
 local home = node("ls.UIWidget", { Name = "ModBrowserHome", ContextName = "ModBrowserHome" }, { button("BrowseTab", "Browse"), button("InstalledTab", "Installed") })
@@ -563,6 +680,16 @@ check(runs, "every stop of a generic page is one run, so the graph builds")
 check(heading and heading.label == "Type" and heading.stop == "actions" and tag and tag.region == heading.key,
     "a heading joins the buttons after it and starts their region")
 check(entry(s, "text/1").stop == "actions" and entry(s, "text/8").stop == "content", "a line before controls joins them, a line after stays the description")
+-- Its search box (ModBrowser.xaml SearchText) is no field: only the pages that list their fields
+-- take text boxes as fields (review of the multiplayer branch, 2026-12-20).
+browse.children[#browse.children + 1] = node("ls.LSTextBox", { Name = "SearchText", Text = "goblin" })
+s = assert(Host.snapshot())
+do
+    local fields = 0
+    for _, row in ipairs(s.entries) do if row.role == "Edit" or row.key:find("^field/") then fields = fields + 1 end end
+    check(fields == 0 and not labels(s):find("goblin", 1, true), "the mod browser's search box is read as before, no field")
+end
+table.remove(browse.children)
 canvas.children = {}
 
 -- The first start (Mods/MainUI/GUI/Pages, Game.pak 2026-12-04): the licence page, the content
@@ -727,8 +854,371 @@ do
     campModel.props.SelectedSuppliesAmount = 20; tick(); tick()
     check(not saidSince(mark, "Long rest. Supplies chosen"), "a supply chosen does not say the opening again: " .. tostring(said[#said]))
     canvas.children = {}; tick(); tick()
+
+    -- Keyboard Combine: the game's collection has one slot even while its value is nil.
+    local shaft = item("Shaft", { EntityUUID = "shaft" })
+    local head = item("Head", { EntityUUID = "head", Description = "A broken spear head." })
+    local inventory = slots({ shaft, head })
+    local player = node("Player", { SelectedCharacter = node("Character", { Inventory = inventory }) })
+    local ingredients = setmetatable({}, { __len = function() return 1 end })
+    local combineButton = button("CombineButton", "Combine", { IsEnabled = false })
+    local command = node("ls.DelegateCommand")
+    function command:CanExecute(value) return value == head end
+    local requested
+    function command:Execute(value) requested = value end
+    local function confirmSelection()
+        ingredients[1] = not ingredients[1] and requested or nil
+        combineButton.props.IsEnabled = ingredients[1] ~= nil
+        requested = nil
+        tick()
+    end
+    local model = node("ls.DCCombine", { BaseItem = shaft, Ingredients = ingredients,
+        CurrentPlayer = player, ToggleItemCommand = command })
+    canvas.children = { hotbar, node("ls.UIWidget", { Name = "Combine", ContextName = "Combine", DataContext = model },
+        { combineButton, button("CloseButton") }) }
+    tick(); tick()
+    check(nav.status().focus == "slot/2" and saidSince(0, "Slot 1 of 2, Shaft") and saidSince(0, "Slot 2 of 2, Empty"),
+        "Combine opens on the empty ingredient and reads both slots")
+    press("RETURN")
+    check(nav.status().focus == "item/head" and not ingredients[1], "the inventory picker excludes the base item")
+    press("ESCAPE")
+    check(nav.status().focus == "slot/2" and not ingredients[1], "Escape closes only the picker")
+    press("RETURN")
+    local before = #said
+    press("RETURN")
+    check(requested == head and not ingredients[1] and not saidSince(before, "Combine available"),
+        "the keyboard waits for the game to fill the slot")
+    confirmSelection()
+    check(ingredients[1] == head and nav.status().focus == "slot/2" and saidSince(before, "Combine available"),
+        "Enter fills the slot and reads readiness from the game")
+    press("BACKSPACE")
+    confirmSelection()
+    check(not ingredients[1] and not combineButton.props.IsEnabled, "Backspace clears the ingredient")
+    press("RETURN"); press("RETURN"); confirmSelection(); press("TAB")
+    check(nav.status().focus == "button/CombineButton" and saidSince(before, "Combine, Shaft, Head"),
+        "Tab reads the ingredients on the action")
+    combineButton.click = function()
+        model.props.CurrentState = "Working"
+        combineButton.props.IsEnabled = false
+    end
+    mark = #said
+    press("RETURN")
+    model.props.CurrentState = "Success"
+    model.props.ResultItem = item("Vision of the Absolute")
+    tick(); tick()
+    check(clicks[#clicks] == "CombineButton" and #said == mark + 1 and said[#said] == "Vision of the Absolute",
+        "Combine announces only the result after activation: " .. table.concat(said, " | ", mark + 1))
+    press("TAB"); press("UP")
+    check(saidSince(mark + 1, "Slot 1 of 2, Shaft"), "the player can still review the slots")
+    press("ESCAPE")
+    check(clicks[#clicks] == "CloseButton", "Escape closes the game panel")
+    canvas.children = {}; tick(); tick()
     for k, v in pairs(saved) do Host[k] = v end
 end
 
+-- Multiplayer (2026-12-19): the lobby and the character assignment are read from their models,
+-- on the keyboard page and on the pad twin; the server list is a generic page with a ListView
+-- and a text box. From the Patch 8 hotfix 10 XAML; nothing here ran in the game.
+do
+    local readyCommand, inviteCommand, kickCommand = node("Cmd"), node("Cmd"), node("Cmd")
+    local me = node("VMPlayer", { Name = "Fabian", IsLocalPLayer = true })
+    local alex = node("VMPlayer", { Name = "Alex" })
+    local hostSlot = node("VMSlot", { SlotIndex = 1, State = "Taken", IsHost = true, IsReady = false, Player = me })
+    local guestSlot = node("VMSlot", { SlotIndex = 2, State = "Taken", IsReady = true, Player = alex })
+    local openSlot = node("VMSlot", { SlotIndex = 3, State = "Open" })
+    local difficulty = node("VMOption", { Text = "Difficulty", ComboItems = { node("I"), node("I"), node("I") },
+        SelectedItem = node("I", { Name = "Balanced" }), Enabled = true })
+    local combo = node("ls.LSComboBox", { Name = "comboBox", Text = "Balanced", SelectedIndex = 1, DataContext = difficulty })
+    local model = node("VMLobby", { LobbyTitle = "Fabian's game", IsHost = true, PlayerSlots = { hostSlot, guestSlot, openSlot },
+        ReadyPressed = readyCommand, InvitePlayer = inviteCommand, KickPlayer = kickCommand, DirectConnectionID = "ABC-123" })
+    local function slotTemplate(slot)
+        return node("Grid", { DataContext = slot }, {
+            button("emptyIcon", nil, { DataContext = slot, Command = inviteCommand }),
+            button(nil, "Ready", { DataContext = slot, CommandParameter = slot.props.SlotIndex }),
+            button("btnKick", nil, { DataContext = slot, Command = kickCommand, CommandParameter = slot.props.SlotIndex }) })
+    end
+    local lobbyPage = node("ls.UIWidget", { Name = "Lobby", ContextName = "Lobby", DataContext = model }, {
+        node("ItemsControl", { Name = "PlayerSlotsSection" }, { slotTemplate(hostSlot), slotTemplate(guestSlot), slotTemplate(openSlot) }),
+        node("ListBox", { Name = "LobbyOptions", DataContext = model }, {
+            node("ListBoxItem", { DataContext = difficulty }, { textBlock("Difficulty", "label"), combo }) }),
+        button("BackBtn", "Main menu"), button("OptionsBtn", "Settings") })
+    canvas.children = { hotbar, lobbyPage }
+    s = assert(Host.snapshot())
+    check(s.title == "Fabian's game" and entry(s, "slot/1").label == "Player 1: Fabian, host, you, not ready"
+        and entry(s, "slot/2").label == "Player 2: Alex, ready" and entry(s, "slot/3").label == "Player 3: open, Invite",
+        "each player slot says who sits there, host, you and ready: " .. labels(s))
+    check(entry(s, "slot/3").activate and not entry(s, "slot/3/invite") and not entry(s, "slot/1").activate,
+        "an open slot is its invite, one stop; a taken one is not")
+    check(entry(s, "slot/1/ready") and not entry(s, "slot/2/ready"), "only the player's own slot has the ready button")
+    check(entry(s, "slot/2/kick") and entry(s, "slot/2/kick").label == "Kick Alex" and not entry(s, "slot/1/kick"),
+        "the host may kick a guest, never the host")
+    check(Host.perform(s.context, "slot/3", "activate") and clicks[#clicks] == "emptyIcon", "Enter on an open slot runs the game's invite")
+    -- A guest's lobby: the game greys the invite icon out (Lobby.xaml), and so does the slot
+    -- (review of the multiplayer branch, 2026-12-20).
+    do
+        local icon = lobbyPage.children[1].children[3].children[1]
+        icon.props.IsEnabled = false
+        s = assert(Host.snapshot())
+        check(entry(s, "slot/3").enabled == false and not Host.perform(s.context, "slot/3", "activate"),
+            "an invite the game greys out is unavailable, not pressed")
+        icon.props.IsEnabled = nil
+        s = assert(Host.snapshot())
+    end
+    local option = entry(s, "option/" .. tostring(difficulty))
+    check(option and option.role == "ComboBox" and option.value == "Balanced" and option.label == "Difficulty",
+        "a session setting is a list with its value")
+    check(Host.perform(s.context, option.key, "adjust", 1) and combo.props.SelectedIndex == 2, "right steps the setting through the game's box")
+    check(entry(s, "code") and entry(s, "code").value == "ABC-123", "the direct-connection code is said")
+    check(s.back == "button/BackBtn" and entry(s, "button/OptionsBtn"), "the page's buttons are actions, Back is Escape")
+
+    -- The pad twin: the game's focus on a slot's portrait, its prompts acting on it.
+    local portrait = node("Control", { Name = "PlayerImage", DataContext = guestSlot })
+    local padLobby = node("ls.UIWidget", { Name = "Lobby_c", ContextName = "Lobby", DataContext = model, FocusedElement = portrait }, {
+        node("ItemsControl", { Name = "Slots" }, { node("Grid", { DataContext = hostSlot }, { node("Control", { Name = "PlayerImage", DataContext = hostSlot }) }),
+            node("Grid", { DataContext = guestSlot }, { portrait }) }),
+        button("InviteBtn", "Invite", { BoundEvent = "UICreate" }), button("BackCancelBtn", "Back", { BoundEvent = "UICancel" }) })
+    canvas.children = { hotbar, padLobby }
+    s = assert(Host.snapshot())
+    check(entry(s, "slot/2") and s.focusKey == "slot/2", "on the pad the game's focus on a slot is that slot: " .. tostring(s.focusKey))
+    check(entry(s, "button/InviteBtn") and not (entry(s, "slot/3") or {}).activate, "on the pad the prompts are listed, not the keyboard's buttons")
+    check(not Host.perform(s.context, "button/InviteBtn", "activate"), "the graph presses nothing on the pad")
+
+    -- Character assignment: each player with the characters they play, moved by the arrows.
+    local tav, gale = node("VMCharacter", { Name = "Tav" }), node("VMCharacter", { Name = "Gale" })
+    local tavSlot, galeSlot = node("VMAssigned", { Character = tav }), node("VMAssigned", { Character = gale })
+    -- As CharacterAssign.xaml binds them: the slot says HasPlayer and IsCurrentPlayer; its player
+    -- carries no IsLocalPlayer, and an empty column may still hold a player with no name.
+    local meHere, alexHere = node("VMPlayer", { Name = "Fabian" }), node("VMPlayer", { Name = "Alex" })
+    local mine = node("VMCharacterAssignPlayerSlot", { SlotIndex = 1, Player = meHere, HasPlayer = true, IsCurrentPlayer = true,
+        IsHost = true, AssignedCharacters = { tavSlot, galeSlot } })
+    local theirs = node("VMCharacterAssignPlayerSlot", { SlotIndex = 2, Player = alexHere, HasPlayer = true, IsCurrentPlayer = false,
+        AssignedCharacters = {} })
+    local empty = node("VMCharacterAssignPlayerSlot", { SlotIndex = 3, Player = node("VMPlayer", { Name = "" }), HasPlayer = false,
+        IsCurrentPlayer = false, AssignedCharacters = {} })
+    local assignModel = node("VMAssign", { IsHost = true, PlayerSlots = { mine, theirs, empty }, InvitePlayer = inviteCommand, KickPlayer = kickCommand })
+    local function character(assigned)
+        return node("Grid", { DataContext = assigned }, { button("BtnMoveLeft", nil, { DataContext = assigned, IsEnabled = false }),
+            button("BtnMoveRight", nil, { DataContext = assigned }) })
+    end
+    local assignPage = node("ls.UIWidget", { Name = "CharacterAssign", ContextName = "CharacterAssign", DataContext = assignModel }, {
+        node("ItemsControl", { Name = "PlayerSlots" }, {
+            node("Grid", { DataContext = mine }, { character(tavSlot), character(galeSlot) }),
+            node("Grid", { DataContext = theirs }, { button("btnKick", nil, { DataContext = theirs, Command = kickCommand }) }),
+            node("Grid", { DataContext = empty }, { button("btnInvite", nil, { DataContext = empty, Command = inviteCommand }) }) }),
+        button("MPApplyBtn", "Apply"), button("MPResetBtn", "Reset"), button("MPCancelBtn", "Cancel") })
+    canvas.children = { hotbar, assignPage }
+    s = assert(Host.snapshot())
+    check(entry(s, "char/1/1").label == "Tav" and entry(s, "char/1/2").label == "Gale", "each player's characters are listed under them: " .. labels(s))
+    check(entry(s, "slot/1").label == "Player 1: Fabian, host, you" and entry(s, "slot/2").label == "Player 2: Alex"
+        and entry(s, "slot/3").label == "Player 3: open, Invite",
+        "your column says you by the slot's IsCurrentPlayer, an empty one by HasPlayer: " .. labels(s))
+    check(entry(s, "char/1/1/right") and not entry(s, "char/1/1/left"), "only the arrows the game allows are offered")
+    check(entry(s, "char/1/1/right").label == "Give Tav to the player after", "an arrow says where the character goes")
+    check(entry(s, "slot/2/kick") and entry(s, "slot/3").activate and entry(s, "slot/3").label:find("Invite", 1, true)
+        and not entry(s, "slot/1/kick"), "kick a guest; an empty column is its invite")
+    check(Host.perform(s.context, "char/1/1/right", "activate") and clicks[#clicks] == "BtnMoveRight", "the arrow is the game's own button")
+    do
+        local invite = assignPage.children[1].children[3].children[1]
+        invite.props.IsEnabled = false
+        s = assert(Host.snapshot())
+        check(entry(s, "slot/3").enabled == false and not Host.perform(s.context, "slot/3", "activate"),
+            "a guest's invite on the character assignment is unavailable, as the game greys it out")
+        invite.props.IsEnabled = nil
+        s = assert(Host.snapshot())
+    end
+    check(s.back == "button/MPCancelBtn" and entry(s, "button/MPApplyBtn"), "Apply is an action, Escape is Cancel")
+
+    -- The server list: a ListView of games and the direct-connection box.
+    local game = node("ListViewItem", { DataContext = node("VMLobbyEntry") }, { textBlock("Alex's game"), textBlock("2/4") })
+    -- The box's template holds its Paste button (LobbyBrowser.xaml CopyPasteId, an icon alone).
+    loca.h1d83b83bgc793g4f82gbb5ege61c6fb28475 = "Paste Code"
+    local paste = button("CopyPasteId", nil, { Command = node("Cmd") })
+    local field = node("ls.LSTextBox", { Name = "DirectConnectId", Text = "" },
+        { node("Grid", {}, { node("ScrollViewer", { Name = "PART_ContentHost" }), paste }) })
+    local refresh = button("RefreshButton", nil, { ToolTip = node("ls.LSTooltip", { Content = "Refresh list" }) })
+    local browser = node("ls.UIWidget", { Name = "LobbyBrowser", ContextName = "LobbyBrowser" }, {
+        node("ListView", { Name = "MainList" }, { game }), field, refresh, button("ConnectBtn", "Connect"), button("CloseButton", "Close") })
+    canvas.children = { hotbar, browser }
+    s = assert(Host.snapshot())
+    local row
+    for _, e in ipairs(s.entries) do if e.label == "Alex's game, 2/4" then row = e end end
+    check(row and row.activate, "a game in the server list is a row, chosen as a click chooses it: " .. labels(s))
+    local edit = entry(s, "field/DirectConnectId")
+    check(edit and edit.role == "Edit" and edit.nativeEdit and edit.label == "Direct connection address or code",
+        "the direct-connection box is a text field typed into")
+    do
+        local at
+        for i, e in ipairs(s.entries) do if e.key == "field/DirectConnectId" then at = i end end
+        local after = at and s.entries[at + 1]
+        check(after and after.key == "button/CopyPasteId" and after.label == "Paste Code" and after.activate
+            and after.stop ~= edit.stop, "the box's Paste follows the field, in a stop of its own: " .. labels(s))
+        check(Host.perform(s.context, "button/CopyPasteId", "activate") and clicks[#clicks] == "CopyPasteId",
+            "Enter on Paste presses the game's button")
+    end
+    -- A letter typed is no new screen (review of the multiplayer branch, 2026-12-20): the context
+    -- stays, and the field's value is read again where it stands.
+    do
+        local before = s.context
+        field.props.Text = "ABC"
+        s = assert(Host.snapshot())
+        check(s.context == before and entry(s, "field/DirectConnectId").value == "ABC",
+            "typing into a field keeps the screen and updates the field's value")
+        field.props.Text = ""
+        s = assert(Host.snapshot())
+    end
+    check(entry(s, "button/RefreshButton") and entry(s, "button/RefreshButton").label == "Refresh list",
+        "an icon button is named by its tooltip")
+
+    -- The Larian account: only the step shown is read; a password is never said.
+    loca.h433ee9f9g56fcg4107g8612gf3711bcad6cb = "I accept the terms of service"
+    local chooseStep = node("Grid", { Name = "ScreenContainer", Visibility = "Collapsed" }, {
+        button("CreateAccountBtn", "Create an account", { IsChecked = true }, "ls.LSRadioButton") })
+    local password = node("ls.LSPasswordBox", { Name = "ConfirmPasswordEdit", Text = "hunter2" })
+    local createStep = node("Grid", { Name = "ScreenContainer" }, {
+        textBlock("Account name"), node("ls.LSTextBox", { Name = "UsernameEdit", Text = "Fabian" }),
+        textBlock("Confirm password"), password,
+        node("ls.LSCheckBox", { Name = "TermsCheck", IsChecked = false }),
+        button("BackBtn", "Back"), button("CreateAccountBtn", "Create account") })
+    local signUp = node("ls.UIWidget", { Name = "SignUp", ContextName = "SignUp" }, { chooseStep, createStep })
+    canvas.children = { hotbar, signUp }
+    s = assert(Host.snapshot())
+    check(not labels(s):find("Create an account", 1, true), "a hidden step of the sign-up is not read: " .. labels(s))
+    local name = entry(s, "field/UsernameEdit")
+    check(name and name.label == "Account name" and name.value == "Fabian", "a text field is named by the line before it")
+    check(name.stop ~= entry(s, "field/ConfirmPasswordEdit").stop,
+        "each field is a group of its own, so Tab reaches every one (a field keeps every other key)")
+    local heading = 0
+    for _, e in ipairs(s.entries) do if e.role == "Text" and e.label == "Account name" then heading = heading + 1 end end
+    check(heading == 0, "the line that names a field is not read again before it")
+    local secret = entry(s, "field/ConfirmPasswordEdit")
+    check(secret and secret.role == "Edit" and secret.value == nil and not labels(s):find("hunter2", 1, true),
+        "a password field is a field, and what is in it is never said")
+    -- Space on it (review of the multiplayer branch, 2026-12-20): the card titled the password, and
+    -- every spoken line is logged. Now the box's Text is never asked for, nothing inside the box is
+    -- walked, and nothing the layer prints, traces, writes or journals carries the password.
+    do
+        local out = {}
+        local function keep(...) for i = 1, select("#", ...) do out[#out + 1] = tostring((select(i, ...))) end end
+        local saved = { Host.log, Host.trace, Host.speak, Host.blackbox, Host.recordGap, Host.playtest, print, _P, Ext.Utils, Ext.IO }
+        Host.log, Host.trace, Host.speak, Host.playtest = keep, keep, keep, keep
+        Host.blackbox = function(kind, detail)
+            keep(kind); for k, v in pairs(type(detail) == "table" and detail or {}) do keep(k, v) end
+        end
+        Host.recordGap = keep
+        print, _P = keep, keep
+        Ext.Utils = setmetatable({ Print = keep, PrintError = keep, PrintWarning = keep },
+            { __index = function(_, k) return saved[9] and saved[9][k] end })
+        Ext.IO = { SaveFile = keep, LoadFile = function() return nil end }
+        local asked, inside = 0, 0
+        local readGraph = Ext.Graph.Read
+        Ext.Graph.Read = function(o, name)
+            if o == password and (name == "Text" or name == "Password") then asked = asked + 1 end
+            return readGraph(o, name)
+        end
+        local readChildren = Ext.Graph.Children
+        Ext.Graph.Children = function(o)
+            if o == password then inside = inside + 1 end
+            return readChildren(o)
+        end
+        password.children = { node("ScrollViewer", { Name = "PART_ContentHost" }, { textBlock("hunter2") }) }
+        local hint = node("ls.LSTooltip", { Name = "PasswordEditToolTip", IsOpen = true, PlacementTarget = password },
+            { textBlock("At least eight letters") })
+        password.props.ToolTip = hint
+        s = assert(Host.snapshot())
+        local card = Host.tooltip(s.context, "field/ConfirmPasswordEdit")
+        local said = { labels(s) }
+        for _, e in ipairs(s.entries) do said[#said + 1] = tostring(e.value) end
+        for k, v in pairs(s.stopTitles or {}) do said[#said + 1] = tostring(k) .. tostring(v) end
+        said[#said + 1] = tostring(s.title) .. tostring(s.context)
+        if card then
+            said[#said + 1] = tostring(card.title)
+            for _, line in ipairs(card.lines) do said[#said + 1] = line.text end
+        end
+        Host.log, Host.trace, Host.speak, Host.blackbox, Host.recordGap, Host.playtest, print, _P, Ext.Utils, Ext.IO =
+            table.unpack(saved, 1, 10)
+        Ext.Graph.Read, Ext.Graph.Children = readGraph, readChildren
+        password.props.ToolTip, password.children = nil, {}
+        check(card and card.title == "Confirm password" and card.lines[1] and card.lines[1].text == "At least eight letters",
+            "Space on a password field reads its card under the field's name: " .. tostring(card and card.title))
+        check(asked == 0 and inside == 0, "the password box's text is never asked for, nor what it draws inside")
+        check(not table.concat(said, "|"):find("hunter2", 1, true), "no row, value, title or card carries the password")
+        check(#out > 0 and not table.concat(out, "|"):find("hunter2", 1, true),
+            "nothing printed, traced, journalled or written carries the password")
+        -- The old layer's console probes (a11y-menu props, realType) print and write what they read.
+        local savedP = _P
+        _P = function() end
+        local legacy = assert(loadfile(root .. "/lua/a11y-menu.lua"))()
+        _P = savedP
+        local box = { ToString = function() return "ls.LSPasswordBox: hunter2" end,
+            GetAllProperties = function() return { Name = "PasswordEdit", Text = "hunter2", Password = "hunter2" } end }
+        local p = legacy.props(box)
+        check(p.Name == "PasswordEdit" and p.Text == nil and p.Password == nil and legacy.realType(box) == "ls.LSPasswordBox",
+            "the old probes never take a password box's letters: " .. legacy.realType(box))
+    end
+    -- What is typed into the account's fields is spoken, but the speech log writes it out
+    -- (review of #11, 2026-12-21: the e-mail, the name and the mailed code reached the log).
+    do
+        local logged, spoken = {}, {}
+        local savedA11y, savedUtils, savedSpeech, savedP = _G.A11y, Ext.Utils, Ext.Speech, _P
+        _P = function() end
+        Ext.Utils = setmetatable({ Print = function(line) logged[#logged + 1] = line end, PrintError = function() end },
+            { __index = function(_, k) return savedUtils and savedUtils[k] end })
+        Ext.Speech = { Speak = function(text) spoken[#spoken + 1] = text; return true end }
+        _G.A11y = assert(loadfile(root .. "/lua/a11y-menu.lua"))()
+        _P = savedP
+        s = assert(Host.snapshot())
+        _G.A11y.say("Account name, " .. entry(s, "field/UsernameEdit").value, true)
+        _G.A11y, Ext.Utils, Ext.Speech = savedA11y, savedUtils, savedSpeech
+        check(spoken[1] == "Account name, Fabian", "the account's name is spoken: " .. tostring(spoken[1]))
+        check(logged[1] and logged[1]:find("Account name, [typed text]", 1, true) and not logged[1]:find("Fabian", 1, true),
+            "and kept out of the speech log: " .. tostring(logged[1]))
+    end
+    local terms = entry(s, "button/TermsCheck")
+    check(terms and terms.label == "I accept the terms of service" and terms.role == "TickBox" and terms.value == false,
+        "the terms box is named by the game's caption beside it")
+    check(s.back == "button/BackBtn", "Back is Escape")
+    chooseStep.props.Visibility, createStep.props.Visibility = "Visible", "Collapsed"
+    s = assert(Host.snapshot())
+    local create = entry(s, "button/CreateAccountBtn")
+    check(create and create.role == "TickBox" and create.value == true, "a radio button says it is the one chosen")
+
+    -- Reporting a player: the reasons as radio buttons, the summary as a field.
+    local reason = node("RadioButton", { Name = "ReasonEntry", IsChecked = false }, { textBlock("Cheating") })
+    local report = node("ls.UIWidget", { Name = "Report", ContextName = "ReportContext" }, {
+        textBlock("Report Alex"), node("ItemsControl", { Name = "ReasonsList" }, { reason }),
+        node("ls.LSTextBox", { Name = "Summary", Text = "" }), button("SubmitButton", "Submit"), button("CloseButton", "Cancel") })
+    canvas.children = { hotbar, report }
+    s = assert(Host.snapshot())
+    local cheat = entry(s, "button/ReasonEntry")
+    check(cheat and cheat.label == "Cheating" and cheat.role == "TickBox", "a report's reason is a choice: " .. labels(s))
+    check(entry(s, "field/Summary") and entry(s, "field/Summary").label == "What happened", "the summary box is named")
+    check(s.back == "button/CloseButton" and entry(s, "button/SubmitButton"), "Submit is an action, Escape is Cancel")
+    check(Host.perform(s.context, "button/ReasonEntry", "activate") and clicks[#clicks] == "ReasonEntry", "Enter chooses the reason")
+    canvas.children = {}
+end
+
 -- @next-panel
+-- The shared finder of named controls (a11y-graph-host H.named): a list's row is looked at, not into,
+-- a button after the lists is found, and the walk ends with the last name.
+do
+    local cells = {}
+    for i = 1, 60 do cells[i] = node("ListBoxItem", { Name = i == 1 and "ClassTab" or nil }, { node("Border", {}, { button("InCell", "x") }) }) end
+    local after = button("CloseButton", "Close")
+    local tail = node("Grid", {}, { node("Grid", {}, { textBlock("never needed") }) })
+    local page = node("Grid", {}, { node("ls.LSListBox", { Name = "Bag" }, cells), after, tail })
+    local savedChildren, opened = Ext.Graph.Children, {}
+    function Ext.Graph.Children(o) opened[o] = true; return savedChildren(o) end
+    local found = Host.named(page, { Bag = true, ClassTab = true, CloseButton = true }, 1000, 64)
+    check(found.Bag and found.ClassTab == cells[1] and found.CloseButton == after, "a list, a named row and a button after the list are found")
+    check(not opened[cells[1]] and not opened[cells[60]], "a row is not looked into")
+    check(not opened[tail], "and nothing is opened once every name is found")
+    found = Host.named(page, { CloseButton = true, InCell = true }, 1000, 64)
+    check(found.CloseButton == after and not found.InCell, "a control inside a row is the page's own to find")
+    after.props.Visibility = "Collapsed"
+    check(not Host.named(page, { CloseButton = true }, 1000, 64).CloseButton, "a hidden control is not found")
+    local kept = {}
+    check(not pcall(Host.named, page, { Bag = true, InCell = true }, 10, 64, kept) and kept.Bag,
+        "past the limit the walk raises, and what was found stays with the caller")
+    Ext.Graph.Children = savedChildren
+end
 print(string.format("%d panel graph checks passed", checks))

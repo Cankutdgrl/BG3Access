@@ -4,6 +4,8 @@ local M={channel="A11yWorldSight"}
 local function soft(fn) local ok,value=pcall(fn); if ok then return value end end
 local function copy(p) return p and {p[1],p[2],p[3]} end
 local function distance(a,b) return math.sqrt((a[1]-b[1])^2+(a[2]-b[2])^2+(a[3]-b[3])^2) end
+-- Across the ground, height left out: the camera's reach (a11y-world's leash measures it so).
+local function flat(a,b) return math.sqrt((a[1]-b[1])^2+(a[3]-b[3])^2) end
 local function uuid(e) return soft(function() return tostring(e.Uuid.EntityUuid) end) end
 local function component(e,name) return soft(function() return e[name] end) end
 -- Furniture, lights, set dressing and tableware: what fills a room without being a thing to do
@@ -208,6 +210,13 @@ M.LIFT_LEVERS={
     ["01cbbb30-bd50-4ec3-80a7-a53250e8341d"]={"428c401b-1763-4d2c-bb0d-e1403c4d0464"},
     ["13766b7c-8731-4f82-9d70-4c2c689b1775"]={"428c401b-1763-4d2c-bb0d-e1403c4d0464"},
 }
+-- The entity watches each new host takes (h.facts, below) outlive the host: a layer switched off
+-- (Ctrl+Shift+F11) kept them firing into a host no one held (review of the multiplayer branch,
+-- 2026-12-20). The off switch drops them; the next host takes them again.
+function M.unwatch()
+    if M.factWatch then for _,sub in ipairs(M.factWatch) do soft(function() Ext.Entity.Unsubscribe(sub) end) end end
+    M.factWatch=nil
+end
 function M.new()
     local api=Ext.Navigation
     local h={visible={},known={},sightAt=-math.huge,requestedAt=-math.huge,sequence=0,
@@ -324,14 +333,26 @@ function M.new()
     end
     -- A walk leg the controller refused, walked by the server (a11y-world-server, M.walkMove),
     -- which routes to the point again and refuses anything but a short complete route.
-    function h.walkMove(actor,point)
+    -- done(ok,number) gets its answer, from the network event. The number goes with the request, so
+    -- a late answer or the end of an older leg cannot be taken for this one's.
+    h.walkCount=0
+    local function askWalk(request,done)
+        h.walkCount=h.walkCount+1
+        request.number=h.walkCount
+        h.walkAsked={number=h.walkCount,done=done}
+        return soft(function() Ext.Net.PostMessageToServer(M.channel,Ext.Json.Stringify(request)); return true end)==true
+    end
+    function h.walkMove(actor,point,done)
         if not actor or not actor.id or type(point)~="table" then return false end
-        h.diagnostic("walk-move",{actor=actor.id,from=copy(actor.position),to=copy(point)})
+        h.diagnostic("walk-move",{actor=actor.id,from=copy(actor.position),to=copy(point),number=h.walkCount+1})
         h.walkSentAt=h.time()
-        return soft(function()
-            Ext.Net.PostMessageToServer(M.channel,Ext.Json.Stringify({actor=actor.id,walk={point[1],point[2],point[3]}}))
-            return true
-        end)==true
+        return askWalk({actor=actor.id,walk={point[1],point[2],point[3]}},done)
+    end
+    -- How the server's leg of this number ended, nil while it lasts: how is "over" (the game is
+    -- done with it, arrived or not), "cancelled" or "combat"; position is the server's.
+    function h.legEnded(number)
+        local over=h.legOver
+        return over and over.number==number and over or nil
     end
     -- An action of the bar put on a number key (1 to 12) or taken off every number key (0),
     -- for the character whose bar it is (character, the bar's EntityUUID; h.actor is not read
@@ -366,12 +387,9 @@ function M.new()
             return true
         end)==true
     end
-    function h.walkStop(actor)
+    function h.walkStop(actor,done)
         if not actor or not actor.id then return false end
-        return soft(function()
-            Ext.Net.PostMessageToServer(M.channel,Ext.Json.Stringify({actor=actor.id,stop=true}))
-            return true
-        end)==true
+        return askWalk({actor=actor.id,stop=true},done)
     end
     -- The people on the game's minimap join what the party sees (h.readMinimapPeople): the
     -- minimap's rule, not line of sight, is what a sighted player has of the people around.
@@ -411,7 +429,8 @@ function M.new()
     h.sides={}
     local sideAsk={}
     function h.side(id)
-        local seen=h.visible[id]
+        -- One listed by the camera's picture alone has no side from the server there.
+        local seen=not (h.cameraOnly and h.cameraOnly[id]) and h.visible[id]
         if SIDES[seen] then return seen end
         if type(id)=="string" and id~="" then sideAsk[id]=true end
         return h.sides[id]
@@ -422,6 +441,28 @@ function M.new()
         sideAsk={}
         return #ids>0 and ids or nil
     end
+    -- Whether something remembered is no longer in the world, by the server (M.gone there): the
+    -- client can hold it where it last stood long after. Asked again every GONE_EVERY seconds
+    -- while it would be listed; until an answer comes, and when none does, it is not gone.
+    local GONE_EVERY,GONE_AT_ONCE=5,64
+    h.gone={}
+    local goneAsk,goneAsked={},{}
+    function h.askGone(id)
+        if h.time()-(goneAsked[id] or -math.huge)>=GONE_EVERY then goneAsk[id]=true end
+        return h.gone[id]==true
+    end
+    -- Seen again: what was answered before is over.
+    function h.seenAgain(id) h.gone[id],goneAsk[id],goneAsked[id]=nil,nil,nil end
+    function h.takeGoneAsk()
+        local ids={}
+        for id in pairs(goneAsk) do
+            if #ids>=GONE_AT_ONCE then break end
+            ids[#ids+1]=id
+        end
+        for _,id in ipairs(ids) do goneAsk[id]=nil; goneAsked[id]=h.time() end
+        return #ids>0 and ids or nil
+    end
+    function h.forgetGone() h.gone,goneAsk,goneAsked={},{},{} end
     -- Whether taking a thing, and using it (opening a container), is a crime, as the game itself
     -- decides it on the client (Ext.Navigation.IllegalInteraction, the checks behind the red name
     -- of its world tooltip and search list, and behind its context menu). Take is illegal on
@@ -481,8 +522,30 @@ function M.new()
             return false
         end
         if type(snapshot)=="table" and snapshot.moveResult then
-            h.diagnostic("combat-move-result",{ok=snapshot.ok,why=snapshot.why})
-            if not snapshot.ok then h.speak(h.translate("MovementUnavailable","Movement unavailable"),true) end
+            h.diagnostic("combat-move-result",{ok=snapshot.ok,why=snapshot.why,number=snapshot.number})
+            local asked=h.walkAsked
+            if asked and asked.number==snapshot.number then
+                h.walkAsked=nil
+                if asked.done then asked.done(snapshot.ok==true,snapshot.number) end
+            end
+            return false
+        end
+        -- What came of the use the layer ordered; any other use of the party's is not ours to say.
+        -- Locked is said, with the list's word: nothing else tells it (2026-12-20, Enter on a cage
+        -- door in reach, silence). Any other refusal the game speaks itself.
+        if type(snapshot)=="table" and snapshot.useResult then
+            local use=h.useOrdered
+            if not use or use.id~=snapshot.item or use.actor~=snapshot.actor then return false end
+            h.diagnostic("use-result",{target=use.id,result=snapshot.useResult,waited=h.time()-use.at})
+            h.useOrdered=nil
+            if h.actWatch and h.actWatch.id==use.id then h.actWatch=nil end
+            if use.heard then use.heard(snapshot.useResult)
+            elseif snapshot.useResult=="locked" then h.speak(h.translate("h4dd067fegad9dg4b14gbb92g7e0633b95bbe","locked"),true) end
+            return false
+        end
+        if type(snapshot)=="table" and snapshot.legEnded then
+            h.diagnostic("walk-leg-ended",{number=snapshot.number,how=snapshot.how,position=snapshot.position})
+            h.legOver={number=snapshot.number,how=snapshot.how,position=type(snapshot.position)=="table" and snapshot.position or nil}
             return false
         end
         -- What the server read of a usable object (item flags, switch variables), sent when it
@@ -497,9 +560,20 @@ function M.new()
                 end
             end
         end
+        -- The owed answer came, whether or not it is still of use: the next question may go.
+        if type(snapshot)=="table" and snapshot.sequence==h.awaiting then h.awaiting=nil end
+        -- A refusal (not this player's character, no sight to read, an error on the server) is
+        -- an answer with nothing new: the sight held is kept until it runs out by itself. Its
+        -- reason goes to the log when it changes (review of the multiplayer branch, 2026-12-20).
+        if type(snapshot)=="table" and snapshot.refused~=nil then
+            if snapshot.refused~=h.sightRefused then
+                h.sightRefused=snapshot.refused; h.diagnostic("sight-refused",{why=snapshot.refused})
+            end
+            return false
+        end
         if type(snapshot)~="table" or not h.actor or snapshot.actor~=h.actor.id
             or type(snapshot.sequence)~="number" or snapshot.sequence<h.lastSequence or snapshot.sequence>h.sequence then return false end
-        if type(snapshot.entities)~="table" or type(snapshot.tiles)~="table" then return false end
+        if type(snapshot.entities)~="table" then return false end
         local request=h.pending[snapshot.sequence]
         if not request or request.scene~=h.scene or h.time()-request.at>1.2 then return false end
         -- The room's flag is the client's alone, so the server's people are asked here once more.
@@ -509,12 +583,16 @@ function M.new()
                     and _G.Shown.hidden(soft(function() return Ext.Entity.Get(id) end)) then snapshot.entities[id]=nil end
             end
         end
-        h.visible=snapshot.entities; h.lastSequence=snapshot.sequence; h.sightAt=h.time()
+        h.visible=snapshot.entities; h.lastSequence=snapshot.sequence; h.sightAt=h.time(); h.sightRefused=nil
         local cut=type(snapshot.cut)=="table" and snapshot.cut or nil
         if (cut~=nil)~=(h.sightCut~=nil) then h.sightCut=cut; h.diagnostic("sight-list-cut",{cut=cut}) end
         h.addMinimapPeople(snapshot)
+        -- Only what the party saw is kept for good (the quest helper names it later): someone in
+        -- the camera's picture alone is not (review of #20, 2026-12-22).
         if h.noteSeen then h.noteSeen(snapshot.entities) end
+        h.addCameraPeople(snapshot)
         h.states=type(snapshot.states)=="table" and snapshot.states or {}
+        h.game=type(snapshot.minigame)=="table" and snapshot.minigame or nil
         if type(snapshot.storyItems)=="table" then h.storyItems={level=h.level,list=snapshot.storyItems} end
         if type(snapshot.questSteps)=="table" then
             local set={}
@@ -522,18 +600,15 @@ function M.new()
             h.questSteps=set
         end
         for sided,side in pairs(type(snapshot.sides)=="table" and snapshot.sides or {}) do h.sides[sided]=side end
+        for id,gone in pairs(type(snapshot.gone)=="table" and snapshot.gone or {}) do h.gone[id]=gone==true or nil end
         if type(snapshot.regions)=="table" then
             h.regions=h.regions or {}
             for id,level in pairs(snapshot.regions) do
                 if type(id)=="string" and type(level)=="string" then h.regions[id]=level end
             end
         end
-        h.terrainAvailable=snapshot.terrainAvailable~=false
         h.sightRange=type(snapshot.sightRange)=="number" and snapshot.sightRange==snapshot.sightRange
             and math.max(0,math.min(100,snapshot.sightRange)) or nil
-        for _,key in ipairs(snapshot.tiles) do
-            if type(key)=="string" and not h.known[key] then h.known[key]=true; h.knownCount=h.knownCount+1 end
-        end
         for seq in pairs(h.pending) do if seq<=snapshot.sequence then h.pending[seq]=nil end end
         return true
     end
@@ -602,7 +677,11 @@ function M.new()
         end
         h.northCamera,h.northSpeeds=nil,nil
     end
-    function h.keepNorth(enabled)
+    -- yaw: the view's bearing in degrees clockwise from north, 0 when left out. With the camera
+    -- following the keyboard cursor (a11y-world), Q and E turn the view with the listener; the
+    -- write is the same, RotationY being the view yaw plus the game's 45 (camera probe
+    -- 2026-12-19: RotationY 135 looked east, 88 read against the camera's own eye).
+    function h.keepNorth(enabled,yaw)
         if not enabled then restoreTurning(); return end
         local now=h.time()
         local e=h.northCamera
@@ -626,11 +705,157 @@ function M.new()
         if not soft(function() return e.Camera.AcceptsInput end) then return end
         local ok,err=pcall(function()
             local b=e.GameCameraBehavior
-            b.RotationY=45; b.XRotationSpeed=0; b.XRotationSpeedMouse=0
+            b.RotationY=(45+(yaw or 0))%360; b.XRotationSpeed=0; b.XRotationSpeedMouse=0
         end)
         if not ok and h.northError~=tostring(err) then
             h.northError=tostring(err); h.diagnostic("north-up",{error=h.northError})
         end
+    end
+    -- The keyboard's camera follows the navigation cursor (a11y-world, the setting "Camera
+    -- follows the cursor"), as the pad's cursor is the camera's spot. The spot is written as the
+    -- camera's destination at the camera's height over the feet (CAMERA_RISE, as TargetCurrent
+    -- reads over a standing character), with the player in control, as the game's own pan
+    -- leaves it. The camera probe (2026-12-19) found: the game glides there in about half a
+    -- second and snaps past TargetSnapDistance (50 m); written once it holds; the game neither
+    -- follows the walking character nor takes the camera back in our turn while it is set; a
+    -- written destination has no leash, so the layer keeps its own (a11y-world). Only a camera
+    -- that takes input is written: a dialogue's or a cutscene's is left alone, as the north
+    -- lock leaves it.
+    local CAMERA_RISE=1.6
+    local function inputCamera()
+        local e,active=activeCamera()
+        if not active or not soft(function() return e.Camera.AcceptsInput end) then return nil end
+        return e
+    end
+    -- giveBack: the layer lets go of the camera (a11y-world, when it stops holding it). The
+    -- destination goes onto the character and the player's hold is let go, the state in which
+    -- the game's camera follows the character (PlayerInControl false, the camera probe): a
+    -- camera left in the player's hold is brought back by nothing in the game.
+    function h.cameraTo(point,giveBack)
+        local e=type(point)=="table" and inputCamera()
+        if not e then return false end
+        local ok,err=pcall(function()
+            local b=e.GameCameraBehavior
+            b.TargetDestination={point[1],point[2]+CAMERA_RISE,point[3]}; b.PlayerInControl=not giveBack; b.LastPlayerInputTime=0
+        end)
+        if not ok and h.cameraError~=tostring(err) then
+            h.cameraError=tostring(err); h.diagnostic("camera-write",{error=h.cameraError})
+        end
+        return ok
+    end
+    -- The game's edge panning (Options, Game), held off while the layer holds the camera: with the
+    -- Windows pointer at the screen's edge the game slid the camera some 45 m away each time it
+    -- came back (2026-12-11), against every write here. The camera's own update reads the switch
+    -- each frame (bg3_dx11.exe 0x141e1577a) and leaves the pointer alone while it is set. Only the
+    -- value in memory is changed, never the pointer or a file, and only the player's own "on" is
+    -- given back. The installer sets it in config.lsf too, which the game can drop on a save of its
+    -- options.
+    function h.holdEdgePan(hold)
+        local s=soft(function() return Ext.Utils.GetGlobalSwitches() end)
+        if not s then return end
+        if hold then
+            if soft(function() return s.DisableEdgePanning end)~=false then return end
+            if pcall(function() s.DisableEdgePanning=true end) then
+                h.edgePanHeld=true; h.diagnostic("edge-pan",{held=true})
+            end
+        elseif h.edgePanHeld then
+            h.edgePanHeld=nil
+            pcall(function() s.DisableEdgePanning=false end); h.diagnostic("edge-pan",{held=false})
+        end
+    end
+    -- Where the camera is going (its destination, at the feet), whether the player holds it, and
+    -- where it looks now; nil when no camera takes input.
+    function h.cameraState()
+        local e=inputCamera()
+        local b=e and soft(function() return e.GameCameraBehavior end)
+        if not b then return nil end
+        local to=vec(soft(function() return b.TargetDestination end))
+        local now=vec(soft(function() return b.TargetCurrent end))
+        return {destination=to and {to[1],to[2]-CAMERA_RISE,to[3]},current=now and {now[1],now[2]-CAMERA_RISE,now[3]},
+            inControl=soft(function() return b.PlayerInControl end)==true,
+            tracking=soft(function() return b.TrackTarget end)~=nil,rotation=soft(function() return b.RotationY end)}
+    end
+    -- The camera's picture: a creature's feet, chest or head projected through the game camera's
+    -- own view and projection matrices lands inside the screen, in front of the camera
+    -- (frameTest; the projection that placed the marks of the visibility study's pictures within
+    -- 0.7 px, tools/aigrid/outline.py). Walls, light and the game's interface are not asked: run 3
+    -- of the study (2026-12-20) judged 100 creatures in reach, 75 on screen, and no camera ray
+    -- told them apart much better than "all seen" (a ray mended for the eye inside geometry 80,
+    -- the plain ray 72, the game's overhead IsOnScreen answered for 22 only, darkness no use).
+    -- The misses were scenery at 15 to 25 m the game marks CanSeeThrough but fades only near the
+    -- party. The player chose the picture alone.
+    -- Of the two matrix layouts, the one that puts the camera's target nearest the middle.
+    local function matrix16(m)
+        if m==nil then return nil end
+        local out={}
+        if type(soft(function() return m[1] end))=="number" then
+            for i=1,16 do out[i]=soft(function() return m[i] end) end
+        else
+            for r=1,4 do for c=1,4 do out[#out+1]=soft(function() return m[r][c] end) end end
+        end
+        for i=1,16 do if type(out[i])~="number" then return nil end end
+        return out
+    end
+    local function entry(m,layout,r,c) if layout=="columns" then return m[(c-1)*4+r] else return m[(r-1)*4+c] end end
+    local function clipOf(view,layout,p)
+        local v,q={},{p[1],p[2],p[3],1}
+        for r=1,4 do local x=0; for c=1,4 do x=x+entry(view.view,layout,r,c)*q[c] end; v[r]=x end
+        local out={}
+        for r=1,4 do local x=0; for c=1,4 do x=x+entry(view.projection,layout,r,c)*v[c] end; out[r]=x end
+        if out[4]<=1e-6 then return nil end
+        return {out[1]/out[4],out[2]/out[4],out[3]/out[4]}
+    end
+    function h.cameraView()
+        local e=inputCamera()
+        local cam=e and soft(function() return e.Camera.Controller.Camera end)
+        if not cam then return nil end
+        local view=matrix16(soft(function() return cam.ViewMatrix end))
+        local projection=matrix16(soft(function() return cam.ProjectionMatrix end))
+        local target=vec(soft(function() return e.GameCameraBehavior.TargetCurrent end))
+        if not (view and projection) then return nil end
+        local out={view=view,projection=projection}
+        local best
+        for _,layout in ipairs({"columns","rows"}) do
+            local n=target and clipOf(out,layout,target)
+            local d=n and math.abs(n[1])<=1 and math.abs(n[2])<=1 and (n[1]^2+n[2]^2)
+            if d and (not best or d<best) then best,out.layout=d,layout end
+        end
+        return out
+    end
+    local function frameTest(cv,p)
+        if not (cv and cv.layout) then return nil end
+        for _,lift in ipairs({0.05,1.1,1.6}) do
+            local n=clipOf(cv,cv.layout,{p[1],p[2]+lift,p[3]})
+            if n and math.abs(n[1])<=1 and math.abs(n[2])<=1 and n[3]>=-1 and n[3]<=1 then return "in" end
+        end
+        return "out"
+    end
+    -- The passive camera log (the player's question, 2026-12-19: on the keyboard the character
+    -- was sometimes heard walking close by, sometimes walking away into the distance). The game
+    -- camera either follows the character (PlayerInControl false) or stays where it was left
+    -- (true, after any camera input; auto-follow is off in all four camera profiles), and what
+    -- brings it back was seen once and not another time. Nothing here moves the camera: each
+    -- change of who holds it, and once a second while the character moves or a walk is
+    -- watched, one line with where it looks against the character, what the layer last wrote,
+    -- the walk under way and the last key. Read every CAMERA_WATCH s.
+    local CAMERA_WATCH,CAMERA_WATCH_MOVING=0.25,1
+    function h.cameraWatch(info)
+        local now=h.time()
+        if now-(h.cameraWatchAt or -math.huge)<CAMERA_WATCH then return end
+        h.cameraWatchAt=now
+        local s=h.cameraState()
+        local p=info and info.position
+        if not s or not p then h.cameraWatched=nil; return end
+        local function away(q) return q and math.floor(math.sqrt((q[1]-p[1])^2+(q[3]-p[3])^2)*10+0.5)/10 or nil end
+        local moving=info.moving or info.walk~=nil
+        local key=tostring(s.inControl)..":"..tostring(s.tracking)..":"..tostring(info.follows)
+        local changed=key~=h.cameraWatched
+        if not changed and not (moving and now-(h.cameraWatchLogged or -math.huge)>=CAMERA_WATCH_MOVING) then return end
+        h.cameraWatched,h.cameraWatchLogged=key,now
+        h.diagnostic("camera-watch",{changed=changed,inControl=s.inControl,tracking=s.tracking,
+            destinationAway=away(s.destination),currentAway=away(s.current),writtenAway=away(info.written),
+            follows=info.follows,moving=info.moving,walk=info.walk,lastKey=info.lastKey,combat=info.combat,
+            rotation=s.rotation and math.floor(s.rotation+0.5)})
     end
     -- The game's own name for an entity, for one the scanner does not hold.
     function h.entityName(entity) return entity and _G.Nav.nameOf(entity) or nil end
@@ -692,7 +917,10 @@ function M.new()
             return blocked("game not running yet")
         end
         if not keyboard and not (pad and pad.CanOwnPad()) then return blocked("game unfocused or controller input") end
-        if _G.GraphUI and _G.GraphUI.owns() then return blocked("graph screen owns input") end
+        -- The journal's map cursor (map mode, 2026-12-20): with its stop focused the graph holds
+        -- only Tab and Escape, and the world runs over the map with the keyboard's keys.
+        local mapMode=keyboard and _G.GraphUI and _G.GraphUI.mapFocus and _G.GraphUI.mapFocus() or false
+        if not mapMode and _G.GraphUI and _G.GraphUI.owns() then return blocked("graph screen owns input") end
         if _G.Pad.editing then return blocked("text editing") end
         part("gate")
         local widgets=_G.Pad.findWidgets()
@@ -702,7 +930,28 @@ function M.new()
         for _,widget in ipairs(widgets) do
             if widget.visible~=false and (widget.name=="Dialogue" or widget.name=="Dialogue_c") then return blocked("dialogue screen") end
         end
-        if _G.Pad.readerScope(widgets)~="world" then return blocked("screen is not world HUD") end
+        local mapWidget,mapLookat
+        if mapMode then
+            for _,widget in ipairs(widgets) do if widget.name=="JournalMap" then mapWidget=widget.node end end
+            if not mapWidget then return blocked("map cursor without a map page") end
+        else
+            -- On the pad the journal's map is the map cursor's while its waypoint list is shut
+            -- (the player, 2026-12-20: the pad as the keyboard); the cursor is the game's own
+            -- centre cursor, which the left stick pans (h.mapPadState).
+            -- Only on the pad's own page: the keyboard's page open with the pad in hand has no centre
+            -- cursor. The game swaps its interface to the pad then and closes that map, as no state
+            -- of one name is in both state machines (Keyboard.xaml JournalMap, Controller.xaml
+            -- MainPanels); the player opens it again, as a sighted player does (2026-12-21).
+            if not keyboard then
+                for _,widget in ipairs(widgets) do
+                    if widget.name=="JournalMap_c" and widget.visible~=false then mapWidget=widget.node end
+                end
+                local state=mapWidget and h.mapPadState and h.mapPadState(mapWidget)
+                if state and state.lookat and not state.list then mapMode=true; mapLookat=state.lookat else mapWidget=nil end
+            end
+            if not mapMode and _G.Pad.readerScope(widgets)~="world" then return blocked("screen is not world HUD") end
+        end
+        h.mapNode=mapWidget
         part("widgets")
         local entity=_G.Nav.me(); local p=entity and _G.Nav.positionOf(entity); local id=entity and uuid(entity)
         if not p or not id then return blocked("no controlled character") end
@@ -754,7 +1003,7 @@ function M.new()
         if flags:find("InDialog",1,true) then return blocked("character in dialogue") end
         local level=soft(function() return tostring(entity.Level.LevelName) end) or _G.Nav.levelName()
         if not level then return blocked("no character level") end
-        if h.reason then h.diagnostic("context",{reason="world HUD active"}) end
+        if h.reason then h.diagnostic("context",{reason=mapMode and "map cursor active" or "world HUD active"}) end
         -- A dialogue changes the world (things handed over, people gone, doors unlocked).
         if h.reason=="dialogue screen" or h.reason=="character in dialogue" then h.forgetFacts() end
         h.reason=nil
@@ -766,12 +1015,12 @@ function M.new()
         local scene=level.."/"..id
         if h.scene~=scene then
             local sameLevel=(h.level or h.scene and h.scene:match("^(.*)/[^/]*$"))==level
-            h.scene=scene; h.level=level; h.visible={}; h.sides={}; h.states={}; h.known={}; h.knownCount=0; h.sightAt=-math.huge
+            h.scene=scene; h.level=level; h.visible={}; h.sides={}; h.forgetGone(); h.states={}; h.known={}; h.knownCount=0; h.sightAt=-math.huge
             if not sameLevel then
                 h.playtest("level",{level=level})
                 if h.noteLevel then h.noteLevel(level) end
             end
-            h.requestedAt=-math.huge; h.lastSequence=0; h.pending={}; h.terrainAvailable=nil; h.sightRange=nil
+            h.requestedAt=-math.huge; h.lastSequence=0; h.pending={}; h.awaiting=nil; h.sightRange=nil
             if sameLevel then
                 -- Whether an opening is reached was asked for one character (h.reaches from where
                 -- it stands, a rooftop or a ledge): each keeps its own, given back when it is chosen again.
@@ -827,7 +1076,7 @@ function M.new()
         end
         part("picking")
         h.actor={entity=entity,id=id,position=p,name=_G.Nav.nameOf(entity) or h.translate("h96f6b1b9g8bb5g41ccgaac1g8d71aebf1095", "Character"),
-            context=scene,keyboard=keyboard,plain=plain,aim=aim,selector=selector,yaw=yaw,target=target,hovered=hovered,selectable=selectable,confirm=confirm,stick=not keyboard and _G.Pad and _G.Pad.leftStickPushed and _G.Pad.leftStickPushed() or nil,armed=hud.armed,radials=hud.radials==true,combat=combat and soft(function() return combat.CombatHandle end)~=nil,movement=movement(entity),
+            context=scene,keyboard=keyboard,map=mapMode or nil,mapLookat=mapLookat,plain=plain,aim=aim,selector=selector,yaw=yaw,target=target,hovered=hovered,selectable=selectable,confirm=confirm,stick=not keyboard and _G.Pad and _G.Pad.leftStickPushed and _G.Pad.leftStickPushed() or nil,armed=hud.armed,radials=hud.radials==true,combat=combat and soft(function() return combat.CombatHandle end)~=nil,movement=movement(entity),
             stepHeight=tonumber((soft(function() return entity.ClientCharacter.Template.MovementStepUpHeight end))) or 0.6}
         h.actor.climbHeight=climbHeight(entity,h.actor)
         part("actor")
@@ -852,8 +1101,13 @@ function M.new()
         h.lastPositionScene=scene
         part("jump")
         local now=h.time()
-        if now-h.requestedAt>=0.4 then
-            h.sequence=h.sequence+1; h.requestedAt=now
+        -- One question at a time: while an answer is owed, the next waits, so a slow server, on
+        -- the host's computer in a multiplayer game, is not asked again and again on top of the
+        -- work it has not finished. It waited the full 1.2 s an answer is good for, and a lost
+        -- answer then let the sight run out before the next could come; 0.8 s leaves the next
+        -- answer time to arrive (review of the multiplayer branch, 2026-12-20).
+        if now-h.requestedAt>=(h.awaiting and 0.8 or 0.4) then
+            h.sequence=h.sequence+1; h.requestedAt=now; h.awaiting=h.sequence
             h.pending[h.sequence]={scene=scene,at=now}
             for seq,request in pairs(h.pending) do if now-request.at>1.2 then h.pending[seq]=nil end end
             -- Every 3 s two questions ride along: the level's story items while the quest
@@ -865,7 +1119,7 @@ function M.new()
             local regions=due and h.regionAsk and #h.regionAsk>0 and h.regionAsk or nil
             if story or quests or regions then h.storyRequestedAt=now end
             Ext.Net.PostMessageToServer(M.channel,Ext.Json.Stringify({actor=id,sequence=h.sequence,story=story or nil,
-                quests=quests,regions=regions,sides=h.takeSideAsk()}))
+                quests=quests,regions=regions,sides=h.takeSideAsk(),gone=h.takeGoneAsk()}))
         end
         if now-h.sightAt>1.2 then h.visible={} end
         part("sight request")
@@ -951,7 +1205,6 @@ function M.new()
             -- reply, within the observer's range, and an unobstructed game
             -- physics ray. Respect game sight-through flags while retaining
             -- floor/ceiling hits when the requested surface is on another level.
-            if h.terrainAvailable~=false then return rejected("tile is outside observer ground viewshed") end
             if not h.actor or not h.sightRange then return rejected("observer range unavailable") end
             if h.time()-h.sightAt>1.2 then return rejected("observer sight expired") end
             if distance(h.actor.position,p)>h.sightRange then return rejected("outside observer sight range") end
@@ -1064,6 +1317,32 @@ function M.new()
         end)
         return factor
     end
+    -- A walk's searches, spread over the frames. A target with no way to it is searched up to a dozen
+    -- times (the larger horizon, the ground around it, the ways through doors, the landings of
+    -- jumps), 50 to 140 ms each, and all of them in the key's own frame held the game for 0.6 to 1.2 s
+    -- (2026-12-26). h.inSteps(fn) runs fn as a coroutine: its step() runs on until SEARCH_MS are
+    -- spent and another search is due (h.betweenSearches), and says whether fn is through; step(true)
+    -- runs it to its end. A way found by the first search is never put off, and one search is never cut.
+    -- h.searchTime is the time without those pauses: what the searches' own limits count.
+    local SEARCH_MS=20
+    function h.inSteps(fn)
+        local co=coroutine.create(fn)
+        return function(whole)
+            h.searching={co=co,ends=not whole and h.clock()+SEARCH_MS or nil}
+            local ok,err=coroutine.resume(co)
+            h.searching=nil
+            if not ok then error(err,0) end
+            return coroutine.status(co)=="dead"
+        end
+    end
+    function h.betweenSearches()
+        local s=h.searching
+        if not s or not s.ends or h.clock()<s.ends or coroutine.running()~=s.co then return end
+        local left=h.time()
+        coroutine.yield()
+        h.searchPaused=(h.searchPaused or 0)+h.time()-left
+    end
+    function h.searchTime() return h.time()-(h.searchPaused or 0) end
     -- near: reach a point that is not itself walkable ground (a quest marker above a pod)
     -- within this many metres, in full 3D. horizon: the search's SearchHorizon when not the
     -- game's default 32000 (see h.reach).
@@ -1073,6 +1352,7 @@ function M.new()
     -- source: plan from that point instead of where the character stands (SourceAdjusted, which
     -- the game's search starts from; see the radar's nav.path).
     function h.path(from,to,entity,target,near,horizon,doors,source)
+        h.betweenSearches()
         local began=h.time()
         local path=Ext.Level.BeginPathfindingImmediate(entity,to)
         local weighted
@@ -1176,6 +1456,14 @@ function M.new()
         h.lastPath.durationMs=(h.time()-began)*1000
         return ok and result or nil
     end
+    -- The minigame that waits or runs, as the last sight snapshot told it: false when there is
+    -- none, nil while no snapshot of the last 3 s says (a load, a level change).
+    function h.minigame()
+        if h.time()-h.sightAt>3 then return nil end
+        return h.game or false
+    end
+    function h.positionOf(id) return vec(soft(function() return Ext.Entity.Get(id).Transform.Transform.Translate end)) end
+    function h.nameOf(id) return soft(function() return _G.Nav.nameOf(Ext.Entity.Get(id)) end) end
     -- While the character is hidden (the game's SNEAKING status), what a spot would be like for
     -- it: the light there (Obscurity 1 clear, 2 lightly, 3 heavily obscured, as the cursor's sun
     -- shows it) and, for each creature not on our side within the sneak cones' 30 m, whether the
@@ -1268,9 +1556,9 @@ function M.new()
             h.lastReach={to=copy(to),tried=tried,wideMs=wideMs}
             return route
         end
-        local began=h.time()
+        local began=h.searchTime()
         local function try(point)
-            if h.time()-began>RING_BUDGET then return nil end
+            if h.searchTime()-began>RING_BUDGET then return nil end
             tried=tried+1
             local r=h.path(from,point,entity,nil,1,horizon)
             if r and r.reached then r.approach=true; return r end
@@ -1340,13 +1628,16 @@ function M.new()
         h.doorsScene,h.doorCells=h.level,cells
         return cells
     end
-    -- The first door the game's route crosses, within DOOR_NEAR metres of one of its nodes,
-    -- and how far along the route it stands.
+    -- The first shut door the game's route crosses, and how far along the route it stands. A shut
+    -- door marks its own tiles (DoorItemBlock, which the radar says doors by), so the route is looked
+    -- at tile by tile: its points can lie 21 m apart, and a door between two of them was missed
+    -- (2026-12-20, 12-21). The door is the nearest one within DOOR_NEAR metres of the tile. Whether
+    -- one far from the party has its tiles marked is not known: with none marked, the first door near
+    -- one of the route's points, as before, which can be an open one beside the way.
+    local DOOR_STEP,DOOR_LOOKS=0.5,600
     function h.firstDoorOn(nodes,from)
         local cells=h.levelDoors()
-        local walked,last=0,from
-        for _,p in ipairs(nodes or {}) do
-            walked=walked+distance(last,p); last=p
+        local function doorAt(p)
             local cx,cz=math.floor(p[1]/DOOR_CELL),math.floor(p[3]/DOOR_CELL)
             local best,bd
             for dx=-1,1 do for dz=-1,1 do
@@ -1355,7 +1646,33 @@ function M.new()
                     if d<=DOOR_NEAR and (not bd or d<bd) then best,bd=door,d end
                 end
             end end
-            if best then return best,walked end
+            return best
+        end
+        local function shutTile(p)
+            local tile=soft(function() return api.SampleTile(p) end)
+            local height=tile and tonumber(tile.MaxHeight)
+            if not height or math.abs(height-p[2])>DOOR_NEAR then return nil end
+            for _,flag in ipairs(soft(function() return tile.Flags end) or {}) do
+                if tostring(flag)=="DoorItemBlock" then return {p[1],height,p[3]} end
+            end
+        end
+        local walked,last,looks=0,from,0
+        for _,p in ipairs(api.SampleTile and nodes or {}) do
+            local stretch=distance(last,p)
+            for at=DOOR_STEP,stretch,DOOR_STEP do
+                looks=looks+1; if looks>DOOR_LOOKS then break end
+                local k=at/stretch
+                local tile=shutTile({last[1]+(p[1]-last[1])*k,last[2]+(p[2]-last[2])*k,last[3]+(p[3]-last[3])*k})
+                local door=tile and doorAt(tile)
+                if door then return door,walked+at,looks end
+            end
+            walked=walked+stretch; last=p
+        end
+        walked,last=0,from
+        for _,p in ipairs(nodes or {}) do
+            walked=walked+distance(last,p); last=p
+            local door=doorAt(p)
+            if door then return door,walked,looks end
         end
     end
     -- When the game finds no way to a point, the way through doors the character cannot open
@@ -1445,6 +1762,7 @@ function M.new()
         if kept and now<kept.due and distance(kept.from,from)<=ROUTE_MOVE and not (h.routesFreshUntil and now<h.routesFreshUntil) then
             return kept.jump or nil
         end
+        h.betweenSearches()
         local reach=h.jumpReach()
         local heights,flags={},{}
         local grid={}
@@ -1469,9 +1787,9 @@ function M.new()
             return flags[k]
         end
         grid.wall=h.jumpWalled
-        local began=now
+        local began=h.searchTime()
         local nav={}
-        function nav.exhausted() return h.time()-began>0.6 end
+        function nav.exhausted() return h.searchTime()-began>0.6 end
         function nav.from(point,to)
             local r=h.path(point,to,entity,nil,near or 1,nil,nil,point)
             if r and not r.reached and r.errorCause==1 then r=h.path(point,to,entity,nil,near or 1,LONG_HORIZON,nil,point) end
@@ -1481,7 +1799,7 @@ function M.new()
         local jump,candidates,tried,walled=J.find(grid,nav,from,goal,{gapMax=reach.gapMax,up=reach.up})
         h.diagnostic("route-jump",{to=copy(goal),candidates=candidates,tried=tried or (jump and jump.tried),
             walled=walled or (jump and jump.walled),
-            gap=jump and jump.gap,takeoff=jump and jump.takeoff,landing=jump and jump.landing,ms=(h.time()-began)*1000})
+            gap=jump and jump.gap,takeoff=jump and jump.takeoff,landing=jump and jump.landing,ms=(h.searchTime()-began)*1000})
         h.jumpRoutes[key]={jump=jump or false,from=copy(from),due=now+ROUTE_FOR}
         return jump
     end
@@ -1510,6 +1828,24 @@ function M.new()
     -- swaps the tables and keeps the epoch, so a search goes on with its own character's table.
     function h.forgetReach()
         h.reachable={}; h.reachableBy={}; h.reachEpoch=(h.reachEpoch or 0)+1
+        h.reachFrom={}; h.reachDue=nil
+    end
+    -- What makes the verdicts old without a game event for it, asked on every scan:
+    -- a use of the layer's, once the character had the time to get there and the door to open
+    -- (h.act): cleared at the order, the way was searched again while still shut;
+    -- a jump, a fall or a teleport onto other ground: the place it stood at a moment ago has no
+    -- way from here any more. The step back is a few metres, so the route costs next to nothing, and
+    -- a jump beside a way round leaves the answers as right as they were.
+    local WAY_OPENS,RUN_SPEED,STEP_BACK,STEP_WAIT=5,3,2,3
+    function h.checkReach(actor)
+        local now=h.time()
+        if h.reachDue and now>=h.reachDue then h.forgetReach() end
+        if not actor or not actor.entity or not actor.position then return end
+        h.reachFrom=h.reachFrom or {}
+        local last=h.reachFrom[actor.id]
+        if last and (now-last.at<STEP_WAIT or distance(last.position,actor.position)<STEP_BACK) then return end
+        if last and not h.reaches(actor.entity,last.position) then h.forgetReach() end
+        h.reachFrom[actor.id]={position=copy(actor.position),at=now}
     end
     -- The components record reads. Only a change in one of these, or in the name, is a miss
     -- worth logging: the first session logged 711, nearly all sound, outline, culling and
@@ -1590,7 +1926,7 @@ function M.new()
             end
             if ok then taken[#taken+1]=name else refused[#refused+1]=name end
         end
-        if M.factWatch then for _,sub in ipairs(M.factWatch) do soft(function() Ext.Entity.Unsubscribe(sub) end) end end
+        M.unwatch()
         M.factWatch=ids
         h.diagnostic("facts-watch",{taken=taken,refused=refused})
     end
@@ -1958,11 +2294,75 @@ function M.new()
     -- The side of a character the server has not sided this scan: record alone calls every
     -- living character neutral, so an enemy out of the scanner's sight would be walked toward
     -- rather than attacked. The side comes from the fight (a11y-combat-host).
-    local function sided(entity,kind)
+    -- sides: the turn order's tints, when the caller has read them for several creatures.
+    local function sided(entity,kind,sides)
         if kind~="neutrals" then return kind end
         local combat=_G.WorldUI and _G.WorldUI.combatHost
-        local side=combat and combat.relation and soft(function() return combat.relation(entity) end)
+        local side=combat and combat.relation and soft(function() return combat.relation(entity,sides) end)
         return side or kind
+    end
+    -- The people in the camera's picture join what the party sees (h.accept), as the minimap's
+    -- do: a sighted player who moves the camera sees them (the player's rule after run 3 of the
+    -- visibility study, 2026-12-20). In the picture is frameTest: feet, chest or head inside the
+    -- screen, no wall, light or interface asked (about one in four so taken stood behind
+    -- scenery; a ray did little better). Only within the camera's reach of the character
+    -- (h.cameraReach, set by h.scan while the cursor is the camera, CAMERA_REACH in a11y-world):
+    -- with the game's own camera there is no feed. Left out: the party (the client's IsPlayer;
+    -- the minimap has them), bodies (they follow the object rule), the nameless (run 3: 7
+    -- technical characters with nothing on screen), what the client holds no visual for, and
+    -- whoever the game hides (a11y-shown). The side is the fight's rule (sided), neutral when unknown.
+    -- Read in the world tick by h.scan, at most every CAMERA_PEOPLE_EVERY s, and kept as uuids and
+    -- sides: h.accept runs on a net message, outside the client update, and uses the last reading
+    -- while it is fresh (PEOPLE_FRESH), as the minimap's people.
+    local CAMERA_PEOPLE_EVERY=0.25
+    h.cameraOnly={}
+    -- Flags as names joined by "|", whichever form the extender hands them in.
+    local function flagsOf(v)
+        if v==nil then return nil end
+        if type(v)=="number" then return v end
+        local names={}
+        local ok=pcall(function() for k,on in pairs(v) do if on==true then names[#names+1]=tostring(k) elseif type(k)=="number" then names[#names+1]=tostring(on) end end end)
+        if ok and #names>0 then table.sort(names); return table.concat(names,"|") end
+        return tostring(v)
+    end
+    local function cameraShows(e)
+        local client=flagsOf(soft(function() return e.ClientCharacter.Flags end))
+        if client and tostring(client):find("IsPlayer",1,true) then return false end
+        if component(e,"Death") or not component(e,"Visual") or not h.entityName(e) then return false end
+        return not (_G.Shown and _G.Shown.hidden(e))
+    end
+    function h.readCameraPeople(now)
+        local reach,me=h.cameraReach,h.actor and h.actor.position
+        if not (reach and me) then h.cameraPeople=nil; return end
+        local kept=h.cameraPeople
+        if kept and kept.scene==h.scene and now-kept.at<CAMERA_PEOPLE_EVERY then return end
+        local view=h.cameraView()
+        if not (view and view.layout) then h.cameraPeople=nil; return end
+        -- The turn order's tints are read once for the whole picture, and one the server sided
+        -- in its last answer keeps that side (its side wins in h.addCameraPeople anyway): each
+        -- reading of the tints walks the game's interface.
+        local combat=_G.WorldUI and _G.WorldUI.combatHost
+        local sides=combat and combat.turnSides and soft(combat.turnSides)
+        local ids={}
+        for _,e in ipairs(soft(function() return Ext.Entity.GetAllEntitiesWithComponent("ClientCharacter") end) or {}) do
+            local p=vec(soft(function() return e.Transform.Transform.Translate end))
+            if p and flat(me,p)<=reach and frameTest(view,p)=="in" and cameraShows(e) then
+                local id=uuid(e)
+                if id then ids[id]=not h.cameraOnly[id] and h.visible[id] or sided(e,"neutrals",sides) end
+            end
+        end
+        h.cameraPeople={scene=h.scene,at=now,ids=ids}
+    end
+    function h.addCameraPeople(snapshot)
+        -- Who is in the answer by the picture alone: their side is ours, no answer of the
+        -- server's, and is worked out anew each time. Taken for the server's, someone first seen as
+        -- neutral stayed neutral into a fight (review of #20, 2026-12-22).
+        h.cameraOnly={}
+        local kept=h.cameraPeople
+        if not kept or kept.scene~=h.scene or h.time()-kept.at>PEOPLE_FRESH then return end
+        for id,kind in pairs(kept.ids) do
+            if snapshot.entities[id]==nil then snapshot.entities[id]=kind; h.cameraOnly[id]=true end
+        end
     end
     function h.targetItem(entity)
         local id=entity and uuid(entity)
@@ -2217,6 +2617,11 @@ function M.new()
         else reason="no shroud reader" end
         local ms=h.clock()-started
         if ms>=5 then h.timing(string.format("shroud read %.1f ms, %d cells",ms,shroud and #shroud.Cells or 0)) end
+        -- The same explored cells are the same map: the read before stands, and what is kept by its
+        -- cells (the room map, the openings' search, a room's unexplored share) is not built again
+        -- for fog that only faded. Any cell explored or hidden is a new map, at this read.
+        if cache and cache.level==h.level and cache.shroud and shroud and _G.WorldFrontier
+            and _G.WorldFrontier.sameExplored(cache.shroud,shroud) then shroud=cache.shroud end
         h.shroudCache={at=now,level=h.level,from=copy(here),shroud=shroud,reason=reason}
         return shroud,reason
     end
@@ -2225,13 +2630,16 @@ function M.new()
         local shroud=h.shroud()
         return shroud and _G.WorldFrontier and _G.WorldFrontier.explored(shroud,point[1],point[3])
     end
-    -- Openings cover the whole level; the costly search runs at most every 3 s and only
-    -- when the explored area changed. Placing them relative to the cursor is cheap.
+    -- Both scheduling and reuse count from the time the route was actually tested.
+    local REACH_FOR,REACH_FOR_FIGHT=60,300
+    local function reachLifetime() return h.actor and h.actor.combat and REACH_FOR_FIGHT or REACH_FOR end
+    -- Openings cover the whole level. Placing them relative to the cursor is cheap.
     function h.frontier(center,range,actor)
         local now=h.time()
         local openings={}
         local shroud,reason=h.shroud()
         if shroud and _G.WorldFrontier then
+            h.checkReach(actor)
             -- A search's openings are those its character can walk to: kept per character, as the
             -- verdicts are (h.reachableBy), and given back when that character is chosen again.
             local who=actor and actor.id or ""
@@ -2261,7 +2669,12 @@ function M.new()
             -- with the room build; the scan places the last finished search's openings meanwhile.
             -- Run in the scan's own frame it asked every opening's route at once: 39 routes held
             -- the game 0.85 to 0.92 s each time the kept answers had run out (2026-12-10).
-            if not running and (not cache or (now-cache.at>=3 and cache.cells~=shroud.Cells)) then
+            -- Searched again when ground was explored, and when the verdicts were forgotten: a door
+            -- that opened onto ground explored before would else wait for the next explored cell.
+            -- A lever operated outside the layer can change a route without a fog or
+            -- game event. Include negative answers even when no opening was shown.
+            local expired=cache and cache.oldestRoute and now-cache.oldestRoute>=reachLifetime()
+            if not running and (not cache or (now-cache.at>=3 and (expired or cache.cells~=shroud.Cells or cache.epoch~=h.reachEpoch))) then
                 local began,scene,cells,height=now,h.level,shroud.Cells,center[2]
                 _G.WorldFrontier.pace=h.pace
                 -- Taken now, not at the job's first step: a switch before that step would give
@@ -2275,7 +2688,7 @@ function M.new()
                 -- h.forgetReach) the search ends at its next step and its result is dropped: run on, it would
                 -- write answers asked before the clear into the new table, and after a level
                 -- change the old level's under fog cell keys the new level's openings share.
-                local cache={at=began,scene=scene,actor=who,cells=cells,openings=_G.WorldFrontier.openings(shroud,function(point)
+                local cache={at=began,scene=scene,actor=who,cells=cells,epoch=epoch,openings=_G.WorldFrontier.openings(shroud,function(point)
                     local p=api.SampleSurface(point); return p and copy(p) or nil
                 end,height)}
                 if h.reachEpoch~=epoch then return nil end
@@ -2289,8 +2702,11 @@ function M.new()
                 -- recedes, the rest of the opening stays. An opening any of whose cells has a
                 -- verdict takes it. Kept until a scene change, a jump, a fight ending (not its
                 -- beginning), a game event that can open or close a way, or the layer acting
-                -- (h.forgetFacts), and REACH_FOR seconds at most.
-                local REACH_FOR=30
+                -- (h.forgetFacts, h.checkReach), and REACH_FOR seconds at most: the net for a way
+                -- that opens with none of these (the pad's own A on a lever). In a fight
+                -- REACH_FOR_FIGHT: each character's verdicts are its own, and at 30 s every turn
+                -- asked all 66 openings again, 30 to 80 ms a route (2026-12-24: 1329 routes, 85 s
+                -- of a 39-minute session, most of them with no event before them).
                 local reachable,asked,kept={},0,0
                 for _,opening in ipairs(cache.openings) do
                     local target=actor and _G.WorldFrontier.place({opening},actor.position,math.huge)[1]
@@ -2300,11 +2716,12 @@ function M.new()
                         local verdict
                         for _,key in ipairs(keys) do
                             local v=known[key]
-                            if v and h.time()<v.due then verdict=v; break end
+                            if v and h.time()-v.at<reachLifetime() then verdict=v; break end
                         end
                         if verdict then kept=kept+1
-                        else asked=asked+1; verdict={yes=h.reaches(actor.entity,target.position),due=h.time()+REACH_FOR} end
+                        else asked=asked+1; verdict={yes=h.reaches(actor.entity,target.position),at=h.time()} end
                         for _,key in ipairs(keys) do known[key]=verdict end
+                        cache.oldestRoute=math.min(cache.oldestRoute or verdict.at,verdict.at)
                         ok=verdict.yes
                     end
                     if ok then reachable[#reachable+1]=opening end
@@ -2319,7 +2736,7 @@ function M.new()
                 end,function(result,err,work)
                     if err then
                         -- A failed search is not retried at once: it waits as a finished one would.
-                        local failed={at=began,scene=scene,actor=who,cells=cells,openings={},found=0,error=err}
+                        local failed={at=began,scene=scene,actor=who,cells=cells,epoch=epoch,openings={},found=0,error=err}
                         if who==h.frontierWho then h.frontierCache=failed end
                         h.diagnostic("frontier",{error=err}); return
                     end
@@ -2420,7 +2837,11 @@ function M.new()
     -- sampled into a 0.5 m raster spanning the explored area of the fog grid, segmented in
     -- a coroutine a few milliseconds per frame, and rebuilt when the explored area grows.
     -- One walkable layer at the party's height: a deck far above or below is not part of it.
-    local ROOM_CELL,ROOM_LAYER,ROOM_MAX=0.5,8,520
+    -- The window is 512 cells (256 m) a side: Lua gives a list room for a power of two of entries,
+    -- and 512 by 512 is one. At 520 every raster took twice the memory, 8 MB instead of 4, and a
+    -- build holds many at once: 132 MB at its peak and 32 MB after it, against 74 and 16
+    -- (measured offline with this module, 2026-12-26).
+    local ROOM_CELL,ROOM_LAYER,ROOM_MAX=0.5,8,512
     local function roomClass(room,stair)
         if stair then return "stairs" end
         if room.elong>2.6 and room.meanClear<2.2 then return "passage" end
@@ -2648,6 +3069,15 @@ function M.new()
     -- removes them as objectives change, so only what a sighted player sees is offered.
     -- The last list is kept for the scene while the HUD is hidden behind a panel.
     local function uiProps(o) return o and soft(function() return o:GetAllProperties() end) or {} end
+    -- A property as the graph reads it (Ext.Graph.Read): through the class's bases, and with the
+    -- types the stock reads cannot take, such as a toggle's Nullable<bool> IsChecked, which
+    -- GetProperty did not give on the map page (log 2026-12-21).
+    local function graphRead(o,name)
+        if not (o and Ext.Graph and Ext.Graph.Read) then return nil end
+        local ok,found,value=pcall(Ext.Graph.Read,o,name)
+        if ok and found then return value end
+        return nil
+    end
     local function loca(handle)
         if type(handle)~="string" or handle=="" then return nil end
         local text=soft(function() return Ext.Loca.GetTranslatedString(handle) end)
@@ -2666,20 +3096,54 @@ function M.new()
     -- player always knows where they are. Left out, one who stood where no one of the party could
     -- see them was out of every list: lenar, 11 m down in the phase spiders' pit, was neither in
     -- comma's allies nor counted by U (2026-12-10).
-    local PEOPLE={CharacterEnemy="enemies",CharacterFriendly="allies",CharacterNeutral="neutrals",Trader="neutrals",
-        CharacterParty="allies"}
+    -- The map's marker types, for the minimap's people and the journal's map: each type's list and
+    -- word, and whether it is a person the minimap offers as seen (person). The words with a
+    -- handle are the game's own, from the map's legend (JournalMap.xaml); the rest have no
+    -- legend row.
+    local MAP_TYPES={
+        CharacterEnemy={kind="enemies",person=true},CharacterFriendly={kind="allies",person=true},
+        CharacterNeutral={kind="neutrals",person=true},
+        Trader={kind="neutrals",person=true,word={"h4b75e8bag9fa2g4b1ag8f33gd4a6bf2658a0","Trader"}},
+        CharacterParty={kind="allies",party=true,person=true},Player={kind="allies",party=true},Multiplayer={kind="allies",party=true},
+        -- Waypoints are listed with the interactables (the player's choice, 2026-12-20).
+        Waypoint={kind="objects",word={"h2020fdf6g224eg40cfg80ecg91fed5d32d11","Waypoint"},waypoint=true},
+        -- Ways out are exits (V), as in the world (the player, 2026-12-20: they were under M).
+        Portal={kind="exits",word={"MapPortal","portal"},roomExit=true},
+        CampChest={kind="containers",word={"MapCampChest","camp chest"}},
+        SpecialItem={kind="objects",word={"MapSpecialItem","special item"}},
+        LocationMarker={kind="markers",word={"hbdf03d69g4510g4132ga6b9g9954ea3bf29b","Point of interest"}},
+        SecretMarker={kind="markers",word={"h6e7300c7ge312g48a0gaf7bgef7aba11e811","Secret"}},
+        PingMarker={kind="markers",word={"MapPing","ping"}},
+        -- The player's own marks on the game's map: in Marks, with the layer's own (Ctrl+Shift+B).
+        Custom={kind="marks",word={"hf572eae2gafe6g469bgae65g83698a3aeb6c","Custom marker"},gameMark=true},
+        QuestMarker={quest=true},
+    }
+    local TALK_WORD={"h74c31028g5d5dg4220gbcefg60aaa53cc23c","wants to talk"}
+    local function count(list) return soft(function() return list.Count end) or soft(function() return #list end) or 0 end
+    local function pair(v)
+        if type(v)=="table" and tonumber(v[1]) and tonumber(v[2]) then return {tonumber(v[1]),tonumber(v[2])} end
+        local t=type(v)=="userdata" and uiProps(v) or nil
+        if t and tonumber(t.X or t.x) and tonumber(t.Y or t.y) then return {tonumber(t.X or t.x),tonumber(t.Y or t.y)} end
+    end
+    function h.mapModel(node)
+        node=node or h.mapNode
+        local model=node and soft(function() return node:GetProperty("DataContext") end)
+        local player=uiProps(uiProps(model).CurrentPlayer)
+        return uiProps(player.WorldMap),player,model
+    end
     -- One walk over the map's markers gives both: the quest markers and the people.
     -- How far a trader's icon and its mark may lie apart, in metres: they are one place, read a
     -- moment apart while the trader walks.
     local ICON_AT_MARK=1
     function h.readMinimap(node)
-        local markers=uiProps(uiProps(uiProps(soft(function() return node:GetProperty("DataContext") end)).CurrentPlayer).WorldMap).Markers
+        local markers=node and h.mapModel(node).Markers
         if not markers then return nil end
         local quests,people,missing,traderMarks={},{},0,{}
-        for i=1,(soft(function() return #markers end) or 0) do
+        for i=1,count(markers) do
             local m=uiProps(soft(function() return markers[i] end))
             local at=m.WorldPos
-            local kind=PEOPLE[tostring(m.Type)]
+            local spec=MAP_TYPES[tostring(m.Type)]
+            local kind=spec and spec.person and spec.kind
             if m.Type=="QuestMarker" and type(at)=="table" and tonumber(at[1]) and tonumber(at[2]) and tonumber(m.Height) then
                 local quest=uiProps(uiProps(m.JournalItemView).Quest)
                 quests[#quests+1]={handle=tostring(m.Name),name=loca(m.Name) or h.translate("Worldquests","quest target"),
@@ -2735,6 +3199,223 @@ function M.new()
     end
     function h.readQuestMarkers(node) return (h.readMinimap(node)) end
     function h.readMinimapPeople(node) return select(2,h.readMinimap(node)) end
+    -- The journal's map, for the map cursor (a11y-world map mode, 2026-12-20;
+    -- docs/world-navigation.md). Everything here is what the game's map draws, read from the map page's
+    -- own data context: CurrentPlayer.WorldMap, the same object the minimap binds (Minimap.xaml
+    -- and JournalMap.xaml both bind CurrentPlayer.WorldMap). Its Markers are the whole list a
+    -- sighted player can pan to: people within a party member's Sight (minus the hiding rules of
+    -- gui::WorldMapMarkerSystem), the party anywhere, traders once seen, and waypoints, quests,
+    -- named places, secrets, custom marks and special items at any distance. Nothing from the
+    -- world's own sight, memory or room map: only what the map shows.
+    -- The waypoints the party has found on this level, added to out: how many, and whether the
+    -- record was unread. The map draws them, but its marker list held none in the session of
+    -- 2026-12-20 (25 markers, no Waypoint, the camp's shrines found long before): they come
+    -- from the game's own record of found shrines (DB_WaypointUnlocked, Nav.wpUnlocked) and its
+    -- shrine table (DB_WaypointInfo, PlaceData), the same that fill the map page's waypoint
+    -- list. One the markers carry is not doubled.
+    local function shrineItems(out,fallbackY)
+        local fromData,unknown=0,false
+        local shrines
+        if _G.Nav.placeTables then shrines=select(2,_G.Nav.placeTables()) end
+        local unlocked=_G.Nav.wpUnlocked
+        if shrines and not unlocked then unknown=true end
+        for _,w in ipairs(unlocked and shrines or {}) do
+            local x,y,z=tonumber(w[4]),tonumber(w[5]),tonumber(w[6])
+            if unlocked[tostring(w[1])] and x and z then
+                local doubled=false
+                for _,item in ipairs(out) do
+                    if item.waypoint and math.sqrt((item.position[1]-x)^2+(item.position[3]-z)^2)<5 then doubled=true end
+                end
+                if not doubled then
+                    local word=MAP_TYPES.Waypoint.word
+                    out[#out+1]={id="map/waypoint/"..tostring(w[1]),name=_G.Nav.wpName(w),kind="objects",position={x,y or fallbackY,z},
+                        visible=true,mapMarker="Waypoint",waypoint=true,typeWord=h.translate(word[1],word[2])}
+                    fromData=fromData+1
+                end
+            end
+        end
+        return fromData,unknown
+    end
+    -- The map's markers as scanner items. A person's item is the person (its entity, its name);
+    -- a trader's mark names the trader (its GameObject names no character, h.readMinimap); a
+    -- quest's markers are one row per quest, its targets inside it, as Quest targets has them.
+    function h.mapScan(center,actor,options)
+        h.scanParts=nil
+        local node=h.mapNode
+        if not node then h.scanParts="no map page"; return nil end
+        local map=h.mapModel(node)
+        local markers=map.Markers
+        if not markers then h.scanParts="map has no markers"; return nil end
+        local out,quests,questOrder,byType={},{},{},{}
+        local fallbackY=actor and actor.position and actor.position[2] or center[2]
+        -- On the pad the waypoints are the game's: its list on Y, read by the graph, and its A on
+        -- the shrine under the centre cursor (JournalMap_c.xaml, FastTravelToWaypointBinding).
+        local pad=actor and actor.keyboard==false
+        h.markers=h.markers or {}
+        for i=1,count(markers) do
+            local m=uiProps(soft(function() return markers[i] end))
+            local typeName=tostring(m.Type)
+            byType[typeName]=(byType[typeName] or 0)+1
+            local at=pair(m.WorldPos)
+            local spec=MAP_TYPES[typeName]
+            local object=uiProps(m.GameObject)
+            local id=type(object.EntityUUID)=="string" and #object.EntityUUID==36 and object.EntityUUID or nil
+            local name=loca(m.Name)
+            local quest=uiProps(uiProps(m.JournalItemView).Quest)
+            local combined=m.CombinedMapMarkers
+            if at and spec and not (pad and spec.waypoint) then
+                local position={at[1],tonumber(m.Height) or fallbackY,at[2]}
+                if spec.quest then
+                    local title=type(quest.Title)=="string" and quest.Title or ("?"..(name or ""))
+                    local row=quests[title]
+                    if not row then
+                        row={id="map/quest/"..title,name=loca(quest.Title) or h.translate("Worldquests","quest target"),
+                            kind="quests",questRow=true,visible=true,targets={},position=position,mapMarker=true}
+                        quests[title]=row; questOrder[#questOrder+1]=row
+                    end
+                    local tid="map/target/"..math.floor(at[1]*10+0.5)..","..math.floor(at[2]*10+0.5)
+                    row.targets[#row.targets+1]={id=tid,name=name or row.name,position=position,mapMarker=true}
+                else
+                    local entity=id and soft(function() return Ext.Entity.Get(id) end) or nil
+                    local item={id=id or ("map/"..typeName.."/"..math.floor(at[1]*10+0.5)..","..math.floor(at[2]*10+0.5)),
+                        kind=spec.kind,position=position,visible=true,mapMarker=typeName,party=spec.party,
+                        waypoint=spec.waypoint,gameMark=spec.gameMark,roomExit=spec.roomExit,entity=entity,radius=tonumber(m.Radius)}
+                    local own=entity and _G.Nav.nameOf(entity) or nil
+                    -- A trader's mark carries the trader's name, a waypoint's, place's or secret's its own.
+                    item.name=(spec.word and name) or own or name
+                        or (spec.word and h.translate(spec.word[1],spec.word[2])) or h.translate("World"..spec.kind,spec.kind)
+                    if spec.word then item.typeWord=h.translate(spec.word[1],spec.word[2]) end
+                    if object.WantsToTalk==true then item.talk=h.translate(TALK_WORD[1],TALK_WORD[2]) end
+                    out[#out+1]=item
+                end
+            end
+        end
+        for _,row in ipairs(questOrder) do out[#out+1]=row end
+        local fromData,unknown=0,false
+        if not pad then fromData,unknown=shrineItems(out,fallbackY) end
+        -- The layer's own marks (Ctrl+Shift+B) are the player's notes on this map too.
+        if options and options.marks then h.markItems(out) end
+        -- What the map holds, logged when its make-up changes (not as people move).
+        local kinds={}
+        for typeName,n in pairs(byType) do kinds[#kinds+1]=typeName..n end
+        table.sort(kinds)
+        local key=table.concat(kinds,"|").."|wp"..fromData..tostring(unknown)
+        if key~=h.mapMarkersLogged then
+            h.mapMarkersLogged=key
+            h.diagnostic("map-markers",{count=count(markers),byType=byType,items=#out,waypointsFromData=fromData,waypointsUnknown=unknown or nil})
+        end
+        h.scanParts=string.format("map %d markers, %d items",count(markers),#out)
+        return out
+    end
+    -- The pad's journal map: the game's map slides under a centre cursor that stays put
+    -- (JournalMap_c.xaml: a SoftwareCursor centred over the LSWorldMap, panned by UIMapLeft/Right/
+    -- Up/Down), so the centre's world spot, the control's ActualCameraLookatPos (x, z: read as a
+    -- pair 2026-12-20), is the map cursor. With the waypoint list open (WaypointBtn checked,
+    -- the game's Y) the d-pad belongs to the list. Values only, read every CAMERA_EVERY s; the
+    -- markers inside the map control are not walked.
+    -- Whether the journal's map page is up, its waypoint list or any other stop of it included.
+    function h.mapOpen()
+        for _,widget in ipairs(soft(function() return _G.Pad.findWidgets() end) or {}) do
+            if (widget.name=="JournalMap" or widget.name=="JournalMap_c") and widget.visible~=false then return true end
+        end
+        return false
+    end
+    function h.mapPadState(node)
+        local now=h.time()
+        local cache=h.mapPadCache
+        if cache and cache.node==tostring(node) and now-cache.at<CAMERA_EVERY then return cache end
+        -- The two controls are searched for once a page; after that the way to each, as places
+        -- among the children, is gone again and the name at its end checked (no control is kept: it is
+        -- dead with the update). A page that changed is searched anew (review of #21, 2026-12-22: up
+        -- to 6000 nodes five times a second).
+        local found,visited={},0
+        local ways=h.mapPadWays and h.mapPadWays.node==tostring(node) and h.mapPadWays or nil
+        for name,way in pairs(ways and ways.to or {}) do
+            local o=node
+            for _,place in ipairs(way) do visited=visited+1; o=o and soft(function() return o:VisualChild(place) end) end
+            if o and soft(function() return o:GetProperty("Name") end)==name then found[name]=o end
+        end
+        if not (found.WorldMap and found.WaypointBtn) then
+            found,visited=({}),0
+            ways={node=tostring(node),to={}}
+            local way={}
+            local function find(o)
+                if (found.WorldMap and found.WaypointBtn) or #way>40 or not o or visited>6000 then return end
+                visited=visited+1
+                local name=soft(function() return o:GetProperty("Name") end)
+                if name=="WorldMap" or name=="WaypointBtn" then
+                    found[name]=o; ways.to[name]={table.unpack(way)}
+                end
+                if name=="WorldMap" then return end
+                for i=1,(soft(function() return o.VisualChildrenCount end) or 0) do
+                    way[#way+1]=i; find(soft(function() return o:VisualChild(i) end)); way[#way]=nil
+                end
+            end
+            soft(function() find(node) end)
+            h.mapPadWays=ways
+        end
+        -- The map control's whole property list cannot be read (its ProjectionMatrix), nor the
+        -- toggle's IsChecked by name (a Nullable<bool>): the centre by name, the toggle by the
+        -- graph's read, as each was heard working (2026-12-21).
+        local lookat=found.WorldMap and pair(soft(function() return found.WorldMap:GetProperty("ActualCameraLookatPos") end))
+        local list=found.WaypointBtn~=nil and graphRead(found.WaypointBtn,"IsChecked")==true
+        cache={node=tostring(node),at=now,lookat=lookat,list=list,visited=visited}
+        h.mapPadCache=cache
+        local key=tostring(lookat~=nil).."|"..tostring(list).."|"..tostring(found.WaypointBtn~=nil)
+        if key~=h.mapPadLogged then
+            h.mapPadLogged=key
+            h.diagnostic("map-pad",{lookat=lookat,list=list,mapControl=found.WorldMap~=nil,listButton=found.WaypointBtn~=nil,visited=visited})
+        end
+        return cache
+    end
+    -- A place on the map, said where the map cursor rests (Z) and as it crosses into another:
+    -- the named place there on explored ground (the map draws only explored ground), else
+    -- "unexplored". No surface test: the map cursor flies over everything.
+    function h.mapPlace(point)
+        local explored=h.fogAt(point)
+        if explored==false then return nil,false end
+        local name=soft(function() return _G.Nav.placeOf({pos=point}) end)
+        return name,explored
+    end
+    -- The room of the layer's room map under a point of the map: its one layer is asked at its
+    -- own height, as the map cursor is flat.
+    function h.mapRoom(point)
+        local map=h.roomMap
+        if not map or not map.refY then return nil end
+        return h.roomAt({point[1],map.refY,point[3]})
+    end
+    -- Enter on a waypoint: the waypoint row's own travel (GraphUI.activateWhere), so the game's
+    -- refusal and its greyed-out rows stay the page's own. Matched by the name the row says.
+    -- Keyboard only: the pad's map cursor lists no waypoints (h.mapScan).
+    function h.mapTravel(item)
+        if not (_G.GraphUI and _G.GraphUI.activateWhere) then return false,"no screen" end
+        local want=tostring(item.name or ""):lower()
+        local ok,why,entry=_G.GraphUI.activateWhere(function(entry)
+            return tostring(entry.key):find("^waypoint/") and tostring(entry.label or ""):lower()==want
+        end)
+        local _,player=h.mapModel()
+        local travelError=player.TravelError~=nil and tostring(player.TravelError)~="None" and tostring(player.TravelError) or nil
+        h.diagnostic("map-travel",{name=item.name,ok=ok,why=why,entry=entry and entry.key,travelError=travelError})
+        return ok,why,travelError
+    end
+    -- Closes the journal as Escape does on its page: the graph runs the page's back entry, its
+    -- Close button (CustomEvent CloseAll). Read by name, the command is the base widget's and out
+    -- of reach, as GotoWaypoint was (log 2026-12-21).
+    function h.mapClose()
+        local ok,why=false,"no graph"
+        if _G.GraphUI and _G.GraphUI.back then ok,why=_G.GraphUI.back() end
+        h.diagnostic("map-close",{ok=ok==true,why=why})
+        return ok==true
+    end
+    -- The map's square in the world, {minX,minZ,maxX,maxZ}, from its WorldCenter and WorldSize
+    -- (x and z, as ActualCameraLookatPos; read 2026-12-20: 1675 m about -362.5, 80 on the
+    -- Wilderness level). Plain values, read as the map cursor starts.
+    function h.mapBounds()
+        local map=h.mapModel()
+        local c,size=pair(map.WorldCenter),pair(map.WorldSize)
+        if not (c and size and size[1]>0 and size[2]>0) then return nil end
+        return {c[1]-size[1]/2,c[2]-size[2]/2,c[1]+size[1]/2,c[2]+size[2]/2}
+    end
     -- The journal's open quests as the HUD holds them, journal open or not (read live
     -- 2026-11-28): CurrentPlayer.JournalItemContainers -> QuestViews (and ContainerChildren)
     -- -> Quest { Title, IsMainQuest, Objectives { Description, IsCompleted, ObjectivePriority } }.
@@ -2804,25 +3485,21 @@ function M.new()
         elseif cache and cache.scene==h.scene then list,journal=cache.list,cache.journal end
         return list or {},journal
     end
-    -- Quests the player follows (Ctrl+Shift+F on a quest row), by quest id, for every save:
-    -- a quest no longer open simply has no row.
-    local FOLLOW="A11y/quest-follow.json"
-    function h.followed()
-        if not h.follow then
-            local saved=soft(function() return Ext.Json.Parse(Ext.IO.LoadFile(FOLLOW)) end)
-            h.follow=type(saved)=="table" and type(saved.quests)=="table" and saved.quests or {}
-        end
-        return h.follow
-    end
+    -- What the layer remembers of this game lives in the save (a11y-knowledge, 2026-12-19): it
+    -- goes back with an earlier save, and in a multiplayer game every player shares the party's.
+    -- Until then each was a file on this computer, kept per level or per avatar, and an earlier
+    -- save heard the quest targets and saw the ways out of later play.
+    local function known(...) return _G.Knowledge.get(...) end
+    local function remember(path,value) return _G.Knowledge.set(path,value) end
+    -- Quests the player follows (Ctrl+Shift+F on a quest row), by quest id: a quest no longer
+    -- open simply has no row.
+    function h.followed() return known("follow") end
     function h.setFollowed(quest,on)
-        local set=h.followed(); set[quest]=on and true or nil
-        soft(function() Ext.IO.SaveFile(FOLLOW,Ext.Json.Stringify({quests=set})) end)
+        remember({"follow",quest},on and true or nil)
         return on
     end
     -- Remembered objects and the player's own marks (2026-11-27), each optional in the
-    -- navigation settings. Kept per level in A11y/seen-<level>.json and A11y/marks-<level>.json
-    -- and shown only where the game's map is explored in this save, so another playthrough of
-    -- the same level does not inherit them.
+    -- navigation settings. Kept per level and shown only where the game's map is explored.
     -- People too since 2026-12-19: one memory for people, bodies and
     -- objects. A person is kept while within PERSON_MOVED m of where they were seen (h.scan); the
     -- memory already rewrites a row that shifted 0.5 m in sight, so PERSON_MOVED leaves room for a
@@ -2834,88 +3511,80 @@ function M.new()
     local PERSON_MOVED=7
     local REMEMBER={doors=true,containers=true,objects=true,items=true,exits=true,traps=true,corpses=true,
         enemies=true,allies=true,neutrals=true}
-    local function store(prefix)
-        local level=roomLevel(); local key=prefix.."/"..level
-        h.stores=h.stores or {}
-        if h.stores[key] then return h.stores[key] end
-        local file="A11y/"..prefix.."-"..level..".json"
-        local saved=soft(function() return Ext.Json.Parse(Ext.IO.LoadFile(file)) end)
-        local s={file=file,rows=type(saved)=="table" and type(saved.rows)=="table" and saved.rows or {},
-            next=type(saved)=="table" and tonumber(saved.next) or 1,dirty=false,savedAt=h.time()}
-        h.stores[key]=s; return s
+    local function store(name)
+        local level=roomLevel()
+        local s=known(name,level)
+        if type(s.rows)~="table" then s.rows={} end
+        return s,level
     end
-    local function flush(s,force)
-        if not s.file or not s.dirty or (not force and h.time()-s.savedAt<5) then return end
-        soft(function() Ext.IO.SaveFile(s.file,Ext.Json.Stringify({next=s.next,rows=s.rows,levels=s.levels,
-            places=s.places,regions=s.regions})) end)
-        s.dirty=false; s.savedAt=h.time()
-    end
-    -- Everything the party has had in sight, on any level, kept across sessions. The quest
-    -- helper names only what is in here (the player's no-spoilers rule, 2026-11-30): a
-    -- character not met yet is "someone", an item not seen is "item", a story item in a chest
-    -- or on a body is the place to search and never what lies in it.
-    -- One file per playthrough, named by the party's avatar (the eoc::tag Avatar component):
-    -- a new hero is a new list, so a second game does not name what only the first one met.
-    -- An origin hero has the same UUID in every game and shares the list (2026-11-30).
-    local function avatarKey()
-        local ids={}
-        for _,e in ipairs(soft(function() return Ext.Entity.GetAllEntitiesWithComponent("Avatar") end) or {}) do
-            local id=uuid(e); if id then ids[#ids+1]=id end
-        end
-        table.sort(ids)
-        return ids[1]
-    end
+    -- Everything the party has had in sight, on any level. The quest helper names only what is
+    -- in here (the player's no-spoilers rule, 2026-11-30): a character not met yet is "someone",
+    -- an item not seen is "item", a story item in a chest or on a body is the place to search
+    -- and never what lies in it.
     local function seenEver()
-        local s=h.seenStore
-        if s and s.scene==h.scene and s.key then return s end
-        local key=avatarKey()
-        if s and s.key==key then s.scene=h.scene; return s end
-        if s and s.file then flush(s,true) end
-        -- No avatar yet (a load in progress): a list kept in memory only, asked again later.
-        local file=key and ("A11y/seen-" .. key .. ".json") or nil
-        local saved=file and soft(function() return Ext.Json.Parse(Ext.IO.LoadFile(file)) end)
-        h.seenStore={file=file,key=key,scene=h.scene,rows=type(saved)=="table" and type(saved.rows)=="table" and saved.rows or {},
-            levels=type(saved)=="table" and type(saved.levels)=="table" and saved.levels or {},
-            places=type(saved)=="table" and type(saved.places)=="table" and saved.places or {},
-            regions=type(saved)=="table" and type(saved.regions)=="table" and saved.regions or {},
-            next=1,dirty=false,savedAt=h.time()}
-        if s and not s.key then
-            for id in pairs(s.rows) do h.seenStore.rows[id]=true end
-            for level in pairs(s.levels or {}) do h.seenStore.levels[level]=true end
-            for key in pairs(s.places or {}) do h.seenStore.places[key]=true end
-            for key in pairs(s.regions or {}) do h.seenStore.regions[key]=true end
-            h.seenStore.dirty=true
-        end
-        return h.seenStore
+        return {rows=known("seen"),levels=known("levels"),places=known("places"),regions=known("regions")}
     end
     function h.noteSeen(entities)
-        local s=seenEver()
+        local rows=known("seen")
         for id in pairs(entities) do
-            if type(id)=="string" and s.rows[id]~=true then s.rows[id]=true; s.dirty=true end
+            if type(id)=="string" and rows[id]~=true then remember({"seen",id},true) end
         end
-        flush(s)
     end
-    -- The levels this playthrough has been on: an area is named only once visited.
+    -- The levels this game has been on: an area is named only once visited.
     function h.noteLevel(level)
-        local s=seenEver()
-        if type(level)=="string" and not s.levels[level] then s.levels[level]=true; s.dirty=true; flush(s,true) end
+        if type(level)=="string" and not known("levels")[level] then remember({"levels",level},true) end
     end
     function h.visitedLevel(level) return type(level)=="string" and seenEver().levels[level]==true end
     function h.seen(id)
         return type(id)=="string" and (h.visible[id]~=nil or seenEver().rows[id]==true)
     end
     local function onMap(position) return h.fogAt(position)~=false end
-    function h.marks() return store("marks").rows end
+    -- A mark is filed under its own id, one row at a time (review of the multiplayer branch,
+    -- 2026-12-20). The first version filed the level's whole list with a counter, and a mark
+    -- set before the save's store had come replaced the save's marks of that level, numbered 1
+    -- again. The id is no counter: two players, or a mark set before the store came, never
+    -- meet on one. The number spoken is one more than the highest the layer holds; set before
+    -- the store came it may repeat one of the save's, but neither mark replaces the other.
+    local function markNumber(row)
+        return tonumber(row.number) or tonumber(type(row.id)=="string" and row.id:match("^mark/(%d+)$")) or 0
+    end
+    function h.marks()
+        local list={}
+        for _,row in pairs(store("marks").rows) do
+            if type(row)=="table" and type(row.id)=="string" then list[#list+1]=row end
+        end
+        table.sort(list,function(a,b)
+            local x,y=markNumber(a),markNumber(b)
+            if x~=y then return x<y end
+            return a.id<b.id
+        end)
+        return list
+    end
+    -- The layer's marks as scanner items, added to out: those keep(position) takes, or all (the
+    -- journal's map shows every mark of the level).
+    function h.markItems(out,keep)
+        for _,row in ipairs(h.marks()) do
+            if type(row.position)=="table" and (not keep or keep(row.position)) then
+                local marker={id=row.id,name=row.name,position=copy(row.position),kind="marks",
+                    visible=true,marker=true,mark=true,near=1.5}
+                out[#out+1]=marker; h.markers[marker.id]=marker
+            end
+        end
+    end
     function h.addMark(position,label)
-        local s=store("marks"); local number=s.next; s.next=number+1
+        local s,level=store("marks"); local number=1
+        for _,row in pairs(s.rows) do
+            if type(row)=="table" then number=math.max(number,markNumber(row)+1) end
+        end
         local name=label and h.format("MarkNamed","Mark %s, %s",number,label) or h.format("MarkNumber","Mark %s",number)
-        local row={id="mark/"..number,name=name,position=copy(position)}
-        s.rows[#s.rows+1]=row; s.dirty=true; flush(s,true); return row
+        local id="mark/"..number.."-"..math.floor(h.time()*1000).."-"..math.random(1,1e6)
+        local row={id=id,number=number,name=name,position=copy(position)}
+        remember({"marks",level,"rows",id},row); return row
     end
     function h.removeMark(id)
-        local s=store("marks")
-        for i,row in ipairs(s.rows) do
-            if row.id==id then table.remove(s.rows,i); s.dirty=true; flush(s,true); return row end
+        local s,level=store("marks")
+        for key,row in pairs(s.rows) do
+            if type(row)=="table" and row.id==id then remember({"marks",level,"rows",key},nil); return row end
         end
     end
     -- Quest targets, one row per open quest (2026-11-28, the player's design): the row says the
@@ -3223,56 +3892,10 @@ function M.new()
     -- Kept per island, not per level: a cave is often an island of the level outside it. Until
     -- 2026-12-13 one way back per level was kept, so leaving the Blighted Village's cave through
     -- its entrance made the outside island's door the level's way back; a save loaded in the
-    -- cave then had none, and the cave's one way out was lost from the exits. And per
-    -- playthrough, named by the party's avatar as the seen list is (A11y/way-back-<avatar>.json):
-    -- one file for every save had another game's door as this one's way back. The old shared
-    -- A11y/way-back.json (one door per level, with its island) is taken over once, into the
-    -- first playthrough file written after it, and then emptied: its doors may be another
-    -- game's, but each is checked against the level's portals before it is offered, and a
-    -- player who updates would otherwise lose every way back at once. Emptied only once the
-    -- playthrough file is written (blindadventurer, review of #8, 2026-12-19: emptied first, a
-    -- game closed between the two lost every way back).
+    -- cave then had none, and the cave's one way out was lost from the exits. Kept in the save
+    -- (a11y-knowledge) since 2026-12-19, so an earlier save does not know a later one's door.
     -- rows[level][island]={row=portal row,source=its door end}, the island as a string key.
-    local OLD_WAY_BACK="A11y/way-back.json"
-    -- True once the file is written (SaveFile answers false when it could not be).
-    local function saveWayBack(s)
-        return s.file~=nil and soft(function() return Ext.IO.SaveFile(s.file,Ext.Json.Stringify(s.rows))~=false end)==true
-    end
-    local function wayBack()
-        local s=h.wayBackStore
-        if s and s.scene==h.scene and s.key then return s.rows end
-        local key=avatarKey()
-        if s and s.key==key then s.scene=h.scene; return s.rows end
-        -- No avatar yet (a load in progress): kept in memory only, asked again later.
-        local file=key and ("A11y/way-back-"..key..".json") or nil
-        local saved=file and soft(function() return Ext.Json.Parse(Ext.IO.LoadFile(file)) end)
-        local rows=type(saved)=="table" and saved or {}
-        local store={file=file,key=key,scene=h.scene,rows=rows}
-        local changed,retire=false,false
-        if file then
-            local old=soft(function() return Ext.Json.Parse(Ext.IO.LoadFile(OLD_WAY_BACK)) end)
-            for level,back in pairs(type(old)=="table" and old or {}) do
-                if type(back)=="table" and back.region~=nil and type(back.row)=="number" then
-                    rows[level]=rows[level] or {}
-                    local island=tostring(back.region)
-                    if rows[level][island]==nil then rows[level][island]={row=back.row,source=back.source}; changed=true end
-                end
-            end
-            retire=type(old)=="table" and next(old)~=nil
-        end
-        -- What was noted before the avatar was known goes into the file now, not only at the
-        -- next jump.
-        if s and not s.key then
-            for level,islands in pairs(s.rows) do
-                rows[level]=rows[level] or {}
-                for island,back in pairs(islands) do rows[level][island]=back; changed=true end
-            end
-        end
-        h.wayBackStore=store
-        local written=not changed or saveWayBack(store)
-        if retire and written then soft(function() Ext.IO.SaveFile(OLD_WAY_BACK,"{}") end) end
-        return rows
-    end
+    local function wayBack() return known("wayBack") end
     function h.noteJump(from,to)
         local rows=_G.Nav and _G.Nav.portalTables and _G.Nav.portalTables()
         if not rows or not from or not to then return end
@@ -3293,11 +3916,8 @@ function M.new()
         -- An arrival on no known island keeps no way back: there is no island to keep it for.
         if not back or a[8]==nil then return end
         local level=roomLevel()
-        local all=wayBack()
-        all[level]=all[level] or {}
-        all[level][tostring(a[8])]={row=back,source={rows[back][1],rows[back][2],rows[back][3]}}
-        h.diagnostic("way-back",{level=level,row=back,region=a[8],from=copy(from),to=copy(to),file=h.wayBackStore.file})
-        saveWayBack(h.wayBackStore)
+        remember({"wayBack",level,tostring(a[8])},{row=back,source={rows[back][1],rows[back][2],rows[back][3]}})
+        h.diagnostic("way-back",{level=level,row=back,region=a[8],from=copy(from),to=copy(to)})
     end
     -- Ways off the character's island, listed among the exits wherever the cursor is: the way
     -- back always while on that island, and any other portal whose door or ladder the party
@@ -3443,6 +4063,11 @@ function M.new()
                 end
                 if item then
                     item.roomExit=true
+                    -- The walk goes to the portal's own source on this island, the ground it is
+                    -- used from, and uses it there: its object can stand off the walkable ground
+                    -- (live 2026-12-20: a cave exit 1.5 m below the floor at a rock edge; the
+                    -- game's route to it ended 5.8 m short and nothing was used).
+                    item.passage=thing or nil; item.passageFrom=copy(src)
                     if i==backRow then item.leads=h.translate("WayYouCameIn","the way you came in")
                     else item.leads=h.translate("LeadsOutOfThisArea","leads out of this area") end
                 end
@@ -3662,8 +4287,7 @@ function M.new()
     function h.placeVisited(id)
         local level,gid=tostring(id or ""):match("^place/(.+)/([^/]+)$")
         if not level then return false end
-        local s=seenEver()
-        if not s.places[level.."/"..gid] then s.places[level.."/"..gid]=true; s.dirty=true; flush(s) end
+        if not known("places")[level.."/"..gid] then remember({"places",level.."/"..gid},true) end
         return true
     end
     -- Whether the place of a row's id counts as explored now, or the party stands in it (here):
@@ -3679,30 +4303,32 @@ function M.new()
         end
         return false
     end
-    -- The local list uses the cursor and the nearest edge, even for places already visited.
-    -- Keep it separate from the level-wide list and its rows shared by several entrances.
-    local function nearbyPlaces(out,level,groups,open,center,range,options)
+    -- Places recalls visits in this save. The Unexplored list's optional names
+    -- and partial map coverage never count as a visit here.
+    local function nearbyPlaces(out,level,groups,visits,center,range)
         local nav=_G.Nav
         if not center or not nav or not nav.placeDist then return end
         for _,g in ipairs(groups) do
-            local best,point,inside
-            for _,row in ipairs(g.rows) do
-                local d,edge=nav.placeDist(row,center)
-                if d<=range and (not best or d<best) then
-                    best,point,inside=d,edge,inRing(row,center)
+            if visits[level.."/"..g.id] then
+                local best,point,inside
+                for _,row in ipairs(g.rows) do
+                    local d,edge=nav.placeDist(row,center)
+                    if d<=range and (not best or d<best) and h.fogAt(edge)==true then
+                        best,point,inside=d,edge,inRing(row,center)
+                    end
                 end
-            end
-            if point then
-                local name=(not open[g] or options and options.placeNames) and loca(g.handle)
-                if open[g] and name then name=h.format("UnexploredPlaceNamed","%s, unexplored place",name) end
-                out[#out+1]={id="nearby/"..level.."/"..g.id,kind="places",nearbyPlace=g,visible=true,
-                    name=name or h.translate("UnexploredPlace","Unexplored place"),position=copy(point),inside=inside}
+                local name=point and loca(g.handle)
+                if name then
+                    out[#out+1]={id="nearby/"..level.."/"..g.id,kind="places",nearbyPlace=g,visible=true,
+                        name=name,position=copy(point),inside=inside}
+                end
             end
         end
     end
     -- A boundary can run through a wall. Only search on a walk request, using the character
     -- rather than the cursor. Return a blocked target too so the normal door check can run.
     function h.placeApproach(group,actor)
+        if not known("places")[roomLevel().."/"..group.id] then return nil end
         local from=actor.position
         local function inside(p)
             for _,row in ipairs(group.rows) do if inRing(row,p) then return true end end
@@ -3720,11 +4346,15 @@ function M.new()
         table.sort(candidates,function(a,b) return distance(from,a)<distance(from,b) end)
         local blocked,tries=nil,0
         for _,p in ipairs(candidates) do
-            local ground=h.surface(p)
-            if ground and inside(ground) then
+            local ground=h.fogAt(p)==true and h.surface(p)
+            if ground and inside(ground) and h.fogAt(ground)==true then
                 local route=h.path(from,ground,actor.entity)
-                if route and route.reached and inside(route.destination) then return route.destination,route end
-                blocked=blocked or ground
+                if route and route.reached then
+                    local dest=route.destination
+                    if dest and inside(dest) and h.fogAt(dest)==true then return dest,route end
+                else
+                    blocked=blocked or ground
+                end
                 tries=tries+1
                 if tries>=3 or (h.lastPath and h.lastPath.durationMs>=FAST_FAIL) then break end
             end
@@ -3740,19 +4370,18 @@ function M.new()
         local s=seenEver()
         -- Where the party stands now is explored, with every place around it.
         local region=placeRegion(here)
-        if region and not s.regions[level.."/"..tostring(region)] then s.regions[level.."/"..tostring(region)]=true; s.dirty=true end
+        if region and not s.regions[level.."/"..tostring(region)] then remember({"regions",level.."/"..tostring(region)},true) end
         for _,g in ipairs(groups) do
             local key=level.."/"..g.id
             if not s.places[key] then
                 for _,row in ipairs(g.rows) do
-                    if inRing(row,here) then s.places[key]=true; s.dirty=true; break end
+                    if inRing(row,here) then remember({"places",key},true); break end
                 end
             end
         end
-        flush(s)
         local open={}
         for _,g in ipairs(groups) do open[g]=not placeExplored(level,g,s) end
-        nearbyPlaces(out,level,groups,open,center,range,options)
+        nearbyPlaces(out,level,groups,s.places,center,range)
         h.placeVia=h.placeVia or {}
         -- Nameless places behind the same door are one row (live 2026-12-17: thirty times
         -- "Unexplored place, entrance: door, south, 3.2 m"). Named, each keeps its own.
@@ -3858,8 +4487,22 @@ function M.new()
             if item.behind>1 then item.name=h.format("UnexploredPlacesBehind","%s unexplored places",item.behind) end
         end
     end
-    function h.scan(center,range,actor,options)
+    -- reach (the camera following the cursor): what is seen and what is remembered are kept
+    -- within reach m of the character, not within range of the cursor. The scanner range was an
+    -- estimate of the camera's leash; with the cursor as the camera, the leash itself
+    -- (MaxDistFromChar) is what a sighted player can put on screen without walking. The room,
+    -- hazards and openings stay around the cursor: they are what the camera looks at.
+    function h.scan(center,range,actor,options,reach)
         h.scanParts=nil
+        -- The people in the camera's picture, read here in the world tick for the next answer
+        -- from the server (h.readCameraPeople, h.addCameraPeople); only while the cursor is the
+        -- camera, which is when reach is given.
+        h.cameraReach=reach
+        h.readCameraPeople(h.time())
+        -- The reach is measured across the ground, as the cursor's leash is: a chest 49 m out
+        -- and 12 m below, where the cursor goes, is listed.
+        local from,within,away=center,range,distance
+        if reach and actor and type(actor.position)=="table" then from,within,away=actor.position,reach,flat end
         -- No list without a fresh answer from the server's sight ("World visibility
         -- unavailable"). Heard three times in the fight of 2026-12-09, each after world ticks of
         -- 160 to 340 ms (the room build) or a change of character: the slow tick's log line says
@@ -3869,15 +4512,16 @@ function M.new()
         local watch=h.stopwatch(); local part=watch.part
         local out={}; local surfaces={}; h.surfaces={}; h.markers={}
         for id in pairs(h.visible) do
+            h.seenAgain(id)
             local item=h.resolve(id,actor)
-            if item and distance(center,item.position)<=range then out[#out+1]=item end
+            if item and away(from,item.position)<=within then out[#out+1]=item end
         end
         part("visible")
         -- Doors and ways out are remembered even with "remember seen objects" off (live
         -- 2026-12-01: the door back out of a cave dropped from the scanner once out of sight,
         -- and the party never found it again); a sighted player keeps them on the map.
         local everything=options and options.rememberSeen
-        local memory=store("seen")
+        local memory,memoryLevel=store("objects")
         local function kept(kind) return REMEMBER[kind] and (everything or kind=="doors" or kind=="exits") end
         if memory then
             -- What is in sight now is what will be remembered: name, kind, place, story mark.
@@ -3889,14 +4533,13 @@ function M.new()
                         or distance(old.position,item.position)>0.5
                         or old.story~=item.story or old.storyInside~=item.storyInside
                         or old.clutter~=item.clutter then
-                        memory.rows[item.id]={name=item.name,kind=item.kind,position=copy(item.position),
-                            story=item.story,storyInside=item.storyInside,clutter=item.clutter}
-                        memory.dirty=true
+                        remember({"objects",memoryLevel,"rows",item.id},{name=item.name,kind=item.kind,position=copy(item.position),
+                            story=item.story,storyInside=item.storyInside,clutter=item.clutter})
                     end
                 end
             end
             for id,row in pairs(memory.rows) do
-                if not h.visible[id] and kept(row.kind) and type(row.position)=="table" and distance(center,row.position)<=range and onMap(row.position) then
+                if not h.visible[id] and kept(row.kind) and type(row.position)=="table" and away(from,row.position)<=within and onMap(row.position) then
                     -- Re-read the object when the client still holds it; a far one the client has
                     -- unloaded is kept as last seen.
                     local entity=soft(function() return Ext.Entity.Get(id) end)
@@ -3907,7 +4550,8 @@ function M.new()
                     -- or a buried chest not yet found. Both are read live, not from the kept facts.
                     -- Both are passed over, not forgotten: the memory is the playthrough's, and a
                     -- save loaded from before puts the object back where it lay, "seen earlier" again.
-                    local gone=entity~=nil and (component(entity,"Invisibility")~=nil
+                    -- The server is asked too (h.askGone), since the client is not always told.
+                    local gone=h.askGone(id) or entity~=nil and (component(entity,"Invisibility")~=nil
                         or soft(function() return entity.InventoryMember.Inventory end)~=nil)
                     -- A remembered person the client no longer holds is passed over, not
                     -- forgotten: a summon that expired would otherwise stay "seen earlier" for
@@ -3931,7 +4575,7 @@ function M.new()
                     -- their live place and health, "seen earlier", though out of sight) is a memory
                     -- of a time that is gone: forgotten, never re-read live.
                     elseif item and (PERSON_KINDS[item.kind] or not REMEMBER[item.kind]) then item=nil end
-                    if entity and not item and not gone then memory.rows[id]=nil; memory.dirty=true
+                    if entity and not item and not gone then remember({"objects",memoryLevel,"rows",id},nil)
                     elseif not gone then
                         item=item or {id=id,name=row.name,kind=row.kind,position=copy(row.position),visible=true,
                             clutter=row.clutter}
@@ -3943,18 +4587,9 @@ function M.new()
                     end
                 end
             end
-            flush(memory)
         end
         part("remembered")
-        if options and options.marks then
-            for _,row in ipairs(store("marks").rows) do
-                if type(row.position)=="table" and onMap(row.position) then
-                    local marker={id=row.id,name=row.name,position=copy(row.position),kind="marks",
-                        visible=true,marker=true,mark=true,near=1.5}
-                    out[#out+1]=marker; h.markers[marker.id]=marker
-                end
-            end
-        end
+        if options and options.marks then h.markItems(out,onMap) end
         part("marks")
         h.questRows(out,options,actor)
         part("quests")
@@ -4058,10 +4693,16 @@ function M.new()
         if actor.context~=h.scene then return false,h.translate("TargetNoLongerAvailable", "Target no longer available") end
         if _G.GraphHost and _G.GraphHost.blackbox then pcall(_G.GraphHost.blackbox,"world-act",{moveOnly=moveOnly==true,target=target and uuid(target) or nil,x=point[1],y=point[2],z=point[3]}) end
         local ok,detail=api.ActAt(actor.entity,point,target,moveOnly)
+        -- Another order: what became of the use before it is no news any more.
+        if ok then h.useOrdered=nil end
         -- The action lands after the walk there: its target is read fresh for a while.
         local targetId=target and uuid(target)
         if ok and targetId then h.freshUntil[targetId]=h.time()+FRESH_AFTER_ACT end
-        if ok then h.routesFreshUntil=h.time()+FRESH_AFTER_ACT; h.routes={}; h.forgetReach() end
+        if ok then h.routesFreshUntil=h.time()+FRESH_AFTER_ACT; h.routes={} end
+        -- A use can open a way (a door, a lever); a walk alone opens none.
+        if ok and not moveOnly then
+            h.reachDue=math.max(h.reachDue or 0,h.time()+WAY_OPENS+distance(actor.position,point)/RUN_SPEED)
+        end
         h.diagnostic("controller-action",{accepted=ok,reason=detail,moveOnly=moveOnly,target=target and uuid(target),
             actor=actor.id,from=copy(actor.position),to=copy(point)})
         -- The game takes no order while it moves the character itself: a walk sent to the server
@@ -4080,25 +4721,26 @@ function M.new()
     -- (this file's own words above): on 2026-12-10 lenar stood still for four objects, three
     -- cocoons 2 to 4 m up and a backpack, each said as "Interacting with", and nothing told why.
     -- First the object is hovered as a click would (the combat host's aim override) and the
-    -- game's preview read: a refusal with the game's reason is said and nothing installed.
+    -- game's preview read once it is that object's (hoverAnswer): a refusal with the game's
+    -- reason is said and nothing installed.
     -- Then, for an object out of reach, h.followAct watches: the character moving or a screen
     -- opening (loot, dialogue, a menu) is the interaction under way; neither within
     -- ACT_WATCH seconds and the game's reason is read again and said, or that nothing happened.
     -- An object within reach changes nothing that can be watched (a lever, a door beside the
     -- character), so it is not followed. The pad keeps the plain way: the game's own target
     -- and preview are the pad's there.
-    local ACT_LOOK,ACT_WATCH,ACT_REACH,ACT_MOVED=0.15,1.5,2.5,0.3
+    local ACT_WATCH,ACT_REACH,ACT_MOVED=1.5,2.5,0.3
     local function gameAnswer(entity,done)
         local combat=_G.WorldUI and _G.WorldUI.combatHost
-        if not (entity and combat and combat.hover and combat.preview) or (combat.padMode and combat.padMode()) then done(nil); return end
-        combat.hover(entity)
-        local at=h.time()
-        local function look()
-            if h.time()-at<ACT_LOOK then Ext.OnNextTick(look); return end
-            local ok,p=pcall(combat.preview)
-            done(ok and p or nil)
-        end
-        Ext.OnNextTick(look)
+        if not (entity and combat and combat.hoverAnswer) or (combat.padMode and combat.padMode()) then done(nil); return end
+        combat.hoverAnswer(entity,done)
+    end
+    -- Whether the game has ended the walk its controller was given: no task of its runs any more.
+    -- nil when the controller cannot be read. A leg the server walks has no task here.
+    function h.walkEnded(actor)
+        local controller=soft(function() return actor.entity.ClientCharacter.InputController end)
+        if not controller then return nil end
+        return soft(function() return controller.RunningTask end)==nil
     end
     local function reasonOf(p)
         return p and type(p.info)=="table" and #p.info>0 and table.concat(p.info,", ") or nil
@@ -4110,7 +4752,9 @@ function M.new()
     -- the rest) refuses; any other is logged and the interaction goes ahead.
     local OBJECT_TASKS={ItemUse=true,ItemUseRemotely=true,ItemInteractArea=true,Loot=true,PickUp=true,Dialog=true,
         Lockpick=true,DisarmTrap=true,Pickpocket=true,Listen=true,ClimbTo=true}
-    function h.actChecked(actor,point,target,done)
+    -- heard(result): what came of using it ("done", "locked", "refused"; h.accept), for a caller
+    -- with words of its own for that.
+    function h.actChecked(actor,point,target,done,heard)
         gameAnswer(target,function(p)
             if p and p.canExecute==false and reasonOf(p) then
                 local task=soft(function() return tostring(actor.entity.ClientCharacter.InputController.PreviewTask.TaskType) end)
@@ -4121,6 +4765,7 @@ function M.new()
                 h.diagnostic("interaction-preview-other",{target=uuid(target),task=task,reasons=p.info})
             end
             local ok,why=h.act(actor,point,target,false)
+            if ok then h.useOrdered={id=uuid(target),actor=actor.id,at=h.time(),heard=heard} end
             local far=actor.position and distance(actor.position,point)>ACT_REACH
             if ok and far then h.actWatch={at=h.time(),from=copy(actor.position),target=target,id=uuid(target),actor=actor.id,
                 entity=actor.entity,point=copy(point)} end
@@ -4219,7 +4864,7 @@ function M.new()
             taskFlags=task and soft(function() return tostring(task.Flags) end),
             newTaskStarted=soft(function() return controller.IsNewTaskStarted end)}
         return {plainHud=h.plain,hud=h.hud,pan=h.pan,camera=h.camera,sightReady=h.time()-h.sightAt<=1.2,visibleEntities=count,knownTiles=h.knownCount,scene=h.scene,reason=h.reason,
-            terrainMode=h.shroudCache and h.shroudCache.shroud and "game map fog" or h.terrainAvailable==false and "bounded physics visibility" or "observer viewshed",sightRange=h.sightRange,
+            terrainMode=h.shroudCache and h.shroudCache.shroud and "game map fog" or "bounded physics visibility",sightRange=h.sightRange,
             rooms=h.roomMap and {count=h.roomMap.count,error=h.roomMap.error,building=h.roomJob~=nil} or {building=h.roomJob~=nil},
             audio={running=running,error=err},action=action,radar=h.radarState and h.radarState.lastPoll
                 and {at=h.radarState.lastPoll.at,ms=h.radarState.lastPoll.ms,routes=h.radarState.lastPoll.routes,

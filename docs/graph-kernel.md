@@ -464,6 +464,13 @@ initial attachment. It chooses the first enabled main action on a fresh visit
 and preserves remembered focus on returns. This does not delay already active
 menu updates or settings navigation.
 
+A return is a screen uncovered again. The navigator keeps the list of screens each opened
+from the one before (`n.open`): a menu, a split or a page of options closed gives the screen
+below it back where the cursor stood. A screen the game closed is forgotten and opens on its
+first entry the next time; what the game still shows (the action bar left for the world, the
+steps of one level-up) is not closed. The game shows no screen for 0.1 to 0.25 s between
+some screens and what they open, so only a longer absence closes them all (`EMPTY_GRACE`).
+
 The menu has three Tab stops: main actions, account, and information. The account
 button precedes its explanatory text; the signed-in variant retains the rendered
 account state and username. Visible footer text becomes read-only graph entries.
@@ -942,9 +949,9 @@ level-up pass gave up these four twins the same day (its screen titles, level-up
 budget watchers and the record reader); the keyboard `CharacterLevelUp` stayed in its
 lists for the layout switch that leaves `IsKeyboardMode` behind, until that switch was
 heard on 2026-12-03 and the graph took it (the follow-mode paragraphs under "Save and load
-screens", below). `CharacterAssign_c` is
-not followed: the keyboard graph does not read `CharacterAssign` either, and it is the
-multiplayer screen that hands characters to players.
+screens", below). `CharacterAssign_c`, the multiplayer screen that hands characters to
+players, is followed since 2026-12-19 with the keyboard's `CharacterAssign` (see
+"Multiplayer pages" below).
 
 `tests/graph-follow-character.lua` builds all four from the XAML names. Not yet heard: the
 level-up's opening, where the intro banner fades and the tab bar and prompts start at
@@ -970,7 +977,27 @@ those controls are disabled, matching their ToolTipService condition.
 Settings, difficulty, and confirmation dialogs take priority over a still-visible
 GameMenu; old menu actions cannot execute behind them. Save/load browsers and
 multiplayer-management screens are separate surfaces, not made accessible by
-this menu recipe. The existing unsupported-overlay rule still yields to them.
+this menu recipe; the multiplayer pages have their own readers (below).
+
+### Multiplayer pages
+
+Added 2026-12-19 from the Patch 8 hotfix 10 XAML, in `a11y-graph-panels.lua`; not yet walked
+in the game. The lobby (`Lobby`, `Lobby_c`) and the character assignment (`CharacterAssign`,
+`CharacterAssign_c`) are read from their models, so one reader serves both pages: on the pad
+the game's focus sits on an element whose model is a slot, an option or a character, and the
+host matches it by that model. A lobby slot reads "Player 2: Alex, ready" (host and you
+marked); the keyboard page adds Invite on an open slot, Ready on the player's own slot and Kick
+for the host, each the slot's own button, and the session settings as lists and switches. The
+character assignment lists each player with the characters they play; the keyboard page's
+arrows give a character to the player before or after. The server list (`LobbyBrowser`), the
+session settings (`ConnectivityMenu`), the crossplay friends (`Friendslist`, `FriendsList_c`)
+and a friend's profile card (`CrossplayProfile_c`, pad only), the Larian account sign-up
+(`SignUp`, `SignUp_c`: one step of the widget visible at a time, and only that one is read) and
+reporting a player (`Report`, `Report_c`) are generic panels; the generic reader learnt ListView
+rows, text boxes typed into (the direct-connection address, the report's summary), password
+boxes whose content is never said, radio buttons that say whether they are the one chosen, a
+box captioned beside it by a game handle (the terms), and icon buttons named by their tooltip. On the pad the game presses everything; the prompts
+are listed with their buttons.
 
 The live read-only capture found all eight menu buttons and three invite slots.
 Offline coverage checks default focus, disabled actions/tooltips, duplicate
@@ -1513,8 +1540,19 @@ pad moved at all) within the last 400 ms; when its mark changed, the mark being 
 game's focused element and its view model, and the adapter's own part; for the first second after
 it came up, since screens fill in after they open; and at the latest a second after the last whole
 read. In between a scan reads the widget list and the mark, and the last read stands. No action
-uses a kept read: `H.perform` and the tooltip reader inspect the live screen. A screen that says
-nothing is read on every scan, as before. What the rule saved is counted in the log, one line per
+uses a kept read: `H.perform` and the tooltip reader inspect the live screen.
+
+A screen that said nothing was read on every scan, and on 2026-12-24 that was the trade window:
+38 ms a read, 40 percent of the time it was open. A mark of its own would have cured that one page
+and left the next, so a screen that says nothing is now paced by what its reads cost and find. A
+whole read stands for twenty times its cost, a second at most: a read under 5 ms is made on every
+scan as before, one of 14 ms every 280 ms, the trade window's every 760. Two reads that differ
+with no press between them say the screen moves by itself (a roll, a text typed into a field),
+and it is read on every scan until it has stood still for a second. So a change nobody pressed
+for is found late once, by that wait at most, and then followed. A single read the game held up
+does not count as the screen's cost. After a press every screen, marked or not, is read whole at
+once, then again after four times the cost, and always when the 400 ms are over. What the
+rule saved is counted in the log, one line per
 screen every thirty seconds and when it goes: `refresh HotBar: whole 25 (input 10, mark 6,
 interval 9) 14.2 ms avg, kept 270 0.4 ms avg`, the reasons being input, mark, interval, arrival,
 and first. A keyboard read of 10 ms or more is a `slow scan keyboard` line, as the pad's is, and a
@@ -1526,7 +1564,7 @@ the second. The
 keyboard's bags mark nothing of their own, as their pad twin, except that while a context menu
 Backspace asked for has yet to open every scan reads, to find it. The loot window's mark is which
 item lies in each slot, so an item taken, by a key or by the game, is read at once; a count
-changing in place waits for the second. The save list is left reading every scan for now: its
+changing in place waits for the second. The save list says nothing and is paced by its cost: its
 details may arrive after the selection moves, and how late has not been heard.
 
 The action bar marks what changes on it without a key, read from the view model and the combat
@@ -1535,14 +1573,22 @@ the bar's preview and the character's own, so an action spent is heard at the ne
 fight, whose turn it is and who acts, and the turn order's length, health and who acts now, so a
 turn passing is heard at once. A slot's own state alone (a cooldown, a count), the reactions'
 switches and a caption wait for the second. While a resource filter is on, the bar has no mark
-and is read whole on every scan, as before: a crash in the filtered bar (`SingleHotBar`) is still
-being looked into, and what is read there stays as it was.
+and is paced by its cost as any screen that says nothing: a crash in the filtered bar
+(`SingleHotBar`) is still being looked into, and what a read there reads stays as it was.
 
 A keyboard screen may move the player on where the game does: a snapshot's `landKey` names the
 entry the cursor goes to. The navigator focuses it once, as soon as the entry is listed, and says
 the move as any move; while the screen keeps naming the same key the player walks on from it.
 A landing on a row the screen has just said as it arrived (the roll's result) is not said again.
 The action bar uses it for a spell's variants deck and for the way back (`docs/combat.md`).
+
+A page that takes its rows from the game's data needs the tree for its named buttons alone, and
+`H.named` finds them for all of these pages (the trade window, the camp supplies, the map, the
+reward, pickpocketing, the reaction prompt, the action bar and its wheels). It looks at a list's row
+and not inside it, and stops at the last name: the trade window's six buttons had cost a walk of
+4600 elements through every bag's cells on every read (2026-12-24). A row itself can be a wanted
+name, as the action bar's section tabs are. A name inside a row's template would be missed, so a
+page that asks for one walks for itself; the names asked for today were checked in the game's XAML.
 
 A kept read holds no game object anyone touches again. The extender ends the lifetime of every
 game object it hands to Lua when the event call that fetched it returns, so a control or a view

@@ -112,6 +112,12 @@ local function read(object, name)
     -- These reflected types are unsupported by Graph.Read. Labels are rendered
     -- in the visual tree; MessageBox toggles have a readable model binding.
     if name == "Content" and (kind == "ls.LSButton" or kind == "ls.LSToggleButton") then return nil end
+    -- A password box's Text is the password itself, in plain letters (SignUp.xaml binds it to
+    -- the model's Password). It is never read: what the layer reads can be spoken, and what is
+    -- spoken is logged ([speech], the tooltip trace, the playtest journal). Review of the
+    -- multiplayer branch, 2026-12-20: Space on the sign-up's password field said the password
+    -- as the card's title, and the log kept it.
+    if (name == "Text" or name == "Password") and kind:find("PasswordBox", 1, true) then return nil end
     local cached = inspectionCache and inspectionCache.properties[object]
     if cached and cached[name] then return cached[name][1] end
     local found, value = api().Read(object, name)
@@ -439,6 +445,8 @@ local function readingOrder(panel, list)
 end
 local function children(object)
     if inspectionCache and inspectionCache.children[object] then return inspectionCache.children[object] end
+    -- Nor is what a password box draws inside it: no reader descends into one (see read).
+    if class(object):find("PasswordBox", 1, true) then return {} end
     local out, seen = {}, {}
     -- A screen being closed can hand over an object that is no longer a visual (live
     -- 2026-11-30, closing the journal: "Trying to get visual child count of type
@@ -472,7 +480,9 @@ end
 -- A rendered card's lines, as the reader opens them (TooltipSource.capture): what a row says
 -- and what Back opens are then one text, never a second walk that splits it otherwise.
 local function documentLines(object)
-    local source = _G.TooltipSource.new({ read = read, text = text, visible = visible, children = children }, _G.Tooltips)
+    local source = _G.TooltipSource.new({ read = read, text = text, visible = visible, children = children,
+        format = function(key, fallback, ...) return H.format(key, fallback, ...) end,
+        recordGap = function(what, example) pcall(H.recordGap, what, example) end }, _G.Tooltips)
     local page = object and source.capture(object, "", nil, true)
     local out = {}
     for _, line in ipairs(page and page.lines or {}) do out[#out + 1] = line.text end
@@ -546,6 +556,29 @@ local function walk(root, visit, cap, maxDepth)
     rec(root, 0)
     return count
 end
+-- The controls of a page known by their x:Name: name -> the first visible element that has it, for
+-- the names in wanted (a set). One finder for every page that takes its rows from the game's data
+-- and needs the tree for its buttons alone. It looks at a list's row (a ListBoxItem: the action
+-- bar's section tabs are named rows) and not inside it, and stops once every name is found: the
+-- trade window's six buttons cost a walk through every cell of every bag, 4600 elements (2026-12-24),
+-- to the end each time, since the button of the other mode is hidden and never found. A page
+-- whose rows or whose controls inside a row come from the tree walks for itself.
+-- found: a table to fill, for a caller that keeps what was found when the walk passes its limit.
+function H.named(root, wanted, cap, maxDepth, found)
+    found = found or {}
+    local missing = 0
+    for name in pairs(wanted) do if not found[name] then missing = missing + 1 end end
+    walk(root, function(object)
+        if missing == 0 then return true end
+        local name = read(object, "Name")
+        if name and wanted[name] and not found[name] then
+            found[name] = object
+            missing = missing - 1
+        end
+        return class(object):find("ListBoxItem", 1, true) ~= nil
+    end, cap, maxDepth)
+    return found
+end
 
 local function widgets()
     followCache = setmetatable({}, { __mode = "k" })
@@ -573,9 +606,19 @@ local function worldMenuOpen(widget)
     return opened
 end
 local scanned = {}
+-- What the last scan found, for the cursor memory (GraphNav): the widgets the game shows, by
+-- identity, and whether one of them is a screen the graph reads.
+local openWidgets, screenShown = {}, false
+local imguiAdapter
+function H.stillOpen(id)
+    return id ~= nil and (openWidgets[id] == true or imguiAdapter ~= nil and imguiAdapter.isOpen(id))
+end
+function H.screenUp() return screenShown end
 local function current()
     local all = widgets()
     scanned = all
+    openWidgets, screenShown = {}, false
+    for _, widget in ipairs(all) do openWidgets[tostring(widget.object)] = true end
     local candidate, priority = nil, 0
     local function rank(widget)
         -- An open world menu is in front of everything; the game drives it, the graph follows.
@@ -626,6 +669,7 @@ local function current()
         if weight > 0 and weight >= priority then candidate, priority = widget, weight end
     end
     if not candidate then return nil, "no supported screen" end
+    screenShown = true
     -- The action radial is modal in the game's own state machine (Controller.xaml): the HUD
     -- around it stays visible and interactive, but none of it takes the pad while it is open.
     if combatWidget(candidate) and followedBy(candidate) == "CombatGraph" then return candidate end
@@ -755,7 +799,7 @@ local newGameAdapter, characterAdapter, dialogueAdapter, lootAdapter, tutorialAd
 local inventoryAdapter, combatAdapter, reactionAdapter
 local function reactionAdapterFor()
     if not reactionAdapter then
-        reactionAdapter = _G.ReactionGraph.new({ read = read, text = text, walk = walk, class = class,
+        reactionAdapter = _G.ReactionGraph.new({ read = read, text = text, walk = walk, named = H.named, class = class,
             renderedText = renderedText, buttonName = padButton, promptValue = H.promptValue, promptLine = H.promptLine,
             sentences = H.sentences,
             translate = function(key, fallback) return H.translate(key, fallback) end,
@@ -767,14 +811,15 @@ local panelsAdapter
 panelFor = function(name, widget)
     if not _G.PanelsGraph then return nil end
     if not panelsAdapter then
-        panelsAdapter = _G.PanelsGraph.new({ read = read, text = text, walk = walk, class = class, characterName = characterName, statsId = statsId,
-            renderedText = renderedText, documentLines = documentLines, api = api, label = label,
+        panelsAdapter = _G.PanelsGraph.new({ read = read, text = text, walk = walk, named = H.named, class = class, characterName = characterName, statsId = statsId,
+            renderedText = renderedText, documentLines = documentLines, api = api, label = label, widgets = widgets,
             buttonName = padButton, promptValue = H.promptValue, promptLine = H.promptLine, twinClaim = H.twinClaim,
             sentences = H.sentences, time = function() return H.time() end,
             resourceLines = function(previews) return combatAdapterFor().resourceLines(previews) end,
             contextText = contextText,
             translate = function(key, fallback) return H.translate(key, fallback) end,
-            format = function(key, fallback, ...) return H.format(key, fallback, ...) end })
+            format = function(key, fallback, ...) return H.format(key, fallback, ...) end,
+            keepOutOfLog = function(value) if _G.A11y and _G.A11y.keepOutOfLog then _G.A11y.keepOutOfLog(value) end end })
     end
     local panel = panelsAdapter.find(name, widget)
     -- A twin another adapter follows (Trade_c, RewardPanel_c, the camp) shares the keyboard
@@ -786,7 +831,7 @@ end
 reactionPresent = function(widget) return reactionAdapterFor().present(widget) end
 combatAdapterFor = function()
     if not combatAdapter then
-        combatAdapter = _G.CombatGraph.new({ buttonName = padButton, promptValue = H.promptValue, promptLine = H.promptLine, read = read, text = text, walk = walk,
+        combatAdapter = _G.CombatGraph.new({ buttonName = padButton, promptValue = H.promptValue, promptLine = H.promptLine, read = read, text = text, walk = walk, named = H.named,
             time = function() return H.time() end, trace = function(line) H.trace(line) end,
             -- A real click on a game button (its Click triggers run), as the mod manager's rows.
             press = function(control) return api().Activate(control) == true end,
@@ -841,7 +886,6 @@ local function tutorialAdapterFor()
 end
 tutorialPresent = function(widget) return tutorialAdapterFor().present(widget) end
 -- Mod windows drawn with the extender's IMGUI (Trials of Tav, the Mod Configuration Menu).
-local imguiAdapter
 local function imguiAdapterFor()
     if not _G.ImguiGraph or not Ext.IMGUI or not (Ext.Types and Ext.Types.GetObjectType) then return nil end
     if not imguiAdapter then
@@ -1017,7 +1061,7 @@ local function inspectUncached(widget)
     if inventoryWidget(widget) then return inventoryAdapterFor().inspect(widget) end
     if lootWidget(widget) then
         if not lootAdapter then
-            lootAdapter = _G.LootGraph.new({ buttonName = padButton, promptValue = H.promptValue, promptLine = H.promptLine, sentences = H.sentences, read = read, text = text, walk = walk, class = class,
+            lootAdapter = _G.LootGraph.new({ buttonName = padButton, promptValue = H.promptValue, promptLine = H.promptLine, sentences = H.sentences, read = read, text = text, walk = walk, named = H.named, class = class,
                 label = label, renderedText = renderedText, api = api,
                 translate = function(key, fallback) return H.translate(key, fallback) end,
                 format = function(key, fallback, ...) return H.format(key, fallback, ...) end,
@@ -1404,8 +1448,20 @@ local function inspectUncached(widget)
             if not settings and not snapshot.initialKey and button.enabled then snapshot.initialKey = button.key end
         end
     end
+    -- The account panel's two lines ("Log in", and the line about creating an account) say what
+    -- its one button does: read with the button, not as stops of their own that sound like
+    -- choices (heard 2026-12-19: three entries, and only one of them could be pressed).
+    local accountButton
+    for _, button in ipairs(buttons) do if button.stop == "account" then accountButton = accountButton or button end end
+    if accountButton then
+        local lines = {}
+        for _, entry in ipairs(menuText) do if entry.stop == "account" then lines[#lines + 1] = entry.label end end
+        if #lines > 0 then accountButton.label = accountButton.label .. ". " .. table.concat(lines, ". ") end
+    end
     for _, button in ipairs(buttons) do if button.stop == "account" then add(button) end end
-    for _, entry in ipairs(menuText) do if entry.stop == "account" then add(entry) end end
+    if not accountButton then
+        for _, entry in ipairs(menuText) do if entry.stop == "account" then add(entry) end end
+    end
     for _, entry in ipairs(menuText) do if entry.stop == "multiplayer" then add(entry) end end
     for _, button in ipairs(buttons) do if button.stop == "multiplayer" then add(button) end end
     for _, entry in ipairs(menuText) do if entry.stop == "information" then add(entry) end end
@@ -1627,22 +1683,37 @@ local function clock() local micro = Ext.Utils and Ext.Utils.MicrosecTime; retur
 --       it opens (the save list loads, the main menu shows its buttons 100 ms apart);
 --   (d) REREAD_MS passed since the last whole read: the safety net for what no mark covers (an
 --       item the game moves by itself, a label it rewrites), which is heard within that time.
--- In between, a scan reads the widget list and the mark, and the last read stands. A screen
--- that says nothing is read whole on every scan, as before. No action uses a kept read:
--- H.perform, H.tooltip and the rest inspect the live screen themselves.
+-- In between, a scan reads the widget list and the mark, and the last read stands. No action
+-- uses a kept read: H.perform, H.tooltip and the rest inspect the live screen themselves.
+-- A screen that says nothing is paced by what its reads cost and find, so no page needs a rule of
+-- its own (2026-12-24: the trade window, 38 ms a read, took 40 percent of the time it was open):
+--   the wait after a whole read is QUIET_SHARE times its cost, REREAD_MS at most. A read under
+--   5 ms waits less than a scan, so a light screen is read on every scan as before; one of 14 ms
+--   waits 280 ms, one of 38 ms 760 ms;
+--   a read that differs from the one before it, with no press between them, says the screen moves
+--   by itself (a roll, a text typed into a field): it is read on every scan until it has stood
+--   still for MOVING_MS.
+-- While the game answers a press (a), every screen is paced too, at PRESS_SHARE times the cost:
+-- the press itself reads whole, a light screen on every scan after it, the trade window every
+-- 150 ms. The first scan after INPUT_SETTLE_MS always reads whole.
 -- REREAD_MS is a second: the bound the pad's settled screens have been heard with since
 -- 2026-12-07, short enough that a change nobody pressed for is not missed by a player waiting
 -- on it, and a tenth of the scans. INPUT_SETTLE_MS is the pad's old PAD_SETTLE_MS.
 local INPUT_SETTLE_MS, REREAD_MS, ARRIVAL_MS = 400, 1000, 1000
-local lastRead -- { widget, mark, at, snapshot }: the last whole read of a screen with a mark
+local QUIET_SHARE, PRESS_SHARE, MOVING_MS = 20, 4, 1000
+local lastRead -- { widget, mark, at, snapshot, pressed }: the last whole read
+-- What a whole read of the screen on display costs, and what the last one with no press found:
+-- { widget, cost, found, movedAt }. A new screen starts anew.
+local reads
 local inputAt, padSeen, padAt, shownWidget, shownAt
+local pressUnread = false -- a press, or what the graph did for it, no whole read has followed yet
 -- A key or pad chord reached the graph (a11y-graph-nav, before it scans).
-function H.inputSeen(at) inputAt = at end
+function H.inputSeen(at) inputAt, pressUnread = at, true end
 -- Whether the player is pressing: a key the graph took, or anything on the pad (any button or
 -- stick, either way), within INPUT_SETTLE_MS. Called on every scan, to see the pad change.
 local function settling(now)
     local pad = _G.Pad and _G.Pad.lastPad
-    if pad ~= padSeen then padSeen, padAt = pad, now end
+    if pad ~= padSeen then padSeen, padAt, pressUnread = pad, now, true end
     return (inputAt ~= nil and now - inputAt < INPUT_SETTLE_MS) or (padAt ~= nil and now - padAt < INPUT_SETTLE_MS)
 end
 local function settledScreen(widget)
@@ -1672,28 +1743,56 @@ local function screenMark(widget, snapshot)
     end
     return table.concat(parts, "|")
 end
+-- What a read holds, as one string: whether the screen changed by itself is told by comparing two.
+local HELD = { "key", "label", "value", "stop", "role", "region", "parent", "enabled", "selected", "expanded", "reason" }
+local function held(snapshot)
+    local out = { tostring(snapshot.context), tostring(snapshot.title), tostring(snapshot.focusKey),
+        tostring(snapshot.passiveSpeech and snapshot.passiveSpeech.key) }
+    for _, entry in ipairs(snapshot.entries or {}) do
+        for _, field in ipairs(HELD) do out[#out + 1] = tostring(entry[field]) end
+    end
+    return table.concat(out, "\1")
+end
+-- How long a whole read stands with nothing pressed (see the rule above).
+local function quietFor(widget, last, now)
+    if marked(widget, last.snapshot) then return REREAD_MS end
+    if reads.movedAt and now - reads.movedAt < MOVING_MS then return 0 end
+    return math.min(reads.cost * QUIET_SHARE, REREAD_MS)
+end
 -- The last whole read while it still stands for the screen on display, or nil and why not:
 -- first (no read kept), arrival, input, interval or mark, as the refresh line counts them.
 local function kept(widget, now, pressed)
     local last = lastRead
     if not last or last.widget ~= tostring(widget.object) then return nil, "first" end
     if now - shownAt < ARRIVAL_MS then return nil, "arrival" end
-    if pressed or last.pressed then return nil, "input" end
-    if now - last.at >= REREAD_MS then return nil, "interval" end
+    if pressed then
+        if pressUnread or now - last.at >= math.min(reads.cost * PRESS_SHARE, INPUT_SETTLE_MS) then return nil, "input" end
+    elseif last.pressed then return nil, "input"
+    elseif now - last.at >= quietFor(widget, last, now) then return nil, "interval" end
     local mark = screenMark(widget, last.snapshot)
     if not mark or mark ~= last.mark then return nil, "mark" end
     return last.snapshot
 end
--- A read made while the player presses is not kept: the next scan after the press settles
+-- A read made while the player presses stands only until the press has settled: the next scan
 -- reads whole again, and that read is kept.
-local function remember(widget, snapshot, now, pressed)
-    lastRead = nil
-    if not marked(widget, snapshot) then return end
-    if pressed then lastRead = { widget = tostring(widget.object), pressed = true }; return end
+local function remember(widget, snapshot, now, pressed, cost)
+    local id = tostring(widget.object)
+    pressUnread = false
+    if not reads or reads.widget ~= id then reads = { widget = id, cost = cost } end
+    -- One read the game or the collector held up is no measure of the screen: the cost climbs by
+    -- half a read at most, and falls at once.
+    reads.cost = math.min(cost, math.max(reads.cost, 1) * 1.5)
+    -- A light screen is read on every scan whatever it holds: nothing to compare.
+    if pressed or reads.cost * QUIET_SHARE < 100 then reads.found = nil
+    else
+        local found = held(snapshot)
+        if reads.found and reads.found ~= found then reads.movedAt = now end
+        reads.found = found
+    end
     local mark = screenMark(widget, snapshot)
-    if mark then lastRead = { widget = tostring(widget.object), mark = mark, at = now, snapshot = snapshot } end
+    lastRead = mark and { widget = id, mark = mark, at = now, snapshot = snapshot, pressed = pressed or nil } or nil
 end
--- How a marked screen was read, one line per screen and at most every REFRESH_LINE_MS:
+-- How a screen was read, one line per screen and at most every REFRESH_LINE_MS:
 -- "refresh HotBar: whole 25 (input 10, mark 6, interval 9) 14.2 ms avg, kept 270 0.4 ms avg".
 -- The next session's answer to what the rule saves, and which reason still reads most.
 local REFRESH_LINE_MS = 30000
@@ -1748,6 +1847,13 @@ function H.snapshot()
     if widget and tostring(widget.object) ~= shownWidget then shownWidget, shownAt = tostring(widget.object), now end
     if widget and followedTwin(widget) then
         padInterfaceSeen = true
+        -- The pad's map with the world's map cursor on it (a11y-world map mode, the waypoint list
+        -- shut): the cursor holds the d-pad and speaks. Followed, the page kept the pad and said its
+        -- region again on every press (heard 2026-12-21). The list, open, is read here again.
+        local world = _G.WorldUI and _G.WorldUI.nav
+        if world and world.inMap and world.inMap() and (widget.name == "JournalMap_c" or widget.name == "JournalMap") then
+            return nil, "map cursor"
+        end
         -- The game owns input here; the graph only needs a focused window to be heard in.
         -- IsWindowFocused is a later fork function; an older fork reads regardless.
         if api().IsWindowFocused and not api().IsWindowFocused() then return nil, "game window unfocused" end
@@ -1785,9 +1891,10 @@ function H.snapshot()
                 span(focused, placed), finished - started, walked))
         end
         if not snapshot then return nil, details end
+        snapshot.widgetId = tostring(widget.object)
         snapshot.follow = true
-        remember(widget, snapshot, now, pressed)
-        if marked(widget, snapshot) then tallied(widget, why, finished - started, now) end
+        remember(widget, snapshot, now, pressed, finished - started)
+        tallied(widget, why, finished - started, now)
         return snapshot
     end
     -- A keyboard screen the game put up while the extender still counts the pad is read without
@@ -1816,9 +1923,10 @@ function H.snapshot()
             tostring(widget.name), listed - started, finished - listed, finished - started, walked))
     end
     if not snapshot then return nil, details end
+    snapshot.widgetId = tostring(widget.object)
     snapshot.awaitingKeys = awaitingKeys
-    remember(widget, snapshot, now, pressed)
-    if marked(widget, snapshot) then tallied(widget, why, finished - started, now) end
+    remember(widget, snapshot, now, pressed, finished - started)
+    tallied(widget, why, finished - started, now)
     return snapshot
 end
 
@@ -1876,14 +1984,66 @@ local function tooltipOrigin(binding, kind, preview)
     if kind == "control" then return binding.tooltipControl or binding.control end
     return preview
 end
+-- The item card lent to an action drawn inside another card (TooltipSource, lentPage): its row and
+-- its identity, never the card itself. A row's card is bound to the row's item (invCellBase,
+-- CharacterSheetTemplates_k.xaml), so that is what it is given back.
+local lentCard
+local function cardOf(binding)
+    if not binding then return nil end
+    local owner = binding.tooltipControl
+    if not owner and binding.findTooltip then
+        local ok, found = pcall(binding.findTooltip)
+        owner = ok and found or nil
+    end
+    local tip = owner and read(owner, "ToolTip")
+    if tip and type(tip) ~= "string" then return tip, owner end
+end
+local function giveCardBack(bindings)
+    if not lentCard or not bindings[lentCard.key] then return end
+    local tip, owner = cardOf(bindings[lentCard.key])
+    if tip and tostring(tip) == lentCard.tip then
+        api().SetControlValue(tip, "IsOpen", false)
+        api().SetControlValue(tip, "Content", read(owner, "DataContext"))
+    end
+    lentCard = nil
+end
+-- Lends another row's closed item card to this model, or hands out the one already lent to it.
+local function lendCard(widgetId, snapshot, bindings, key, model)
+    if lentCard and lentCard.context == snapshot.context and lentCard.model == tostring(model) then
+        local tip = cardOf(bindings[lentCard.key])
+        if tip and tostring(tip) == lentCard.tip then return tip end
+    end
+    giveCardBack(bindings)
+    for _, entry in ipairs(snapshot.entries) do
+        local tip, owner
+        if entry.key ~= key then tip, owner = cardOf(bindings[entry.key]) end
+        local content = tip and read(tip, "Content")
+        if content and type(content) ~= "string" and class(content):find("VMItem$") and read(tip, "IsOpen") ~= true
+            and tostring(content) == tostring(read(owner, "DataContext")) and api().SetControlValue(tip, "Content", model) then
+            lentCard = { key = entry.key, tip = tostring(tip), model = tostring(model), context = snapshot.context,
+                widget = widgetId }
+            if openNativeTooltip(owner, tip) then return tip end
+            giveCardBack(bindings)
+            return nil
+        end
+    end
+end
 function H.clearTooltips()
     local sessions = openedTooltips
     openedTooltips = {}
-    if #sessions == 0 then return end
+    if #sessions == 0 and not lentCard then return end
     local widget = current()
-    if not widget then return end
-    local snapshot, bindings = inspect(widget)
+    local snapshot, bindings
+    if widget then snapshot, bindings = inspect(widget) end
+    -- A lent card under another screen (a message box, the item's menu) goes back once its row is
+    -- read again; its own screen closed, it is gone.
+    if lentCard then
+        local shown = false
+        for _, one in ipairs(scanned) do shown = shown or tostring(one.object) == lentCard.widget end
+        if not shown then lentCard = nil end
+    end
     if not snapshot then return end
+    giveCardBack(bindings)
     for i = #sessions, 1, -1 do
         local item = sessions[i]
         local binding = bindings[item.key]
@@ -1960,6 +2120,10 @@ function H.tooltip(context, key, target)
     end
     local source = _G.TooltipSource.new({ read = read, text = text, visible = visible, children = children,
         label = binding.tooltipLabel, openTooltip = openTooltip, glossary = glossaryTerm,
+        lend = function(model) return lendCard(tostring(widget.object), snapshot, bindings, key, model) end,
+        giveBack = function() giveCardBack(bindings) end,
+        recordGap = function(what, example) pcall(H.recordGap, what, example) end,
+        format = function(key, fallback, ...) return H.format(key, fallback, ...) end,
         opened = function(path, tip)
             for i = #openedTooltips, 1, -1 do
                 if openedTooltips[i].tip == tip then table.remove(openedTooltips, i) end
@@ -2077,7 +2241,8 @@ end
 
 function H.perform(context, key, action, direction, large)
     -- What the graph does on the game's screen is a press too: the screen is read whole after it.
-    inputAt = H.time()
+    -- The key's own whole read came before this, so the read it left is of the page as it was.
+    inputAt, pressUnread = H.time(), true
     local widget = current()
     if type(context) == "string" and context:sub(1, 6) == "imgui/" then
         local window, imgui = modWindow(widget)

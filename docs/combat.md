@@ -108,6 +108,10 @@ Space opens the game tooltip in the existing tooltip reader. Enter readies the a
 unavailable slot it speaks the reason. Backspace opens and closes the level rows after a
 spell that can be cast at higher levels.
 
+Toggleable passives stay focused on Enter. The reader uses the game's slot IsActive
+value for the initial state and speaks changes on refresh. I is an alias for Enter
+in the world, including when aiming.
+
 A spell with variants (Knowledge of the Ages, Chromatic Orb) readies nothing when clicked: the
 game shows its variants on the bar where the actions were (HotBar.xaml
 `IsShowingAContainerWithVariants`, the `SingleHotBar`), the keyboard's half of the two-step deck
@@ -186,7 +190,7 @@ said first, before the hit chance, so a target that cannot be hit is known at th
   half is the same estimate.
 - The planned spot (Rogue Trader Access's "desired position"). In a fight, with an action
   readied or not (since 2026-12-06), where the cursor comes to rest within the movement left (the pad's stick, W, A, S, D) or where
-  the first Backspace plants a move is the planned spot. While it stands, a target's preview is
+  the first Delete plants a move is the planned spot. While it stands, a target's preview is
   the game's own answer from there, said as "From there": its targeting verdict (too far, out
   of sight, too high ...) and its hit chance with Advantage / Disadvantage, through the fork's
   `Ext.Navigation.ValidateFrom` and `GetHitChance`. It goes when the character moves, the turn
@@ -224,8 +228,17 @@ said first, before the hit chance, so a target that cannot be hit is known at th
   route 14.5 m, 2 m higher, 49% to hit ..." (the cast's CastStartPosition; the length is the
   game's walking route there, to compare with the movement left, else the straight line).
   That is where "Not enough movement" on a ranged attack comes from: the shot is blocked from
-  here and the nearest free spot is beyond the movement left.
-- I uses the action on the selected creature; Enter uses it at the cursor; Backspace cancels.
+  here and the nearest free spot is beyond the movement left. In a fight, Enter on such a
+  target plans the way there as Enter does for an enemy beyond reach with nothing readied: the
+  first press says the game's refusal, the route to the firing spot, this turn's share of it and
+  the hazard that share meets ("Not enough movement. firing spot route 15 m, this turn 8.7 m,
+  6.3 m still to go, ends in Fire"); the second walks that share, uses nothing, and keeps the
+  firing spot as the goal said at the next turn. The walk lets the readied action go, since the
+  game walks with nothing readied. Until 2026-12-20 Enter only said the refusal again (Gale's
+  Fire Bolt and Wyll's Eldritch Blast on a spider up in its web).
+- Enter after a scanner step uses the action on the selected creature (the world passes it on
+  as `interactReview`, what I was until 2026-12-19); Enter after a move of the cursor uses it at
+  the cursor. Backspace cancels targeting and otherwise opens the target's menu.
 - An object with hit points that the game lets be targeted (the scanner item's `targetable`:
   `Health` and `CanBeTargeted`, a barrel that opens too) is aimed at like a creature while an
   action is readied, and the game's preview answers for it. Enter with the cursor on a creature
@@ -254,14 +267,22 @@ said first, before the hit chance, so a target that cannot be hit is known at th
   beyond the jump's reach, and gives no reason), "No preview for this target" is still said: five
   such points on 2026-12-10, each about 4.6 m from Gale. Until 2026-12-10 the warning was left
   out: a jump that walked to its take-off spot out of an ettercap's reach drew its attack
-  unannounced.
+  unannounced. A point beyond the jump's own reach is taken by walking to a take-off spot
+  first (the cast's `CastStartPosition`), and the walk and the jump both come out of the
+  movement: in place of "can be used here" the walk is said, by the game's route there, with the
+  hazard it ends in or crosses, "walk 2.9 m, then jump, on the way: Fire, in 1.1 m"; the jump's
+  own reach is not said (too many numbers, the player, 2026-12-20). Until then Gale and Wyll
+  each walked about 3 m through a burning web to their take-off, caught fire, and had heard only
+  "can be used here".
   The action stays readied afterwards (a second attack). Not on our turn: "Not your turn".
-- I on an enemy with nothing readied attacks it with the main hand, as a click does.
-- I on a breakable object ("can be broken") with nothing readied attacks it the same way, in
+- Enter on an enemy picked in the scanner with nothing readied attacks it with the main hand,
+  as a click does.
+- Enter on a breakable object ("can be broken") picked in the scanner with nothing readied
+  attacks it the same way, in
   a fight or out of one, one attack a press. The world's interaction readied the game's attack
   on a spider-silk cocoon and never struck (2026-12-11). An object the game offers no attack
   on is said so and not clicked. Out of a fight there is no turn to plan: when the game says
-  the object is too far, I says so with the distance, and I again walks the game's route there
+  the object is too far, Enter says so with the distance, and Enter again walks the game's route there
   (our hover let go first, since the game takes no walk while its attack preview stands), to
   the spot the game's own preview would attack from.
 - Out of a fight, the outcome of a party member's own action is read from the log as in a fight
@@ -411,8 +432,19 @@ short (heard 2026-12-03).
 
 ## Movement
 
-First Backspace plans: "Reachable, costs 6 of 9 m, 3 left." Second Backspace on the same spot
+First Delete plans: "Reachable, costs 6 of 9 m, 3 left." Second Delete on the same spot
 walks (to be replaced by plain left/right clicks, see the world-click rework). No time limit between presses.
+
+That is the rule for Enter as well (`c.confirm`, the setting "Movement keys ask for confirmation
+in battle", on by default, 2026-12-23): an attack, a readied action, a door, a person or a way
+out is said first with what the way costs, "press again to confirm", and the same press again does
+it, beside the target too. It guards against a press by accident and against acting on a preview
+heard for another place, so the question holds only for the same target, turn, position, movement
+and readied action, and any other command lets it go. With the setting off one press acts, but an
+attack whose way provokes says the game's warning first, since nothing said it before.
+
+A spot too far for this turn has the warning for this turn's part of the way (`c.watchWalk`), at
+the cursor's rest and at the first Delete; until 2026-12-23 it had none.
 
 A planned walk that would provoke attacks of opportunity says so after the route, queued:
 "provokes attacks of opportunity". The answer is the game's own move preview, the
@@ -528,8 +560,9 @@ movement allows along the game's own route:
 - The goal is kept across turns: each of our turns starts with "to Transponder: 31 m, about 4
   turns". It is dropped on arrival, at the end of the fight, or when a move in reach is
   planned somewhere else.
-- I on an enemy with nothing readied: within reach the game walks and strikes, as before.
-  When the game refuses and the enemy is beyond this turn's movement, the first I plans the
+- Enter on an enemy picked in the scanner with nothing readied: within reach the game walks and
+  strikes, as before. When the game refuses and the enemy is beyond this turn's movement, the
+  first Enter plans the
   walk ("Too far, 15 m. This turn 8.7 m of the way, 6.3 m still to go") and the second runs
   toward it as far as the movement goes ("Moving 8.7 m toward Imp 3, 6.3 m still to go"), and
   the enemy becomes the kept goal. One press walked at once until 2026-12-09, when a press
@@ -651,7 +684,7 @@ the running task is `MoveController`, and the camera's `SelectMode` is off. In a
 never runs `MoveController`. On our turn `SelectMode` is on, the stick moves the game's own
 selector over the ground, the preview task is `MoveTo` with its cost, and the character stays
 where it is until A, when `MoveTo` runs and it walks. On an enemy's turn `SelectMode` goes off
-again. So the stick is the pad's first Backspace, the plan, and A its second, the walk.
+again. So the stick is the pad's first Delete, the plan, and A its second, the walk.
 
 The pad's cursor follows that selector on our turn (the camera's look-at point), so the stick
 plays the wall tones and sonar as W, A, S, D do. The camera is read every 0.2 s, so the cursor
@@ -737,6 +770,17 @@ menu (B + X, Shift+I) aimed at one, and the game then hung in its own update. Un
 WriteHover leaves the controller's `Selection` as it is; whether the pad's X wants the
 selection set instead of the hover is still to hear.
 
+**Two points, not one (2026-12-27).** In a fight in the goblin camp six shots of the party, and
+one dart of a Magic Missile, were spent with neither hit nor miss, each with a fair chance and no
+block said. All flew at targets as low as the shooter or lower. The hover had put the target's
+own place, the floor under its feet, in every position it writes. The game keeps two: the hit's own
+(`CharacterPosition`, `DeadCharacterPosition`, `ItemPosition`), which a spell's target takes as
+the place to fly to (`0x141f714c0`, `0x141c422e0`), and the floor in `Position`, read only when
+nothing is named. The pad's target cycle (`0x141c49310`) fills the first from the target's
+physics body, else the middle of what is seen of it (`0x141c40640`). WriteHover now asks that same
+function, for creatures, corpses and objects alike; a point aimed at, and ActAt, stay as they were.
+The aim log's `aim` and `finish` say where the shot is meant to go and where its flight ends.
+
 ## Using an action (live 2026-11-20)
 
 Installing the client Spell task does not attack: `ActAt` on the aimed imp chose task type 4
@@ -744,7 +788,7 @@ Installing the client Spell task does not attack: `ActAt` on the aimed imp chose
 imps' attacks. The task takes its target from the click. So use is the player's own click: the
 aim override keeps the hover on the target (or on the cursor point for Enter), and the game's
 `Action1` event, the one the left button and the pad's A are bound to, is fired through the
-game's own dispatch (`Ext.Input.FireInputEvent`, as Shift+I fires ContextMenu), pressed and a
+game's own dispatch (`Ext.Input.FireInputEvent`, as Backspace fires ContextMenu), pressed and a
 frame later released. The fork fires it with the raw input of the player's own binding of the
 event (`InputScheme.InputBindings`), so it arrives as the left click. Until 2026-12-08 it was
 `Ext.Input.InjectRawInput("left2", pressed, 1)` into the game's raw input injection queue

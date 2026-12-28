@@ -106,11 +106,30 @@ for _, name in ipairs({ "Portefeuille", "Tournesol", "Campagnol", "Caissette", "
     "Porte de Baldur", "Carte de la Porte de Baldur", "Garde de la Porte de Baldur" }) do
     check(not nav.isLandmark(name), "French look-alike " .. name)
 end
+-- Korean has one form for every count, and a landmark word must end its word.
+language = Fixture.install(root, "Korean")
+for _, example in ipairs({ { 0, "0줄" }, { 1, "1줄" }, { 2, "2줄" }, { 21, "21줄" } }) do
+    check(language.plural(example[1], "Line", "line") == example[2], "Korean count grammar " .. example[1])
+end
+check(language.months() == nil and language.decimal() == "." and language.dice() == "d", "Korean formatting vocabulary")
+check(language.keyboardLayout() == "qwerty", "Korean keyboards keep the QWERTY names")
+check(language.f("PositionOf", "%d of %d", 3, 12) == "12 중 3", "Korean says the total first")
+A11y = assert(loadfile(root .. "/lua/a11y-menu.lua"))()
+nav = assert(loadfile(root .. "/lua/a11y-nav.lua"))()
+for _, name in ipairs({ "문", "녹슨 철문", "나무 덧문", "차원 관문", "화려한 궤짝", "나선형 계단", "손잡이", "통", "비전의 탑",
+    "샤의 제단", "지하 도시 폐허", "주문 연구실 문" }) do
+    check(nav.isLandmark(name), "Korean landmark " .. name)
+end
+for _, name in ipairs({ "주문", "관문지기", "발더의 목소리 신문", "비전 포탑", "드래곤 혈통", "기스양키 양성소", "금고실 궤짝 열쇠",
+    "우물거리는 위저드의 지팡이" }) do
+    check(not nav.isLandmark(name), "Korean look-alike " .. name)
+end
+language = Fixture.install(root, "French")
 -- Keys are said as printed on the keyboard: French takes AZERTY by default, and the setting wins.
 check(language.keyboardLayout() == "azerty", "French keys default to AZERTY")
 check(language.keyLabel("CTRL + Z") == "CTRL + W" and language.keyLabel("Shift+;") == "Shift+M"
     and language.keyLabel("CTRL + C") == "CTRL + C", "a game key label as printed on AZERTY: " .. language.keyLabel("CTRL + Z"))
-check(language.keyName("SEMICOLON") == "M" and language.keyName("M") == "," and language.keyName("B") == "B",
+check(language.keyName("SEMICOLON") == "M" and language.keyName("M") == language.t("KeySignComma", "comma") and language.keyName("B") == "B",
     "the mod's own key names as printed on AZERTY")
 language.layout = "qwerty"
 check(language.keyLabel("CTRL + Z") == "CTRL + Z" and language.keyName("SEMICOLON") == "SEMICOLON", "the QWERTY setting keeps the game's names")
@@ -125,11 +144,46 @@ check(language.keyWord("BACKSLASH", "KeyBackslash", "Backslash") == "#" and lang
 check(language.keyWord("EQUALS", "NumberKeyEquals", "Equals") ~= "´" and language.keyLabel("Num -") == "Num -"
     and language.keyLabel("=") == "=", "QWERTZ leaves Equals to its word and keypad labels alone")
 language.layout = "azerty"
-check(language.keyWord("BACKSLASH", "KeyBackslash", "Backslash") == "*", "AZERTY names the key left of Enter *")
+check(language.keyWord("BACKSLASH", "KeyBackslash", "Backslash") == language.t("KeySignAsterisk", "asterisk"),
+    "AZERTY names the key left of Enter by the asterisk's word")
 language.layout = "qwerty"
 local word = language.keyWord("BACKSLASH", "KeyBackslash", "Backslash")
 check(word ~= "BACKSLASH" and word ~= "#" and word ~= "*", "QWERTY says the key left of Enter by the language's word: " .. tostring(word))
+language.layout = "azerty"
+-- A printed sign is a word (review of glos-access#1): a lone "," may not be said at all.
+check(language.keyName("M") == language.t("KeySignComma", "comma")
+    and language.keyLabel("Shift+-") == "Shift+" .. language.t("KeySignRightParen", "right parenthesis")
+    and language.keyLabel("\\") == language.t("KeySignAsterisk", "asterisk") and language.keyName("APOSTROPHE") == "ù",
+    "AZERTY names its signs by their words and its letters as printed")
+check(language.keyLabel("Num -") == "Num -", "a keypad key is left as the game wrote it")
+check(language.f("AtShutDoor", "%s %s", language.keyName("M"), language.t("KeyEnter", "Enter")) == "Devant la porte fermée ; virgule la sélectionne, Entrée agit dessus",
+    "the French door prompt names the AZERTY key and the current interaction key")
+check(language.f("JumpAtEdge", "%s %s", "4 m", language.keyName("Z")):find("Ctrl+W", 1, true)
+    and language.f("QuestFastTravelHow", "%s", language.keyName("M")):find("Ctrl+virgule", 1, true),
+    "French jump and travel prompts include the printed AZERTY controls")
+check(language.f("CombatTargetChosen", "%s %s %s", "Gale", 1, 2) == "Gale, cible 1 sur 2", "French combat target count")
+-- A hot reload of a11y-lang keeps the player's layout: the old module is still the global Lang.
+local reloaded = assert(loadfile(root .. "/lua/a11y-lang.lua"))()
+check(reloaded.layout == "azerty", "a reload keeps the layout setting: " .. tostring(reloaded.layout))
 language.layout = "auto"
+-- A resource text takes its values as [1], [2]: language.f fills only those, so a printf "%s"
+-- left in a language file is said aloud as "percent s" (review of the multiplayer branch,
+-- 2026-12-20: the lobby's slots, kick and the character assignment's arrows, in all five
+-- languages). A bare "%" before a word ("[1] % de chances") is no placeholder; a space flag
+-- is left out of the pattern for that reason.
+for _, name in ipairs({ "English", "French", "German", "Polish", "Russian" }) do
+    for handle, text in pairs(Fixture.read(root, name)) do
+        local spec = text:match("%%[-+#0]*%d*%.?%d*[cdiouxXeEfgGqs]")
+        check(not spec, name .. " " .. handle .. " has a printf placeholder " .. tostring(spec) .. "; write [1], [2]: " .. text)
+    end
+end
+check(language.f("PlayerSlot", "Player %s: %s", 2, "Alex") == "Joueur 2 : Alex", "a lobby slot is said with its values filled in")
+language.lang = "de"
+-- German (review of glos-access#1): the mod's own keys as printed on QWERTZ, the game's labels
+-- left as written until a German player confirms how the game names them.
+check(language.keyboardLayout() == "qwertz" and language.keyName("Y") == "Z" and language.keyLabel("CTRL + Z") == "CTRL + Z",
+    "German names the mod's keys as printed on QWERTZ and leaves the game's labels alone")
+language.lang = "fr"
 -- All executable source files are parsed using the same Lua dialect as SE.
 local pipe = assert(io.popen('cmd /c dir /b "' .. root:gsub("/", "\\") .. '\\lua\\*.lua"'))
 local parsed = 0

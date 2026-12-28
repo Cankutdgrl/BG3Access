@@ -11,8 +11,14 @@ the game is closed. See [third-party notices](../THIRD-PARTY-NOTICES.md).
 The exploration cursor starts at the controlled character. Moving it explores
 terrain without moving the party. The review cursor selects a nearby object
 without moving the exploration cursor. Home transfers the exploration cursor to
-that selected object. Backspace requests movement; Enter requests the game action
-at the exploration cursor, and I requests the action on the review target.
+that selected object. Enter, I, Backspace and Delete act on what the player touched last
+(`touch` in `a11y-world.lua`): the review target after a scanner step, the object
+under the exploration cursor (else its ground) after a move of the cursor. Enter or I
+walks there and uses it: a target in sight and within the camera's 50 m reach is
+the game's own action, which walks there itself; anything else is the mod's walk,
+out of sight too, and the use on arrival, which says "is not in sight" and uses
+nothing when the target is not in sight there (the player's rule, 2026-12-19).
+Delete only walks, Shift+Backspace stops, and Backspace opens the target's menu.
 
 | Keys | Action |
 | --- | --- |
@@ -20,16 +26,17 @@ at the exploration cursor, and I requests the action on the review target.
 | Ctrl+Shift+M | Spoken mod settings: navigation settings, key rebinding, audio glossary |
 | WASD or arrows | Move the exploration cursor continuously |
 | Shift+WASD or Shift+arrows | Move the cursor by cells; default cell size is 5 feet |
-| Q / E | Turn the navigation listener left / right |
+| Q / E | Turn the navigation listener left / right; the camera too while it follows the cursor and is kept north |
 | Shift+Q / Shift+E | Turn 45 degrees |
 | Page Down / Page Up | Review next / previous object |
 | Ctrl+Page Down / Ctrl+Page Up | Next / previous scanner category |
 | Shift+Page Down / Shift+Page Up | Next / previous subcategory |
 | Home or slash | Move exploration cursor to the review target |
 | K / Shift+K | Read cursor / character position |
-| I / Enter / Backspace | Act on review target / act at cursor / move to cursor |
-| Shift+I | Open the game's own menu for the review target |
+| Enter or I / Delete / Shift+Backspace | Walk to and use the target / only walk there / stop walking |
+| Backspace | Open the game's own menu for the target |
 | C | Recenter cursor on the controlled character |
+| Shift+C | Face north again |
 | Z / X / Shift+X | Current location / review description / cursor location |
 | Period / comma / N | Review enemies / allies / neutral characters |
 | M / B / V | Review interactables / points of interest / exits of the cursor's room |
@@ -50,12 +57,19 @@ at the exploration cursor, and I requests the action on the review target.
 | O | While aiming: hit chance and damage breakdown |
 
 While an action is readied (aiming), period and comma also aim at the creature they
-announce and add the game's preview; I uses the action on it, Enter uses it at the
-cursor and Backspace cancels it. In combat with nothing readied, I on an enemy attacks
-it with the main hand, and the first Backspace
-plans the walk (cost and what is left) and the second, on the same spot, walks.
-With nothing readied, in a fight or out of one, I on an object that can be broken attacks it
-once.
+announce and add the game's preview; Enter after such a step uses the action on it,
+Enter after a move of the cursor uses it at the cursor, and Backspace cancels it. In
+combat with nothing readied, Enter on an enemy picked in the scanner attacks it with
+the main hand. In a fight every Enter and Delete asks first and the same press again
+acts, unless the other of the two came in between, which asks anew
+("Movement keys ask for confirmation in battle", `confirmBattle`, on by default;
+`docs/combat.md`). With it off, Delete on a spot the cursor came to rest on walks at
+once, since its path and cost were said on settling (as the pad's selector shows them
+before the game's A), while the character, turn and movement are still the same; on a
+scanner target, or a spot not yet said, the first Delete plans the walk (cost and what
+is left) and the second walks.
+With nothing readied, in a fight or out of one, Enter on an object that can be broken
+attacks it once.
 The game's own Tab, R, U, L and O, and the other actions on keys this layer owns,
 are moved to Ctrl+key by `tools/rebind-vanilla.ps1` (run by `just install`).
 
@@ -113,7 +127,16 @@ subcategories hold them as well.
 The scanner maps the controlled character's `SightEntityViewshed` sight GUIDs
 through the game's `ServerSightAggregatedData` to visible entity handles. Network
 peer identities and their local player slots are checked against character
-ownership. A missing or stale
+ownership. In a multiplayer game every player's layer asks the one server on the
+host's computer, so the party's part of the answer (what the party sees on a level,
+door, lock and lever states, story flags, who sneaks) is worked out once and given to
+every player who asks within 0.3 s; who is an enemy is asked for each asker. What is
+shared is plain data (the uuids each member sees, and the facts gathered), never the
+game's objects, which expire with the call that read them. Every question is answered:
+a refusal goes back with the question's sequence and its reason, and the client takes
+it as answered with nothing new. A client asks again only once its last question is
+answered or has been given up (0.8 s, before a sight answer runs out at 1.2 s), and an
+answer of 20 ms or more is counted in the server's log. A missing or stale
 snapshot is reported as unavailable. It does not fall back to the level's full
 entity list. Entity and place names come from the existing game localization
 readers. Mod-owned words and settings labels have English and Russian vocabulary.
@@ -135,8 +158,9 @@ the path length said where the cursor comes to rest, where it can still change t
 
 Terrain exploration remembers checked ground for the current character and scene
 in the current Lua session. The live player does not carry an AI ground viewshed;
-those components belong to gameplay lights and are not used as player visibility.
-When that observer viewshed is absent, new ground requires a fresh entity sight
+those components belong to gameplay lights and are not used as player visibility,
+and the snapshot no longer carries ground tiles from it. Where the game's fog grid
+cannot be read, new ground requires a fresh entity sight
 snapshot, the character's game-owned sight range, and an unobstructed game physics
 ray at one metre above each ground point. Sight-through scenery is filtered using
 the game's physics flags. Floor and ceiling hits remain blockers between levels.
@@ -240,7 +264,9 @@ Installed still is not done, and the player heard no difference: on 2026-12-10 l
 for four objects, three cocoons 2 to 4 m up and a backpack, each said as "Interacting with", and
 nothing told why. So an interaction with an object on the keyboard now has the game's own answer
 around this route, as I has in a fight (`h.actChecked`). The object is hovered first, as a click
-would (the combat host's aim override), and the game's preview read: a refusal (`CanExecute`
+would (the combat host's aim override), and the game's preview read, once its preview task names
+this very object and its answer has stopped changing (`h.hoverAnswer`, a second at most; a fixed
+0.15 s until 2026-12-28, which could still read the last object's): a refusal (`CanExecute`
 false, with the game's reason lines) is said, and nothing installed, when the preview is one of
 the object's own tasks (use, loot, pick up, talk and the like). On an object the character could
 attack, the hover's preview is the default attack (`DefaultTargetAction`), and its "no" is the
@@ -257,6 +283,14 @@ The preview is for the hover's own action, which need not be the task `ActAt` ch
 twice (2026-12-10). With no reason from the game, its pathfinder is asked for a way to the object,
 as the scanner asks for reach, and "No way there", with the height when it is a metre or more,
 is said; "Nothing happened" only when a way exists. The record carries `way`.
+
+What came of the use is the story's to say: `UseFinished(character, item, 1 or 0)`, heard on the server and
+sent to whoever steers the character. Of 1389 uses by the party between 2026-11-30 and 12-28, 76 ended with 0:
+29 locked, the rest a talk the story starts, an owner stepping in, or an item from the bag that begins an aim.
+For the use the layer ordered, "locked" is said (`Osi.IsLocked`), any other refusal is left to the game,
+which speaks itself, and either way the watch ends. A passage the character is too big for raises
+`InteractionFallback` instead. At a passage on a walk both end the wait for the far side at once. Attacks,
+talk and loot have no such event and keep the watch. Not yet heard in the game.
 
 A read-only probe recorded the game's own picking state while the OS pointer
 hovered targets. `PlayerPickingHelperInner2.Flags` is a hit kind. An item hover
@@ -314,7 +348,7 @@ task, the camera's modes or whether the character moved changes, sampled once a
 second.
 
 The game's own menu for the scanner's object (Examine, Talk, Pick up...) opens with
-Shift+I on the keyboard and B + X on the pad, beside I and B + A for its default
+Backspace on the keyboard and B + X on the pad, beside Enter or I and A for its default
 action, as the game itself pairs A and X with its own selection. It reuses the
 combat host's aim override, which names the object to the hover as for a click; the
 game's menu input then opens it: on the keyboard the game's `ContextMenu` event itself,
@@ -325,6 +359,11 @@ click before any binding while the keyboard and mouse belong to no player, which
 pad they do not. On the pad the game moves along the menu and the graph follows it; on the
 keyboard the game gives the menu no keys, so the graph drives it as it does the
 inventory's Backspace menu: the arrows move, Enter chooses, Escape closes.
+For a command row the graph executes its boxed parameter, then closes the original
+popup for a leaf unless the game has already closed it or StaysOpenOnClick is set.
+In a fight the event waits until the game has worked out its answer for the hovered thing
+(`h.hoverAnswer`, a second at most): fired two frames after a fresh hover it opened nothing
+(2026-12-28, a barrel's menu came at the third press, twice). Not yet heard.
 
 Y and apostrophe open the game's Examine page for the review and cursor target the same
 way, with the game's `UIPinTooltip` event ("Examine entity" in the key settings). Until
@@ -385,14 +424,14 @@ action ids are the keyboard's (`a11y-world-keys.lua`, `M.pad`), so each chord do
 does.
 
 Hold B:
-- A: act on the review target (I). X: the game's menu for it (Shift+I). Y: describe.
+- A: walk there only (Delete). X: the game's menu for it (Backspace). Y: describe.
 - RB / LB: next / previous subcategory.
 - R3: exits (V). Back: objects (M). Start: navigation settings.
 - Left trigger: in a fight, who can reach the planned spot (Shift+Semicolon). The triggers are
   chord buttons through the fork too (virtual buttons 22 and 23, pulled past half); one the
   layer takes is shown to the game at rest until it is let go.
 - L3: the cursor to the review target (Home). In a fight the game's hover goes there too, a
-  metre short of it on the character's side, so the game's own A walks there as Backspace does
+  metre short of it on the character's side, so the game's own A walks there as Delete does
   (A on the target itself is its action, and there is none on an ally). Out of a fight the
   cursor only jumps; nothing walks. A move of the stick or the camera gives it back to the game.
   In a fight the ground at the target must be ground the game can walk to; when it is not (an
@@ -431,6 +470,10 @@ Two layouts, the "Pad layout" setting:
   left and right are then the game's target cycle, and the game's own up and down stay under B.
 - chords: every scanner step under B with the d-pad, and the bare d-pad stays the game's.
 
+In both, bare A is taken only after a scanner step and never on the radial (`scanner` entries
+in `M.pad`, published by `a11y-world`): it walks to the scanner's object and uses it, as Enter
+does. A move of the stick, or the game's own target and A, give it back to the game.
+
 "Pad chords" in the settings turns all of it off; the pad is then the game's alone.
 
 The pad steers the camera, not a cursor of ours, so the layer follows it. In the game's pan mode
@@ -447,6 +490,36 @@ builds the view (0x141feb9b0), so the view's bearing is `RotationY` minus 45, 0 
 journal map's up. Its input handler (0x141e0ee20) turns the camera only through
 `XRotationSpeed` and `XRotationSpeedMouse`, it passes input only to a camera whose `Camera`
 component `AcceptsInput` (0x141e0b7ab), and it never recomputes `RotationY`, so a write holds.
+
+On the keyboard the camera follows the exploration cursor ("Camera follows the cursor", on by
+default), as the pad's cursor is the camera's spot. The cursor is written as the camera's
+`TargetDestination` (at the camera's 1.6 m over the feet, with `PlayerInControl` set, as the
+game's own pan leaves it) on each change, never frame by frame (`h.cameraTo`); the game glides
+there in about half a second and snaps past `TargetSnapDistance`, 50 m (camera probe,
+2026-12-19). A written destination has no leash, so the layer keeps its own: the cursor stays
+within `MaxDistFromChar` of the character, 50 m in all four camera profiles, says "Edge of the
+camera's reach" there, and Home on something farther stops at the edge. With "Keep the camera
+facing north" on, Q and E turn the camera with the listener (`RotationY` is the view yaw plus
+45, as above) and Shift+C faces north; with it off the camera's turning is the game's. Out of
+a fight the cursor goes with the walking character, quietly, until the player moves it; in a
+fight nothing is written while another acts, and the cursor comes home when our turn begins
+and on a switch of character, as the game's camera does for a sighted player. While the camera
+follows the cursor, what is in sight and what is remembered are kept within those 50 m of the
+character, measured across the ground as the leash is (a chest 49 m out and 12 m below, where the
+cursor goes, is listed), not within the scanner range around the cursor: that range was an estimate of the
+leash, and the leash is what a sighted player can put on screen without walking. The room, the
+hazards and the openings stay around the cursor, since they are what the camera looks at. A destination
+the game moved more than a metre from the last write is written back and logged
+(`camera-taken`), unless the game brought it onto the character itself, out of the player's
+control, as after a way out that moves the party: then the cursor comes home there
+(`camera-home-by-game`). Meanwhile the game's edge panning is held off (`h.holdEdgePan`: the
+switch `DisableEdgePanning` in the game's memory, which the camera's update reads each frame, never
+the pointer or a file), and a player who had it on gets it back. When the layer stops holding the camera (the setting off, navigation focus
+off, the pad taken, the layer stopped), it gives the camera back once: the destination on the
+character and `PlayerInControl` cleared, the state in which the game's camera follows the
+character; nothing in the game brings back a camera left in the player's hold. The passive
+`camera-watch` log, with the setting on or off, records who holds the camera, how far it looks
+from the character, the walk under way and the last key.
 
 The game's own target on the pad (its d-pad cycle, and what it picks by itself as the character
 walks) is said with period's line, kind included, but without period's "3 of 4": that place
@@ -572,7 +645,10 @@ at worst, while the player walked. The build now yields on the host's clock when
 that paced: the furniture and small-room merges, the mask morphs, the watershed's ordering and
 seeding and the filling of whole-raster tables had no pace at all, and the room part of a slow
 tick still reached 2.2 s in a fight on 2026-12-08. Every loop over the raster or a list as long
-now paces; offline a 520 by 520 build's longest slice fell from 146 ms to 10. Since 2026-12-10
+now paces; offline a 520 by 520 build's longest slice fell from 146 ms to 10. The window is 512
+cells a side since 2026-12-26 (256 m, it was 260): Lua sizes a list by powers of two, so a raster
+of 520 by 520 took twice the memory of one of 512 by 512, and a build's peak fell from 132 to
+74 MB. Since 2026-12-10
 the build is one job of the host's background work (`h.startJob`, `h.advanceJobs`): every long
 map job runs as a coroutine, and all of them share the frame's 4 ms, taking turns to start a
 frame, so the room build and the opening search below never stack their slices. The build's loops
@@ -594,7 +670,7 @@ ladders and gaps are under V and the Exits category (Ctrl+Page Up/Down). V cycle
 within 1.5 m of the room, with ", leads to Room 4, corridor" or ", leads to unexplored room",
 and the gaps to neighbouring rooms that have no door within 2.5 m, as "Exit to Room 4,
 corridor" or "Exit to unexplored room" (the destination's middle still under fog). With none:
-"No exits from this room", or "No room map yet". I or Backspace on a gap walks there.
+"No exits from this room", or "No room map yet". I or Delete on a gap walks there.
 
 Unexplored openings now cover the whole level instead of the scanner radius, and are named
 "Unexplored space", plus the room they open into when its middle has been seen. Unlike the two
@@ -687,6 +763,14 @@ The same session found the two costs left in a category switch, both game route 
   the answer, a door opened or facts forgotten in between would get the old answer back, and
   after a level change an old search running on would write the old level's answers under fog
   cell keys, which carry no level, for thirty seconds.
+  On 2026-12-24 the thirty seconds and the drop at every walk cost 1329 routes, 85 s of a
+  39-minute session: nearly every opening has no way to it, and such a route searches all the
+  ground there is before it fails. The answer now stands for a minute, in a fight for five, and a
+  walk leaves it. It is dropped when something can have changed the ways (`h.checkReach`): a use,
+  once the character had the time to get there, and a character standing where its place of a
+  moment ago has no way from (a jump, a fall, a teleport), asked over the few metres back. A drop
+  starts a search of its own. Even on unchanged ground, the oldest route answer
+  triggers a new search when it expires, including when every route was blocked.
 
 ## Object state: doors and containers (2026-11-20)
 
@@ -849,12 +933,41 @@ behind the cursor's sun, the cone the one behind the game's IsInSightPyramid con
 of sight the check the attack of opportunity preview makes. Creatures the scanner leaves out (hidden or invisible ones, the no-spoilers rule) are
 not asked, as a sighted player sees no cone for them either.
 
+## Minigames (2026-12-27)
+
+Some games inside the world explain themselves by sight alone. The goblin camp's chicken chase was
+accepted in a player's save on 13 December and waited there for two weeks: the goblin only says to
+get going, and nothing says where to stand, or that companions on the course hold it up. So each
+such game has an entry in `a11y-minigames`, which holds all the layer knows about it: how the
+story's flags say that it waits or runs, how it is played, and its sounds. The rest of the layer
+knows no game by name.
+
+- The server reads the flags with each sight snapshot (`snapshot.minigame`), so a game that
+  already waited when a save is loaded is known too.
+- A game that waits is explained once by itself, near its course; a new try gets one sentence.
+  Ctrl+F2 (Back and d-pad up) explains it again at any time, and says when someone else of the
+  party holds up the start. The key list names that key while a game waits or runs.
+- While it runs, its sounds play from the cursor, like every other sound. They are panned by
+  direction, since directions are what the player compares; behind is lower. The sonar is silent
+  meanwhile unless its key is held, because it uses the same sounds for whoever stands around.
+
+A new game is one more entry in `M.games` (its fields are named at the top of the file), its
+sentences in the language files, and a case in `tests/minigames.lua`.
+
+The chicken chase: a bird, or an owlbear cub, has to pass between two posts within sixty seconds.
+The posts are scenery and the goal is a trigger of the story script, so the scanner has nothing to
+list. The runner ticks every 0.4 s with the sound of a neutral character, the gap between the posts
+every 1.6 s with the sound of a quest target. The runner flees about 3 m, straight away from
+whoever of the party comes within about 3 m, and stops there. In the round that was won the player
+put the cursor on the cub, stepped it to the side away from the posts and walked there, eight times
+in 55 seconds. Walking straight to the posts fails: the game's route goes around the animal.
+
 ## Jumps across gaps (2026-12-12)
 
 The game's routes take ladders and portals, never a free jump. GO Mods found a 5 m gap north of
 the Blighted Village windmill that was the only way from the village to the Risen Road, and a
 way to look for such gaps (their Game/Jumps.lua). Ours (`a11y-world-jumps.lua`, our own code)
-is part of the walk: when I or Backspace finds no route and no shut door, `h.jumpToward` floods
+is part of the walk: when I or Delete finds no route and no shut door, `h.jumpToward` floods
 the walkable ground round the character in 1 m cells out to 20 m (1 m of climb between cells,
 WalkBlock, SlopeBlock and WalkBlockItem bar), and from each edge cell looks 2 m to the Jump's
 reach out in 16 directions for ground at most the Jump's `TargetCeiling` higher (0.8 m) or 4 m
@@ -866,6 +979,18 @@ edge has the last word). Only landings nearer the target than their takeoff are 
 at most eight and 0.6 s: a jump is offered when the game routes from its landing to the target
 (a route from the landing: `SourceAdjusted`, the long horizon when the default runs out) and to
 its takeoff from the character.
+
+A walk with no plain way asks up to a dozen searches (the larger horizon, the ground around the
+target, the ways through doors, the landings), 50 to 140 ms each. They run over several frames
+(`h.inSteps`, `h.betweenSearches`): a frame takes no further search once 20 ms are spent, so the
+game stands still for one search at a time and not for all of them, 0.6 to 1.2 s (2026-12-26). A
+way the first search finds is walked in the key's own frame. A key pressed before the end is
+answered after it, with the rest searched at once; another character, another level, a page opening,
+harm or a fight beginning ends the search with no walk.
+Opening the journal map cancels a pending world search even when the character stays
+the same. Delete can still start a walk from the map. A pending Enter or I interaction
+stays with its search until that search starts a walk or sends a server order. A failed
+or cancelled search leaves no interaction for an earlier walk to perform.
 
 It is said and walked: "The way needs a jump of 5 m; walking to the edge, 12 m". At the edge the
 landing goes under the exploration cursor. With "Jump across gaps on the way" on (autoJump, the
@@ -952,11 +1077,13 @@ heard: a walk past a burning patch in calm, with `weighted=true` and its duratio
 GO Mods' finding (docs/ideas-from-go-mods.md, 4): a door the character cannot open on its way
 (their case, the grove's portcullis) fails the game's search, while the same search with
 `CheckLockedDoors` off goes through it. When a route fails, `h.doorOnWay` asks once more that
-way (the long horizon too when the default runs out) and takes the first door the route passes
-within 2 m of (the client's `IsDoor` entities, kept per scene in 4 m cells). A quest target then
+way (the long horizon too when the default runs out) and looks along the route, half a metre at a
+time, for the first tile flagged `DoorItemBlock`, which a shut door sets on its own tiles; the door is
+the nearest one within 2 m of it (the client's `IsDoor` entities, kept per scene in 4 m cells). With no
+such tile it is the first door within 2 m of one of the route's points, which lie up to 21 m apart. A quest target then
 says "route through a shut door, 20 m to it" instead of "no route": named once the party has
 seen the door, and "locked" when it is in sight and the server says so (a door's state is not
-known out of sight). I or Backspace walks up to the door (the game's approach to it as an
+known out of sight). I or Delete walks up to the door (the game's approach to it as an
 object, else the ground within 1.5 m) and says "At the shut door; M selects it, I acts on it" on
 arrival: opening it, with a key, a lockpick or a lever, is the player's. Not in a fight. Kept as
 routes are, 10 s while the party stands; logged as `route-door`.
@@ -965,6 +1092,18 @@ Not yet heard in play. Our extender's path request has `CheckLockedDoors` as a w
 (external/bg3se, Ai.h and the property map, beside `SearchHorizon`); next to it stands
 `AvailableKeys`, which suggests the game passes a locked door the character has the key for.
 
+## Nearby places
+
+The world scanner's Places category uses the visit records in the current save.
+For each visited subregion, the scanner measures from the cursor to its nearest
+revealed edge within range. A cursor inside a revealed area gives “here”.
+If the map's shroud is unavailable, the category stays empty. The names setting
+for Unexplored applies only to that separate list.
+
+On a walk request the host checks the visit again, tries explored ground inside
+the outline and checks where the game actually ends the route. A closed door
+can become the approach target only if the party has seen it.
+
 ## Unexplored places (2026-12-12)
 
 The player's idea: a list of the places not yet visited, to know where to head while the world
@@ -972,8 +1111,8 @@ happens on the way. Under Unexplored, the "places" subcategory (`h.unexploredPla
 `a11y-world-host.lua`) lists the named places of the level (`a11y-placedata.lua`: the story's
 subregions with their outlines, 50 in WLD_Main_A, 30 in SCL_Main_A, 110 in the city) that the
 party has neither stood in nor seen at least half of on the game's map (64 fog probes per
-outline at most). Stood-in places and the islands stood on are kept with the playthrough's seen
-list (`A11y/seen-<avatar>.json`, `places` and `regions`). Explored on the map counts only on an
+outline at most). Stood-in places and the islands stood on are kept in the save with the seen
+list (the save's store, `places` and `regions`; see "Kept in the save" below). Explored on the map counts only on an
 island the party has stood on, since the map is one layer and fog cleared over the ground must
 not pass for a cave under it. A place inside another unexplored place is left to the larger
 one. Rows have no name unless `placeNames` is on (off by default: a name can tell what waits
@@ -1045,7 +1184,7 @@ the scene while a panel hides the HUD.
 A row reads: label, "quest target", the quest, the game's route length and its ladders
 ("Helm, quest target, Escape the Nautiloid, route 45.2 metres", "... route 101.3 metres,
 2 ladders"), then bearing and distance, or "no route". A quest point need not be walkable
-ground, so its route ends at walkable ground within 3 m in 3D; I or Backspace walk there.
+ground, so its route ends at walkable ground within 3 m in 3D; I or Delete walk there.
 Ladders are counted from the route nodes that carry a portal entity.
 
 Steps the game does not mark are not quest targets. Shadowheart's rune ("Otherworldly Rune",
@@ -1073,8 +1212,8 @@ The player's rule (2026-11-29): hints say only where to go and what to do now, a
 player would see it; never a name not met yet, what a chest holds, or a fight to come. The
 quest helper below was built before the rule and is now held to it at every level:
 
-- `h.noteSeen` keeps every entity id the sight snapshot ever held, all levels together, in
-  `A11y/seen-<avatar UUID>.json`, one file per playthrough (saved at most every 5 s). `h.seen(id)` is that set or sight now. It
+- `h.noteSeen` keeps every entity id the sight snapshot ever held, all levels together, in the
+  save's store (`seen`; see "Kept in the save" below). `h.seen(id)` is that set or sight now. It
   starts empty on 2026-11-30, so people met before (the Nautiloid) are named once seen again.
 - A script target or a journal objective's object is named only when seen. Otherwise it is
   said by what the step wants: "someone, talk", "item, take", "target, go there".
@@ -1102,7 +1241,7 @@ levels but "off"):
 - in a fight: "Fight; when it is quiet, a target will appear" (`noTarget="combat"`), with
   nothing to walk to; I on the row says the same;
 - otherwise: "No target on the map", then the nearest unexplored opening of the fog as the
-  row's target ("unexplored place", route, direction, distance), walked to with I or Backspace
+  row's target ("unexplored place", route, direction, distance), walked to with I or Delete
   (`noTarget="map"`, target `explore`);
 - with nothing left unexplored: "No target on the map, and this level is explored: look in the
   journal" (`noTarget="explored"`).
@@ -1142,7 +1281,7 @@ the far side of the hatch that had a route walked to it and through it by itself
 last 37 m, then one sample later on the far side). Two earlier tries stopped short while a
 goblin cutscene was running. So a route through a passage is walked as any other.
 
-**Passages the game does not route through.** When a walk of the mod (Backspace, Delete, the
+**Passages the game does not route through.** When a walk of the mod (Enter, I, Delete, the
 quest guide, an unexplored place's entrance row) finds no route and the goal is on another
 island, `h.passageOnWay` takes the first passage of the chain (`Nav.routeTo`, uncapped, as the
 entrance rows) and the thing at its near end (`h.portalThingAt`). The walk goes to it and on
@@ -1166,12 +1305,25 @@ locked passage (`h.passageLocked`, the server's object states, as for doors on t
 tried: the walk says it is locked and that a key or picking the lock opens it (the old wooden
 doors c899d16c: the walk got there, used them, and the game showed that a key or lockpicking was
 needed). A passage not yet resolved when the walk gets there (the first tick after a reload) is
-asked again 1.5 s later; a walk stopped within 6 m of the passage has got there (the game's
+looked for until it is, five seconds at most; a walk stopped within 6 m of the passage has got there (the game's
 approach to the crevice stopped 3.9 m off its portal end).
 
 Heard in play 2026-12-13: the walk to the old wooden doors and their use ("Иду к проходу на
 пути: Ветхие деревянные двери, 71 м", "Прохожу: …"), and the locked answer at them. Not yet
 heard: a passage actually crossed by the walk and the walk on from the far side.
+
+**When a walk is over.** The game says so itself: the character's controller runs no task any more
+(`InputController.RunningTask`, `h.walkEnded`). A watched walk standing still short of its goal ends a
+second after that, and says "The walk stopped, 12 metres to go" (outside a fight, where the plan has
+said what is left). While the task still runs, a character held up by a door or an autosave is waited
+for, 10 s at most. A walk that gets on has no time limit.
+A leg the server walks has no task on the client. Each has an event name and a move id of its own, and
+the story's `EntityEvent` with that name says when the game is done with it, `CharacterMoveToCancelled`
+when it was taken away. The event is no arrival (a leg whose way fails raises it too: 17 m short in a web
+on 2026-12-11), so the server sends its place of the character along and the walk compares it with the
+goal. 4 s of standing are the exit for an event that never comes. "Moving" is said only once the server
+has taken the leg; when it refuses, the shorter legs are tried before the refusal is said. Until 2026-12-28 any walk ended after 4 s of
+standing or 90 s in all, and said nothing: one stood still with 43 m of 49 to go.
 
 ## The way to a target on another level (2026-11-30, goal 4)
 
@@ -1189,7 +1341,7 @@ When every target of an open quest is on another level (guide and lead levels):
   the target: "target in another area, fast travel: <shrine>". I says to open the map
   (Ctrl+M) and travel there;
 - otherwise the nearest unexplored opening on this level: "target in another area, passage
-  toward the target", with route, direction and distance, walked to with I or Backspace;
+  toward the target", with route, direction and distance, walked to with I or Delete;
 - the area is named ("target in <area>") only once the party has been there
   (`h.noteLevel`, kept with the seen list of the playthrough).
 
@@ -1270,7 +1422,7 @@ to free the captive. Captive, route 60 metres, ..., target 1 of 2, 2 of 3". Shif
 steps through that quest's targets; I and Home act on the chosen target. Home puts the
 cursor at the end of the game's route to the target, the nearest point the party can be
 brought to, and says how far that is from the target when it is more than 1 m ("nearest
-reachable point, 2.3 metres from it"). Backspace then walks there, and the scanner searches
+reachable point, 2.3 metres from it"). Delete then walks there, and the scanner searches
 around that spot. On the captive's pod, which hangs 2.3 m above its floor, the cursor used to
 sit on the pod itself and Backspace said "no path". Objects with no ground at them get the
 same treatment. When the story moves
@@ -1282,7 +1434,7 @@ on, the objective and the targets change with it. Quest rows are left out of Eve
   through an objective handle (`QuestData.oh`), and falls back to the title.
 - The game has no tracked quest: the HUD holds only the journal's selection and the "Show on
   map" command. Ctrl+Shift+F (free in the game and NVDA) follows or unfollows the selected
-  quest, saved by quest id in `A11y/quest-follow.json`. The order is followed first, then main
+  quest, kept by quest id in the save's store (`follow`). The order is followed first, then main
   quests, then the journal section's priority, then distance.
 - At help and guide levels, a quest's targets add the objects its story scripts name, from
   `lua/a11y-questtriggers.lua` (tools/build-trigger-index.ps1): 69 objects that move 88
@@ -1341,7 +1493,12 @@ a remembered enemy is no target to aim a readied action at or to attack, and the
 target, which names the one in sight, is not taken for the memory. One the client no longer holds
 (a summon that expired, or someone beyond what the client keeps loaded) is left out of the list
 but kept in the memory, and is seen earlier again once the client holds them where they were
-seen. The party is never remembered: the game
+seen. A person or thing the story takes out of the world while nobody looks is not always told to
+the client: the owlbear cub, on its way to the camp and off stage on the server, was "seen
+earlier" where the client still had it standing (2026-12-27). So the server is asked about what
+would be listed from memory, every 5 s and at most 64 at a time: what does not exist there, is off
+stage, held invisible or in an inventory is left out, and kept in the memory like the summon. No
+answer leaves it listed. The party is never remembered: the game
 shows every member's portrait and minimap mark. How far off counts as moved began at 2 m and
 became 7 m the next day (2026-12-20): the goblin camp's trader Grat, by his behaviour script,
 walks at random between four points beside his stall up to 6.8 m apart, and was forgotten while
@@ -1365,7 +1522,7 @@ party list and for R, which say the effects too; the turn order and the harm rep
 none, keep the word.
 When the client still holds the object it is
 re-read on every scan: one picked up or no longer usable is forgotten, and an emptied one
-drops out with "Hide searched empty containers and bodies". I or Backspace walk to it (the
+drops out with "Hide searched empty containers and bodies". I or Delete walk to it (the
 game's approach to the object, or within 3 m of where it was last seen). The setting takes an
 emptied one out of the lists, not out of the world: the exploration cursor resting on it, or
 the pad's target passing over it, says "Imp, corpses, empty" without a place in a list. Before
@@ -1379,14 +1536,58 @@ only by running the cursor over it. With the setting off they are in the lists a
 **Own marks.** Ctrl+Shift+B (free in the game's bindings and away from NVDA's Insert,
 CapsLock and numpad) places a mark where the exploration cursor stands, named after the
 object there or the room: "Mark placed: Mark 2, Room 4, corridor". Marks are the third
-scanner category, after Quest targets, at any distance; I or Backspace walk to one, and
+scanner category, after Quest targets, at any distance; I or Delete walk to one, and
 Ctrl+Shift+B with a mark selected removes it.
 
-Both lists are kept per level in `Script Extender/A11y/seen-<level>.json` and
-`marks-<level>.json`, so they survive save loads and restarts. They are shown only where the
+Both lists are kept per level in the save's store (`objects` and `marks`), so they go back with
+an earlier save and another game does not inherit them. They are shown only where the
 game's own map is explored in the current save (the shroud grid, checked live on the
-Nautiloid: visited places explored, the Dead Thrall's corridor and the helm not), so another
-playthrough of the same level does not inherit them. Tests cover both; in play the binding
+Nautiloid: visited places explored, the Dead Thrall's corridor and the helm not).
+
+### Kept in the save
+
+Everything the layer remembers of a game is kept inside the save since 2026-12-19
+(`lua/a11y-knowledge.lua`): the objects seen and the marks per level, every entity ever in sight,
+the levels, places and islands stood in, the way back per level, followed quests, the quest store
+and the explored minimap anchors. Until then each was a file on the player's computer, named by
+level or by the party's avatar; a file does not go back when an earlier save is loaded, so an
+earlier save heard quest targets of later play and was offered a way out found only later, and
+in a multiplayer game every player's disk held a different memory of one game.
+
+The extender writes mod variables into a save on the server only, so the server half holds the
+store (one mod variable, `A11yKnowledge`) and is its only writer. A client asks for the whole
+store after every load (it comes in pieces of at most 400 kB, far below the message limit), keeps
+its own copy, and sends what it learns in batches at most once a second, each message below 400
+kB; the server files each batch, writes the variable as its game state turns to `Save` (the save
+file is the only thing that reads it), and passes the batch on to the other players. In a multiplayer game only
+the host has the save, and the party's memory is the host's save's, as the game's own map is.
+What a player learns before the store arrives after a load is kept and laid over it.
+
+Every entry is one thing: a quest, a mark, an object, never a whole list. The first version let
+the quest store and a level's marks be sent whole, and a list sent before the store had come was
+the player's empty copy, which replaced the save's; in a multiplayer game every player heard each
+quest step and sent their own quest table over the others' (review of the multiplayer branch,
+2026-12-20). A mark is filed under an id of its own, not a counter. The server files a batch only
+from a player that said hello to it since its Lua began: a batch from the last second before a
+load arrived after it and was filed into the newly loaded save; refused, it goes back to the
+sender, which sends it again after a new hello if it is still the same session.
+
+The server reads the variable only after `SessionLoaded`. Before the session loads the extender
+does not know the module (`ModVariableManager::OnSessionLoading` builds the index of loaded
+modules, and `GetModVariables` fails before it), and the save's values arrive only as the save
+file is read (`ModVariableManager::SavegameVisit` empties every mod's variables and fills them
+from the file). A question asked before that waits: a store read then was empty and was written
+back over the save's (2026-12-19). We first wrote that the extender empties mod variables as a
+session starts loading; it rebuilds the module index there, and the emptying is the save's read.
+
+The old files in `Script Extender/A11y/` are read once more, by each save made before the update as
+it is loaded, and copied into it where the save holds nothing of its own. A save takes its own
+avatar's files and the ones every save showed before (the marks, the remembered objects, the
+followed quests), never another playthrough's. The store itself says that it took them
+(`imported`, by avatar), so a player who quits without saving is offered them again. An earlier
+save takes in what was learnt later, as it did while the files were read directly. The files
+themselves are left in place. Only the host's computer copies: a guest's files were kept in the
+guest's own games, not in the host's save. Tests cover both; in play the binding
 and settings are confirmed, the lists themselves are not yet heard.
 ## Wall tones that sound only when the way changes (2026-12-02)
 
@@ -1565,6 +1766,27 @@ with how many were matched to a character, whenever that changes. The party's
 own markers came last (2026-12-10): without them a member no one else could see dropped out of
 the allies, lenar 11 m down in the phase spiders' pit while the others stood at its edge.
 
+The camera's picture came third, with the movement trial, where the cursor is the camera
+(2026-12-20). A sighted player who pushes the camera out sees people neither the party's sight
+nor the minimap holds: in a judged screenshot run, everyone seen but not listed stood 20 to 31 m
+from the party. What "on screen" means was settled by three runs of pictures, each creature
+marked and judged by a reader who saw only the picture. The game draws every creature in range
+the same way, so its render flags say nothing. A ray from the camera to the creature did little
+better than saying everyone was seen: of 100 creatures within reach, 75 were on screen; the
+rays agreed with the picture 72 to 81 times. The ones it let through stood behind rock walls,
+pillars and standing stones 15 to 25 m off, scenery the game marks as fadeable for the camera
+but fades only near the party. The game's own `IsOnScreen` on the overhead entries answered for
+22 of them, and the darkness at the creature for none usefully. So the rule is the plain one:
+a creature counts as seen when its feet, chest or head lands inside the picture, projected
+through the camera's own view and projection matrices (the projection matched the pictures
+within a pixel), and it stands within the camera's leash of the character (50 m across the
+ground, `MaxDistFromChar`). Walls, light and the interface are not asked; about one in four so taken
+stood behind something, and the memory keeps it as seen earlier only until it leaves its spot. The party,
+bodies, the nameless, whoever the game hides (below) and anything the client draws nothing for
+are left out. Height is no limit: Barcus on the windmill's sail is in plain sight. The
+picture is read in the world tick, at most four times a second, and joins the next answer from
+the server, as the minimap's people do; with the game's own camera there is no picture to add.
+
 Whom the game hides is decided in one place for the whole layer since 2026-12-23, `a11y-shown`:
 that filter of the marker system (ambushing, a hit proxy, invisible, sneaking, in a room not
 uncovered), with off stage added, never for the party. Before, the server's sight asked Osiris for
@@ -1634,3 +1856,70 @@ scanner as period would. The party's members are said from the character, as the
 is. Where Enter has nothing to open or choose (the counts, a member beyond the scanner's
 range), it says the line again rather than nothing. The list is read once, when it opens, so its lines do not move while
 it is read. Shift+U has no pad chord yet.
+
+## The journal's map (2026-12-20)
+
+The game's map shows more than any list of the world: every trader once seen, the waypoints,
+the quests' markers, the named places and secrets, the player's own marks, and the people
+within a party member's sight, all on one picture a sighted player pans and zooms over the
+whole level. The world's lists keep to the scanner's range around the cursor, which leaves most
+of it out. So the map is a place of its own to look around, after Wrath Access's area map: a map cursor that
+never moves the camera or the world cursor, with the world's own keys.
+
+On the keyboard the map page's stops are the journal's tabs, **Map cursor** (opened on) and
+**Waypoints**, one stop whose regions are zones (Ctrl+Up and Down). On the Map cursor stop
+the graph holds only Tab and Escape, and hands every other key to the world layer
+(`worldKeys`, `GraphUI.mapFocus`); the world asks the graph whether the stop is focused, and
+the graph's pad follower asks the world whether its map cursor is on (`WorldUI.nav.inMap`) and
+stands back while it is. The map cursor starts at the character, and says
+the marker it stands on; while the page stays open (Tab to the waypoints and back) it stays where
+it was left, and only a marker not said before is named. W, A, S and D glide at three times the cursor's speed over walls, Shift with them
+steps 5 m, up is the map's north and nothing turns it, and it stops at the map's own square
+(`WorldMap.WorldCenter` and `WorldSize`), said once. While gliding, the fog's edge and each
+marker crossed are sounds, a named place is said as the cursor comes into it on explored
+ground, and so is a room of the live room map; on resting, the marker there or "unexplored".
+
+The lists hold only what the map draws (`h.mapScan`, the map page's own `CurrentPlayer.WorldMap`
+markers, the same object the minimap binds): people as themselves, traders named by their
+mark, waypoints, ways out and special items as interactables or exits, named places and
+secrets as points of interest, the game's custom marks and the layer's in Marks, quests one
+row each with their targets. The map's marker list held no waypoint at all on 2026-12-20 while
+the map drew them, so the found ones come from the game's own record (`DB_WaypointUnlocked`
+and the shrine table, as the map page's list is filled). Distances and directions are said
+from the map cursor, in a fight too.
+
+Enter on a waypoint travels by that waypoint's own row on the page (`GraphUI.activateWhere`),
+so the game's refusal and its greyed-out rows stay its own. Elsewhere, Enter puts the world
+cursor there, on the floor the game's sampler finds at that point whatever its height, and
+closes the map as Escape does (`GraphUI.back`, the page's Close button: its `CustomEvent` is
+the base widget's and out of reach by name). Delete walks toward the map cursor, the map
+left open; in a fight it is the fight's own walk, with the game's movement and its cost, as in
+the world.
+
+On the pad the game's map slides under a centre cursor that stays put (`JournalMap_c.xaml`, a
+`SoftwareCursor` over the `LSWorldMap`, panned by the left stick), so the map cursor is that
+centre, the control's `ActualCameraLookatPos`, read while the waypoint list is shut (the
+`WaypointBtn` toggle, read through `Ext.Graph.Read`: the stock read cannot fetch its
+`Nullable<bool>` `IsChecked`). The bare d-pad cycles the lists, which the game's page leaves to
+nobody (it eats up and down); B and A walk; A and Y stay the game's. Waypoints are not in the
+pad's lists: the page's `GotoWaypoint` is a property of its base widget, which neither
+`GetProperty`, `GetAllProperties` nor `Ext.Graph.Read` reached, and pressing the page's own
+buttons from the layer would drive a page the graph only follows. The game travels from its
+list on Y, which the graph reads, and from a shrine under the centre cursor
+(`FastTravelToWaypointBinding`). The left stick there pans the map, and it is also the pad's
+only stop for a walk started with B and A on the map: the first push out of the dead zone while
+a walk runs (started there or before the map opened) stops it, as the stick does in the world,
+and with the walk gone the stick only pans (the player's decision, 2026-12-21). A stick still held from panning when B and A started the walk leaves it
+going. The game pans the map on that first push too: the layer does not hold the stick back.
+
+The two maps are two pages in two state machines: the keyboard's a state of its own
+(`Keyboard.xaml`, JournalMap), the pad's a part of MainPanels (`Controller.xaml`). No state of
+one name is in both, so when the game swaps its interface to the other device (it tears every
+widget down and builds the other device's, logged 2026-12-21) the open map is not built again.
+The map cursor runs on each device's own page only, and the player opens the map again, as a
+sighted player does.
+
+What is logged: the map's make-up when it changes (`map-markers`, counts by type), the pad's
+reading of the page (`map-pad`), opening and leaving (`map-mode`), what Enter and Delete did
+or why not (`map-action`, `map-travel`, `map-close`), and the world cursor set from the map
+(`map-cursor-applied`).

@@ -355,6 +355,88 @@ do
     host.perform = performed
 end
 
+-- The cursor's place is kept in a screen that was only covered, never in one that was closed
+-- (the player's wish, 2026-12-26: Examine opened on the row left in the last thing examined).
+do
+    local performed, polled, publish = host.perform, host.poll, host.publish
+    local keys, context, shown = {}, nil, {}
+    host.perform = function() return true end
+    host.publish = function(c) context = c; return true end
+    host.poll = function() local k = table.remove(keys, 1); if k then return context, k end end
+    host.stillOpen = function(id) return shown[id] == true end
+    host.screenUp = function() return current ~= nil end
+    local function page(key, widget, about, follow)
+        return { key = key, context = key .. ":" .. (about or ""), title = key, initialKey = "1", widgetId = widget, follow = follow,
+            focusKey = follow and "2" or nil,
+            entries = { { key = "1", label = "one", stop = "s" }, { key = "2", label = "two", stop = "s" }, { key = "3", label = "three", stop = "s" } } }
+    end
+    local n
+    -- What the game shows, for so many scans of 100 ms; widgets lists what stays in its tree.
+    local function show(screen, widgets, scans)
+        current, shown = screen, {}
+        for _, id in ipairs(widgets or {}) do shown[id] = true end
+        for _ = 1, scans or 1 do now = now + 100; n.tick() end
+        return n.state and n.state.curKey and n.state.curKey.key
+    end
+    local function down() keys[#keys + 1] = "DOWN"; now = now + 100; n.tick(); return n.state.curKey.key end
+    local function start() n = Nav.new(host, K, T) end
+
+    start()
+    show(page("Bag", "bag"), { "bag" }); down(); check(down() == "3", "the cursor walks the bag")
+    check(show(page("Examine", "ex1", "sword"), { "bag", "ex1" }) == "1", "what is opened from the bag opens on its first entry")
+    down()
+    check(show(page("Bag", "bag"), { "bag" }) == "3", "closing it returns to the place in the bag")
+    check(show(page("Examine", "ex2", "dagger"), { "bag", "ex2" }) == "1", "the next thing examined opens on its first entry, not where the last was left")
+    check(show(page("Split", "split"), { "bag", "ex2", "split" }) == "1" and show(page("Bag", "bag"), { "bag" }) == "3",
+        "two closed at once return to the screen below both")
+    show(nil, {}, 5)
+    check(show(page("Bag", "bag2"), { "bag2" }) == "1", "a bag closed to the world and opened again starts on its first entry")
+
+    -- The main menu's difficulty page comes 0.11 s after the menu goes, and the menu is built anew.
+    start()
+    show(page("Menu", "menu"), { "menu" }); down()
+    show(nil, {}, 1)
+    check(show(page("Difficulty", "dm"), { "dm" }) == "1", "a page opened after the game's short gap is a new screen")
+    check(show(page("Menu", "menu2"), { "menu2" }) == "2", "and back from it the menu keeps its place")
+
+    -- The action bar is never closed by the game: leaving it for the world is no closing.
+    start()
+    show(page("Bar", "bar"), { "bar" }); down()
+    show(nil, { "bar" }, 20)
+    check(show(page("Bar", "bar"), { "bar" }) == "2", "the bar, still on the screen, keeps its place")
+    -- Steps of one page (the level-up): a step gone back to and entered again is the same page.
+    start()
+    show(page("Up/class", "up"), { "up" }); show(page("Up/spells", "up"), { "up" }); down()
+    show(page("Up/class", "up"), { "up" })
+    check(show(page("Up/spells", "up"), { "up" }) == "2", "a step of a page still open keeps its place")
+    show(nil, {}, 5)
+    show(page("Up/class", "up2"), { "up2" })
+    check(show(page("Up/spells", "up2"), { "up2" }) == "1", "the next level-up starts afresh at every step")
+    -- Two mod windows, Ctrl+Tab between them: neither is closed.
+    start()
+    show(page("ModA", "a"), { "a", "b" }); down(); show(page("ModB", "b"), { "a", "b" }); down()
+    show(page("ModA", "a"), { "a", "b" })
+    check(show(page("ModB", "b"), { "a", "b" }) == "2", "a window left for another keeps its place")
+    -- A window switched away from is no closing, however long.
+    start()
+    show(page("Bag", "bag"), { "bag" }); down()
+    local snapshot = host.snapshot
+    host.snapshot = function() return nil, "game window unfocused" end
+    show(nil, { "bag" }, 50)
+    host.snapshot = snapshot
+    check(show(page("Bag", "bag"), { "bag" }) == "2", "back from another window the cursor is where it was")
+    -- The pad's twin of the screen and back, with the gap the switch leaves.
+    show(page("Bag", "bag_c", nil, true), { "bag_c" }); show(nil, {}, 5)
+    check(show(page("Bag", "bag"), { "bag" }) == "2", "a change of device is the same screen")
+    -- A loading screen ends everything at once.
+    show(page("Bag", "bag"), { "bag" }); down()
+    host.snapshot = function() return nil, "startup screen: LoadingScreen" end
+    show(nil, {}, 1)
+    host.snapshot = snapshot
+    check(show(page("Bag", "bag"), { "bag" }) == "1", "after loading, a screen is new")
+    host.perform, host.poll, host.publish, host.stillOpen, host.screenUp = performed, polled, publish, nil, nil
+end
+
 -- The host: which values are pad buttons, and no pad on an extender without its chords.
 Ext = { Graph = {} }
 Pad = {}

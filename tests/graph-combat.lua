@@ -73,6 +73,10 @@ local ui = {
         return v
     end,
     walk = function(r, visit) for _, c in ipairs(r.controls or {}) do visit(c) end end,
+    named = function(r, wanted, _, _, found)
+        for _, c in ipairs(r.controls or {}) do if wanted[c.Name] and not found[c.Name] then found[c.Name] = c end end
+        return found
+    end,
     press = function(control) ran[#ran + 1] = { "click", control.Name }; return true end,
     translate = function(_, fallback) return fallback end,
     format = function(_, fallback, ...) return string.format(fallback, ...) end,
@@ -222,6 +226,34 @@ end
 pcp.PassivesHotBar = { HotBarType = "PassivesHotBar", SlotList = { slot("Rage Passive", { type = "Passive" }) } }
 model.IsShowingPassivesDeck = true
 check(slotsOf(assert(G.inspect(widget))) == "slot/PassivesHotBar/Rage Passive", "Passives lists the passives deck only")
+do
+    local passive = pcp.PassivesHotBar.SlotList[1]
+    passive.Content = { Name = "Non-Lethal Attacks", PassiveName = "NonLethal" }
+    local key = "slot/PassivesHotBar/NonLethal"
+    local function state()
+        local hud, actions = G.inspect(widget)
+        for _, row in ipairs(hud.entries) do
+            if row.key == key then return row.value, actions[key] end
+        end
+        error("passive lost its key")
+    end
+    check(state() == nil, "an unreadable passive state is not announced as off")
+    CombatGraph.open = true
+    local aimed = false
+    _G.WorldUI = { combat = { chose = function() aimed = true end } }
+    for _, active in ipairs({ false, true }) do
+        passive.IsActive = active
+        local value, action = state()
+        local count = #ran
+        check(value == active and G.perform(action, "activate", key), "Enter operates the passive")
+        check(#ran == count + 1 and ran[#ran][2] == passive and CombatGraph.open and not aimed,
+            "toggle once and stay in the bar without aiming")
+        check(state() == active, "command dispatch alone does not change the reported state")
+        passive.IsActive = not active
+        check(state() == not active, "read the game's delayed answer on the same row")
+    end
+    _G.WorldUI = nil
+end
 model.IsShowingPassivesDeck = false; model.CurrentShownDeck = { HotBarType = "InvalidHotBar" }
 model.CurrentSingleHotbarFilter = "Action point"
 model.SingleHotBar = { HotBarType = "CommonHotBar", SlotList = { slot("Sacred Flame", { cost = "Action" }) } }
@@ -388,9 +420,9 @@ end
 -- reads, from the live widget it hands in: what the turn spends changes it, a filter has none.
 do
     local walks = 0
-    local counting = setmetatable({ walk = function(r, visit)
+    local counting = setmetatable({ named = function(r, ...)
             if r == widget.object then walks = walks + 1 end
-            for _, c in ipairs(r.controls or {}) do visit(c) end
+            return ui.named(r, ...)
         end }, { __index = ui })
     local K = CombatGraph.new(counting)
     local first = K.inspect(widget)

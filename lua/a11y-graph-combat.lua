@@ -67,7 +67,13 @@ local TAB = { CommonHotBar = "haf48b625gb2f0g449egb3aegfddfa1be81c2", ItemHotBar
 local TIP = { HotBarLevelUpButton = "he3ccedd0gceaeg4b1fg8e74g9dfc6da58cd2", LightSourceToggle = "h2e31637bgc0b9g498cg86fbg63290f36759d",
     ShortRestItem = "h199b711fg12f1g49c1ga68dg576a864a1fc2", LongRestItem = "h54a9edbag9cf2g4f2egb188g1431d56c3159",
     GoToCampItem = "hc7281314gd545g490fgbfc8g1be95db0df3b",
-    Cantrips = "h7d02199dg44ecg4a1egbcacg9cc1cec197b3" }
+    Cantrips = "h7d02199dg44ecg4a1egbcacg9cc1cec197b3",
+    -- The turn buttons' own words: End Turn and Cancel End Turn (their templates' titles), Flee
+    -- Combat (its tooltip's title); Enter and Leave Turn-Based Mode are the captions the game
+    -- gives those input events, kept for when an event comes without one.
+    EndTurnButton = "h917f2b48g8735g4f9fgb529ga520b53eb2ed", CancelEndTurnButton = "h22faeb36g83adg4a12g97d5g2dfe7deb4b35",
+    FleeButton = "h4f3e940eg341bg4f48gb10eg417fcfff1064", EnterFTBButton = "h937a48cegae79g4fcegb575g6c9e75a4542f",
+    ExitFTBButton = "hbacc1daegde24g4cf7g83a4g0b65c2c4bd6c" }
 -- Named controls whose visibility and IsEnabled the screen follows (the game hides what does
 -- not apply, e.g. End turn out of combat).
 local NAMED = { ClassIcon = true, HotBarLevelUpButton = true, MeleeWeapon = true, RangedWeapon = true, MeleeToggle = true, RangedToggle = true,
@@ -176,6 +182,15 @@ function M.new(ui)
     local function actionId(content)
         local id = read(content, "PrototypeID") or read(content, "PassiveName") or read(content, "EntityUUID")
         return id ~= nil and tostring(id) ~= "" and tostring(id) or nil
+    end
+    -- DataTemplates.xaml draws ActiveSlotIndicatorPassive from the slot, not the
+    -- passive's content. A missing property gives no verdict, including on the pad.
+    local function passiveValue(slot)
+        if enum(read(slot, "SlotType")) == "Passive" then
+            local active = read(slot, "IsActive")
+            if type(active) == "boolean" then return active end
+        end
+        return nil
     end
     local function slotLabel(slot, content, item)
         local parts = {}
@@ -453,7 +468,7 @@ function M.new(ui)
             elseif content then
                 local item = enum(read(slot, "SlotType")) == "Item"
                 local label, usable = slotLabel(slot, content, item)
-                row.label = label
+                row.label, row.value = label, passiveValue(slot)
                 binding.usable = usable
                 if panel and isPointed(slot) then
                     binding.document, binding.documentControl = true, panel
@@ -497,12 +512,7 @@ function M.new(ui)
     -- A named control near the root, and what its TextBlock or its TextBlocks say.
     local function named(root, wanted, cap)
         local found = {}
-        if ui.walk then
-            pcall(ui.walk, root, function(object)
-                local name = read(object, "Name")
-                if name and wanted[name] and not found[name] then found[name] = object end
-            end, cap or 4000, 32)
-        end
+        if ui.named then pcall(ui.named, root, wanted, cap or 4000, 32, found) end
         return found
     end
     local function said(object)
@@ -620,7 +630,7 @@ function M.new(ui)
                 local row = { key = "variant/" .. g .. "/" .. i, role = "Button", stop = stop, enabled = true }
                 if content then
                     local label, usable = slotLabel(slot, content, enum(read(slot, "SlotType")) == "Item")
-                    row.label = label
+                    row.label, row.value = label, passiveValue(slot)
                     bindings[row.key] = { model = slot, passive = true, usable = usable, description = description(content) }
                 else
                     row.label = T("CombatEmptySlot", "empty")
@@ -647,7 +657,7 @@ function M.new(ui)
     -- acts, and the turn order's length, health and who acts now (so a turn passing is heard at
     -- once). Left to the one-second reread: a slot's own state alone (a cooldown, a count), the
     -- reactions' switches and a caption. nil while a resource filter is on: the filtered bar
-    -- (SingleHotBar) is read whole on every scan, unchanged, while a crash there is looked into.
+    -- (SingleHotBar) is paced by its cost, and what it reads is unchanged while a crash there is looked into.
     local function barMark(model, combat)
         if (plain(read(model, "CurrentSingleHotbarFilter")) or "") ~= "" then return nil end
         local player = read(model, "CurrentPlayer")
@@ -722,17 +732,12 @@ function M.new(ui)
 
         -- The visible named controls, found by a walk on every whole read: a control is a game
         -- object, dead at the next tick, so none is kept (barMark). The host's refresh rule makes
-        -- whole reads rare instead. A filtered bar has no mark and is read whole on every scan.
+        -- whole reads rare instead. A filtered bar has no mark and is paced by its cost.
         local state = combat and combat.state and combat.state()
         local filterName = plain(read(model, "CurrentSingleHotbarFilter")) or ""
         local filtering = filterName ~= ""
         local named = {}
-        if ui.walk then
-            pcall(ui.walk, root, function(object)
-                local name = tostring(read(object, "Name") or "")
-                if NAMED[name] and not named[name] then named[name] = object end
-            end, 6000, 80)
-        end
+        if ui.named then pcall(ui.named, root, NAMED, 6000, 80, named) end
         if not filtering then
             snapshot.mark = function(live) return barMark(read(live.object, "DataContext"), combat) end
         end
@@ -869,7 +874,7 @@ function M.new(ui)
             custom = custom or read(pcp, "CustomHotBar")
             for _, slot in ipairs(custom and list(custom, "SlotList") or {}) do
                 local content, hotKey = read(slot, "Content"), keyName(plain(read(slot, "HotKey")))
-                local id = content and tostring(read(content, "PrototypeID") or read(content, "EntityUUID") or "")
+                local id = content and actionId(content)
                 if id and id ~= "" and hotKey and not numberKeys[id] then numberKeys[id] = hotKey end
             end
         end
@@ -902,7 +907,7 @@ function M.new(ui)
                     any = true
                     local item = enum(read(slot, "SlotType")) == "Item"
                     local label, usable = slotLabel(slot, content, item)
-                    local id = tostring(read(content, "PrototypeID") or read(content, "EntityUUID") or (b .. "/" .. s))
+                    local id = actionId(content) or (b .. "/" .. s)
                     if kind ~= "CustomHotBar" and numberKeys[id] then
                         label = label .. ", " .. F("CombatKey", "key %s", numberKeys[id])
                     end
@@ -913,6 +918,7 @@ function M.new(ui)
                     -- the one selected before (blindadventurer, review of #5, 2026-12-19).
                     local barIndex = M.BAR_INDEX[kind]
                     local key = add({ key = "slot/" .. kind .. "/" .. id, label = label, stop = "actions", region = region,
+                        value = passiveValue(slot),
                         activate = true, secondary = #upcasts > 1 or nil, assignKey = barIndex ~= nil or nil },
                         { slot = slot, usable = usable, findTooltip = slotTooltip(slot), description = description(content),
                           hotbar = barIndex and { bar = barIndex, slot = tonumber(read(slot, "SlotIndex")),
@@ -1039,15 +1045,15 @@ function M.new(ui)
         if picked then for _, section in ipairs(sections) do add(section[1], section[2]) end end
 
         -- Turn and rest.
-        -- The input event's caption when the game has it, else our own word: in turn-based mode
-        -- out of a fight neither End turn nor Leave turn-based mode was listed (live
-        -- 2026-12-17), so a keyboard player could not get out of it.
+        -- The input event's caption when the game has it, else the button's own game text: in
+        -- turn-based mode out of a fight neither End turn nor Leave turn-based mode was listed
+        -- (live 2026-12-17), so a keyboard player could not get out of it.
         local turn = {
-            { "EndTurnButton", caption("UIEndTurn") or T("CombatEndTurn", "End turn"), "EndTurn" },
-            { "CancelEndTurnButton", caption("UICancelEndTurn") or T("CombatCancelEndTurn", "Cancel end turn"), "CancelEndTurn" },
-            { "FleeButton", caption("UIFleeFromCombat") or T("CombatFlee", "Flee"), "Flee" },
-            { "EnterFTBButton", caption("UIEnterTurnBased") or T("CombatEnterTurnBased", "Turn-based mode"), "ToggleTurnBasedMode" },
-            { "ExitFTBButton", caption("UILeaveTurnBased") or T("CombatLeaveTurnBased", "Leave turn-based mode"), "ToggleTurnBasedMode" },
+            { "EndTurnButton", caption("UIEndTurn") or plain(TIP.EndTurnButton), "EndTurn" },
+            { "CancelEndTurnButton", caption("UICancelEndTurn") or plain(TIP.CancelEndTurnButton), "CancelEndTurn" },
+            { "FleeButton", caption("UIFleeFromCombat") or plain(TIP.FleeButton), "Flee" },
+            { "EnterFTBButton", caption("UIEnterTurnBased") or plain(TIP.EnterFTBButton), "ToggleTurnBasedMode" },
+            { "ExitFTBButton", caption("UILeaveTurnBased") or plain(TIP.ExitFTBButton), "ToggleTurnBasedMode" },
             { "ShortRestItem", plain(TIP.ShortRestItem), "ShortRest" },
             { "LongRestItem", plain(TIP.LongRestItem), "CampTravel" },
             { "GoToCampItem", plain(TIP.GoToCampItem), "GoToCamp" } }
@@ -1141,7 +1147,11 @@ function M.new(ui)
         end
         local command = read(binding.model, "UseSlotCommand")
         if not command then return false end
+        local toggle = enum(read(binding.slot, "SlotType")) == "Passive"
         local ok = pcall(function() command:Execute(binding.slot) end)
+        -- Stay on a passive. The graph reads the game's answer on refresh and
+        -- speaks the change once, even when it arrives after the command returns.
+        if toggle then return ok end
         -- A spell with variants readies nothing: the game shows its variants on the bar, and the
         -- bar stays open on them (M.landing). Known by its own variants list alone (2026-12-09:
         -- Knowledge of the Ages lists 5, each variant none). The open deck is no sign: it is

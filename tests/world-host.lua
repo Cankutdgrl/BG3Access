@@ -40,7 +40,6 @@ local lootBody=entity("lootBody",{2,0,3},{["ecl::Character"]=true,["esv::Charact
 player.SightData={SightUuid="player-sight",Sight=18.5}
 player.ServerViewshedParticipant={CanSee={}}
 player.SightEntityViewshed={Viewshed={"item-sight","scenery-sight","upper-sight","removed-sight","door-sight","openDoor-sight","chest-sight","looted-sight","bareBody-sight","lootBody-sight"}}
-player.ServerAiGridViewshed={Viewshed={[3]={[0]={{X=0,Y=0},{X=0,Y=1}}}}}
 local aggregate={ServerSightAggregatedData={Entities={
     ["item-sight"]={Entity=item,EntityUuid="item",IsCharacter=false},
     ["scenery-sight"]={Entity=scenery,EntityUuid="scenery",IsCharacter=false},
@@ -57,8 +56,15 @@ local released=0; local throwPath=false; local failPath=false
 local rayBlocked,rayFail,rayCalls=false,false,0
 local rayTransparent,rayFloor,rayOpaqueBehind=false,false,false
 local fire=false
--- The party's avatar names the seen list's file (one per playthrough).
-avatars={{Uuid={EntityUuid="hero"}}}
+-- What the layer remembers lives in the save, through the knowledge module (a11y-knowledge).
+_G.Knowledge=module("a11y-knowledge")
+local function savedLater(path)
+    for _,entry in ipairs(_G.Knowledge.unsent()) do
+        local same=#entry.path==#path
+        for i=1,#path do same=same and entry.path[i]==path[i] end
+        if same then return true end
+    end
+end
 Ext={
     Utils={MonotonicTime=function() return now end,PrintWarning=function() end},
     Entity={Get=function(id) reads[#reads+1]=id; return entities[id] end,
@@ -134,19 +140,22 @@ Osi={IsEnemy=function(_,id) return id=="upper" and 1 or 0 end,IsAlly=function() 
     IsDead=function(id) return (id=="lootBody" or id=="bareBody") and 1 or 0 end,
     IsStoryItem=function(id) return id=="rune" and 1 or 0 end}
 local Server=module("a11y-world-server")
-local snapshot=Server.snapshot(player,65536,1)
+-- Each check below changes the world between two answers in the same instant, so each asks a
+-- fresh party sight; sharing one between askers is checked on its own further down.
+local function snap(...) Server.forgetShared(); return Server.snapshot(...) end
+local snapshot=snap(player,65536,1)
 check(snapshot and snapshot.entities.upper=="enemies" and snapshot.entities.item=="visible","server maps observer sight GUIDs to actual visible entities and relations")
-check(not snapshot.entities.hidden and #snapshot.tiles==2,"server sends visible entities and tiles only")
+check(not snapshot.entities.hidden and snapshot.tiles==nil,"server sends visible entities only, no ground tiles")
 -- Whom the game never shows (a11y-shown) the server does not send: the scanner must not give an
 -- ambush away (2026-11-30).
 _G.Shown=module("a11y-shown")
 for state,value in pairs({StatusContainer={Statuses={SNEAKING_HANDLE="SNEAKING"}},Invisibility={},Ambushing=true,OffStage=true}) do
     upper[state]=value
-    local without=Server.snapshot(player,65536,1)
+    local without=snap(player,65536,1)
     check(without and not without.entities.upper and without.entities.item=="visible","an enemy the game hides ("..state..") is left out of sight")
     upper[state]=nil
 end
-check(Server.snapshot(player,65536,1).entities.upper=="enemies","and is back once the game shows them")
+check(snap(player,65536,1).entities.upper=="enemies","and is back once the game shows them")
 -- What the party sees, not only the controlled character (2026-12-08): a companion's viewshed on
 -- the same level adds to the snapshot, one on another level does not, and the hiding rules hold
 -- for it all.
@@ -157,14 +166,14 @@ wanderer.SightEntityViewshed={Viewshed={"wandererSees-sight"}}
 aggregate.ServerSightAggregatedData.Entities["companionSees-sight"]={Entity=entity("companionSees",{70,0,0},{["ecl::Item"]=true})}
 aggregate.ServerSightAggregatedData.Entities["wandererSees-sight"]={Entity=entity("wandererSees",{95,0,0},{["ecl::Item"]=true})}
 Osi.DB_PartyMembers={Get=function() return {{"player"},{"companion"},{"wanderer"}} end}
-local shared=Server.snapshot(player,65536,1)
+local shared=snap(player,65536,1)
 check(shared and shared.entities.companionSees=="visible" and shared.entities.item=="visible",
     "a companion's sight on this level joins the controlled character's")
 check(not shared.entities.wandererSees,"a party member on another level adds nothing")
 -- No level to read (a level change): two unknown levels are not one, so no companion is merged.
 local playerLevel,companionLevel=player.Level,companion.Level
 player.Level=nil; companion.Level=nil
-local unknown=Server.snapshot(player,65536,1)
+local unknown=snap(player,65536,1)
 check(unknown and unknown.entities.item=="visible" and not unknown.entities.companionSees,
     "with no level to read, the controlled character's own sight stands alone")
 player.Level,companion.Level=playerLevel,companionLevel
@@ -173,15 +182,126 @@ check(snapshot.states.lootBody and snapshot.states.lootBody.storyInside and not 
     and snapshot.entities.lootBody=="corpses","server marks a body holding a story item with the game's own flag")
 check(not snapshot.states.bareBody and not (snapshot.states.chest and snapshot.states.chest.storyInside),
     "bodies and containers without a story item carry no mark")
-check(not Server.snapshot(player,131072,1),"another peer's controlled character cannot be queried")
-check(not Server.snapshot(player,65538,1),"another explicit player slot cannot query this character")
-check(Server.snapshot(player,65537,1),"the owning player slot can query its character")
-check(not Server.snapshot(player,0xffff0000,1),"unassigned network user is rejected")
-local grid=player.ServerAiGridViewshed; player.ServerAiGridViewshed=nil
-local noGrid=Server.snapshot(player,65536,1)
-check(noGrid and not noGrid.terrainAvailable and #noGrid.tiles==0 and noGrid.sightRange==18.5,
-    "missing observer ground viewshed stays explicit and does not import a light's terrain")
-player.ServerAiGridViewshed=grid
+check(not snap(player,131072,1),"another peer's controlled character cannot be queried")
+check(not snap(player,65538,1),"another explicit player slot cannot query this character")
+check(snap(player,65537,1),"the owning player slot can query its character")
+check(not snap(player,0xffff0000,1),"unassigned network user is rejected")
+check(snapshot.sightRange==18.5,"the observer's sight range rides along for the client's bounded physics check")
+-- One party, one answer (multiplayer, 2026-12-19): a second player asking within SHARE_MS gets
+-- the party's sight without the server reading it again; who is an enemy is asked of each
+-- asker; an object's reading goes to each player once.
+-- The extender's objects live only for the call that fetched them (bg3se Docs/API.md, "Object
+-- Scopes"): here the aggregate and the viewsheds die when each answer ends, as in the game,
+-- so a shared sight that kept them would read dead objects (review of the multiplayer branch,
+-- 2026-12-20).
+do
+    local generation=0
+    local function scoped(t)
+        local born=generation
+        local function alive() if born~=generation then error("userdata expired") end end
+        return setmetatable({},{__index=function(_,k) alive(); return t[k] end,
+            __pairs=function() alive(); return next,t,nil end})
+    end
+    local function viewshedOf(list) return setmetatable({},{__index=function(_,k) if k=="Viewshed" then return scoped(list) end end}) end
+    local function ask(...) local out,why=Server.snapshot(...); generation=generation+1; return out,why end
+    local getAll=Ext.Entity.GetAllEntitiesWithComponent
+    local aggregateReads=0
+    Ext.Entity.GetAllEntitiesWithComponent=function(kind)
+        if kind=="ServerSightAggregatedData" then
+            aggregateReads=aggregateReads+1
+            return {{ServerSightAggregatedData={Entities=scoped(aggregate.ServerSightAggregatedData.Entities)}}}
+        end
+        return getAll(kind)
+    end
+    local playerSight=player.SightEntityViewshed
+    player.SightEntityViewshed=viewshedOf(playerSight.Viewshed)
+    local guest=entity("guest",{0,0,0},{["ecl::Character"]=true})
+    guest.ServerCharacter={UserID=131073}; guest.SightEntityViewshed=viewshedOf({"upper-sight","item-sight"})
+    Osi.DB_PartyMembers={Get=function() return {{"player"},{"guest"}} end}
+    local isEnemy=Osi.IsEnemy
+    Osi.IsEnemy=function(asker,id) return asker=="player" and id=="upper" and 1 or 0 end
+    Server.forgetShared()
+    local first=ask(player,65536,1)
+    local second=ask(guest,131072,1)
+    check(aggregateReads==1,"a second player's question within the shared time reads the party's sight no second time")
+    check(second and second.entities.upper and second.entities.item=="visible" and second.entities.door=="visible",
+        "a second player within the shared time gets the party's sight, read from plain data, not from expired objects")
+    check(first.entities.upper=="enemies" and second.entities.upper=="neutrals","who is an enemy is asked of each asker")
+    -- Whom the game hides stays hidden from both. The harder way there: the first answer is cut at
+    -- 4096 things and never reaches them, so the second asker is the first to need the entity,
+    -- which the shared sight no longer holds.
+    do
+        local seenBy,sights=player.SightEntityViewshed,aggregate.ServerSightAggregatedData.Entities
+        upper.StatusContainer={Statuses={SNEAKING_HANDLE="SNEAKING"}}
+        Server.forgetShared()
+        local one,two=ask(player,65536,1),ask(guest,131072,1)
+        check(not one.entities.upper and not two.entities.upper and two.entities.item=="visible","one who sneaks is left out for every asker")
+        local crowd={}
+        for i=1,4096 do
+            crowd[i]="crowd"..i.."-sight"
+            sights[crowd[i]]={Entity=entity("crowd"..i,{1,0,1},{["ecl::Item"]=true})}
+        end
+        player.SightEntityViewshed=viewshedOf(crowd)
+        Server.forgetShared()
+        one,two=ask(player,65536,1),ask(guest,131072,1)
+        check(one.cut and not two.entities.upper and two.entities.item=="visible","also for the asker after a list that was cut")
+        for i=1,4096 do sights[crowd[i]]=nil; entities["crowd"..i]=nil end
+        player.SightEntityViewshed,upper.StatusContainer=seenBy,nil
+        aggregateReads=1; Server.forgetShared(); ask(player,65536,1); aggregateReads=1
+    end
+    local refused,why=ask(guest,65536,1)
+    check(not refused and why=="not the sender's character","the shared sight still answers only the asker's own character, and says why not")
+    local before=now
+    now=now+Server.SHARE_MS
+    ask(player,65536,2)
+    check(aggregateReads==2,"after the shared time the party's sight is read again")
+    item.ServerItem={Flags="ServerItemFlags(CanUse)"}
+    Server.forgetShared()
+    local mine=ask(player,65536,3)
+    local theirs=ask(guest,131072,3)
+    local again=ask(player,65536,4)
+    check(mine.states.item.reading and theirs.states.item.reading and not again.states.item,
+        "an object's reading goes to each player once, not only to the first who saw it")
+    -- Kept per level: a level left and entered again sends the reading once more, and what was
+    -- shared of a level no asker stands on any more is dropped once it is old.
+    now=now+Server.SHARE_MS
+    player.Level={LevelName="B"}; ask(player,65536,5); player.Level={LevelName="A"}
+    check(not Server.shared.A and Server.shared.B,"an old shared sight of another level is dropped")
+    now=now+Server.SHARE_MS
+    check(ask(player,65536,6).states.item.reading,"a level entered again sends an object's reading again")
+    -- No clock: no sharing, rather than a sight shared for ever.
+    local utils=Ext.Utils
+    Ext.Utils={PrintWarning=function() end}
+    Server.forgetShared(); local reads=aggregateReads
+    ask(player,65536,7); ask(guest,131072,7)
+    check(aggregateReads==reads+2 and next(Server.shared)==nil,"without a clock every question reads the party's sight itself")
+    Ext.Utils=utils
+    item.ServerItem=nil; Server.forgetShared()
+    player.SightEntityViewshed=playerSight; Osi.DB_PartyMembers=nil
+    Osi.IsEnemy=isEnemy; Ext.Entity.GetAllEntitiesWithComponent=getAll; entities.guest=nil; now=before
+end
+-- Every sight question is answered (review of the multiplayer branch, 2026-12-20): a refusal and
+-- a failure go back with the question's sequence and the reason, and no entities.
+do
+    local handler,posted=nil,{}
+    local events,net=Ext.Events,Ext.Net
+    Ext.Events={NetMessage={Subscribe=function(_,fn) handler=fn; return 7 end,Unsubscribe=function() end}}
+    Ext.Net={PostMessageToUser=function(user,channel,body) posted[#posted+1]={user=user,body=body} end}
+    Server.listen()
+    handler({Channel=Server.channel,UserID=131072,Payload={actor="player",sequence=4}})
+    local answer=posted[#posted]
+    check(answer and answer.user==131072 and answer.body.sequence==4 and answer.body.actor=="player"
+        and answer.body.refused=="not the sender's character" and answer.body.entities==nil,
+        "a refused sight question is answered with its sequence and the reason")
+    local snapshotFn=Server.snapshot
+    Server.snapshot=function() error("boom") end
+    local printError=Ext.Utils.PrintError; Ext.Utils.PrintError=function() end
+    handler({Channel=Server.channel,UserID=65536,Payload={actor="player",sequence=5}})
+    check(posted[#posted].body.sequence==5 and posted[#posted].body.refused=="error","a failed answer is still answered")
+    Server.snapshot=snapshotFn; Ext.Utils.PrintError=printError
+    Server.stop(); _G.A11Y_WORLD_SERVER=nil
+    Ext.Events,Ext.Net=events,net
+end
 local Host=module("a11y-world-host"); local h=Host.new(); local actor=h.context()
 do
     local getResource=Ext.StaticData.Get
@@ -208,11 +328,18 @@ popup.props.IsOpen=true
 check(not h.context() and h.reason=="context menu open","open context popup blocks world navigation")
 popup.props.IsOpen=false
 check(not h.surface({0,0,0}),"terrain is unavailable before the game sight snapshot")
+-- Someone in the camera's picture alone is listed, but not kept as seen for good (review of #20).
+local noted={}
+local noteSeen=h.noteSeen
+h.noteSeen=function(list) for id in pairs(list) do noted[id]=true end; return noteSeen(list) end
+h.cameraPeople={scene=h.scene,at=h.time(),ids={onlyPicture="neutrals"}}
 -- The room the party has not uncovered is known on the client alone, which drops whoever stands in it.
 upper.SightHelper={InShroudedRoom=true}
 snapshot.entities.upper="enemies"; snapshot.entities.lootBody=snapshot.entities.lootBody or "corpses"
 check(h.accept(snapshot),"matching sight snapshot accepted")
 check(h.visible.upper==nil and h.visible.lootBody,"someone in a room not yet uncovered is not listed, a body is")
+check(h.visible.onlyPicture=="neutrals" and not noted.onlyPicture and next(noted),"the picture's people are listed, the party's sight alone is remembered")
+h.noteSeen,h.cameraPeople,h.visible.onlyPicture,h.cameraOnly=noteSeen,nil,nil,{}
 upper.SightHelper={InShroudedRoom=false}; h.visible.upper="enemies"
 -- A side is the server's answer: for one the party sees, the last scan's; for anyone else asked
 -- with the next request, and nobody's guess until then.
@@ -595,8 +722,28 @@ do
 end
 local queriedHidden=false; for _,id in ipairs(reads) do if id=="hidden" then queriedHidden=true end end
 check(not queriedHidden,"scanner never resolves a hidden entity")
-check(h.surface({0,0,0}) and not h.surface({0,6,0}),"known-ground lookup distinguishes overlapping subgrids")
-local ground=h.trace({0,0,0},{0,0,5}); check(ground[3]<=2,"trace stops at boundary of seen ground")
+-- One question at a time (multiplayer, 2026-12-19): while an answer is owed the next waits until
+-- the owed one would be given up; an answer, of use or not, lets the next go at the usual pace.
+do
+    local before,sent=now,#requests
+    h.requestedAt=-math.huge; h.context()
+    local asked=requests[#requests]
+    check(#requests==sent+1 and h.awaiting==asked.sequence,"a sight question is owed its answer")
+    now=now+500; h.context()
+    check(#requests==sent+1,"no second question while the first is owed")
+    h.accept(snap(player,65536,asked.sequence))
+    check(h.awaiting==nil,"the answer settles what was owed")
+    h.context()
+    check(#requests==sent+2,"then the next question goes at the usual pace")
+    now=now+900; h.context()
+    check(#requests==sent+3,"an answer never given is given up after 0.8 s, before the sight it would renew runs out")
+    -- A refusal is an answer with nothing new: the next question may go, and the sight held stays.
+    local held,heldAt=h.visible,h.sightAt
+    local owed=requests[#requests]
+    check(h.accept({actor=owed.actor,sequence=owed.sequence,refused="no sight"})==false and h.awaiting==nil
+        and h.visible==held and h.sightAt==heldAt,"a refused answer settles what was owed and keeps the sight held")
+    now=before
+end
 do
     local sent=#requests
     h.storyWanted=true; h.storyRequestedAt=nil; h.requestedAt=-math.huge; h.context()
@@ -604,11 +751,11 @@ do
     check(#requests==sent+1 and request.story==true,"the helper's story request rides on the sight request")
     h.requestedAt=-math.huge; h.context()
     check(requests[#requests].story==nil,"the story list is asked for at most every 3 s")
-    local reply=Server.snapshot(player,65536,request.sequence,true)
+    local reply=snap(player,65536,request.sequence,true)
     check(reply and type(reply.storyItems)=="table","the server answers a story request with the level's list")
     local unlocked=Osi.QuestUpdateIsUnlocked
     Osi.QuestUpdateIsUnlocked=function(_,q,s) return (q=="RES" and s=="FoundRune") and 1 or 0 end
-    local steps=Server.snapshot(player,65536,request.sequence,false,{{id="RES",steps={"FindCaptive","FoundRune"}}})
+    local steps=snap(player,65536,request.sequence,false,{{id="RES",steps={"FindCaptive","FoundRune"}}})
     check(steps and #steps.questSteps==1 and steps.questSteps[1]=="RES/FoundRune","the server answers which asked steps are reached")
     Osi.QuestUpdateIsUnlocked=unlocked
     reply.storyItems={{id="rune",position={1,0,1}}}
@@ -630,9 +777,10 @@ do
     _G.WorldUI=savedUI
     check(Server.combatMove==nil and Server.combatUse==nil,"the server has no fight move and no cast")
     -- The walk leg below is walked by the story's own command out of a fight.
-    local moved
+    local moved,purged
     Osi.GetPosition=function() return 0,0,0 end
-    Osi.CharacterMoveToPosition=function(id,x,y,z,kind) moved={id=id,x=x,z=z,kind=kind} end
+    Osi.PurgeOsirisQueue=function(id) purged=id end
+    Osi.CharacterMoveToPosition=function(id,x,y,z,kind,event,move) moved={id=id,x=x,z=z,kind=kind,event=event,move=move,purged=purged} end
     player.TurnBased={IsActiveCombatTurn=false}
     -- A walk leg out of a fight (live 2026-11-30: the controller refused every point): only a
     -- short complete route the server finds again itself, and a stop by PurgeOsirisQueue.
@@ -652,9 +800,39 @@ do
     path.Nodes={{Position={0,0,30}},{Position={0,0,0}},{Position={0,0,30}},{Position={0,0,2}}}
     check(not Server.walkMove(player,65536,{0,0,2}) and not moved,"no walk leg longer than 45 m of walking")
     path.Nodes=nodes
-    check(Server.walkMove(player,65536,{0,0,2}) and moved and moved.z==2 and moved.kind=="Run","a short checked leg is walked")
-    local purged
-    Osi.PurgeOsirisQueue=function(id) purged=id end
+    check(purged==nil,"a refused leg leaves the walk under way alone")
+    check(Server.walkMove(player,65536,{0,0,2},11) and moved and moved.z==2 and moved.kind=="Run","a short checked leg is walked")
+    check(moved.purged=="player" and moved.event=="A11yGuideMove11" and moved.move==11,"in place of the one before, under its own name and number")
+    -- The end of a leg, from the story's events: EntityEvent(object, event), CharacterMoveToCancelled
+    -- (character, id). The character comes as name and uuid in one, as the Osiris log writes it.
+    do
+        local sent={}
+        local post=Ext.Net.PostMessageToUser
+        Ext.Net.PostMessageToUser=function(user,_,text) local m=Ext.Json.Parse(text); m.user=user; sent[#sent+1]=m end
+        local id="2032b5e9-0000-4000-8000-000000000001"
+        local named="Elves_Female_Drow_Seldarine_Player_"..id
+        local uuid=player.Uuid; player.Uuid={EntityUuid=id}
+        Osi.GetPosition=function() return 0,0,-15 end
+        check(Server.walkMove(player,65536,{0,0,2},12),"a leg of the logged character")
+        Server.onEvent(named,"A11yGuideMove11"); Server.onEvent("Someone_"..id:gsub("1$","2"),"A11yGuideMove12"); Server.onEvent(named,"SHA_GolemSummoned")
+        Server.onMoveCancelled(named,10)
+        check(#sent==0,"an older leg's event, another's and the game's own end nothing")
+        Server.onEvent(named,"A11yGuideMove12")
+        check(#sent==1 and sent[1].legEnded and sent[1].number==12 and sent[1].how=="over" and sent[1].position[3]==-15 and sent[1].user==65536,
+            "the leg's event goes to the player who asked, with where the character is")
+        Server.onEvent(named,"A11yGuideMove12"); check(#sent==1,"once")
+        Server.walkMove(player,65536,{0,0,2},13); Server.onMoveCancelled(named,13)
+        check(#sent==2 and sent[2].how=="cancelled" and sent[2].number==13,"a leg taken away says that")
+        h.accept(sent[1]); check(h.legEnded(12) and h.legEnded(12).position[3]==-15 and h.legEnded(13)==nil,"the client keeps the end by its number")
+        -- Answers find their own question.
+        local got={}
+        h.walkMove(actor,{0,0,2},function(ok,number) got[#got+1]={ok,number} end); local first=requests[#requests].number
+        h.walkMove(actor,{0,0,3},function(ok,number) got[#got+1]={ok,number} end); local second=requests[#requests].number
+        h.accept({moveResult=true,ok=false,why="route ends away from the point",number=first}); check(#got==0,"an older request's answer is dropped")
+        h.accept({moveResult=true,ok=true,number=second}); check(#got==1 and got[1][1]==true and got[1][2]==second,"the newest one's is handed on")
+        player.Uuid=uuid; Ext.Net.PostMessageToUser=post; Osi.GetPosition=function() return 0,0,0 end
+        Server.walkMove(player,65536,{0,0,2},14); purged=nil
+    end
     Osi.GetPosition=function() return 0,0,1 end
     player.CombatParticipant={CombatHandle={}}
     for _,fn in ipairs(ticks) do if fn then fn() end end
@@ -662,6 +840,11 @@ do
     player.CombatParticipant=nil; purged=nil; Osi.GetPosition=function() return 0,0,0 end
     check(h.walkStop(actor) and requests[#requests].stop==true,"a stop is sent to the server")
     check(Server.walkStop(player,65536) and purged=="player","the server stops the walk as the game's scripts do")
+    -- One leg per character: in a multiplayer game a stop of one does not end another's.
+    Server.watchLeg("player",{0,0,0},player); Server.watchLeg("guest",{0,0,0},nil)
+    check(Server.walkStop(player,65536) and Server.legs.guest and not Server.legs.player,
+        "stopping one character's leg leaves another character's running")
+    Server.endLeg("guest")
     Osi.PurgeOsirisQueue=nil; Ext.Events=nil
     Osi.GetPosition=nil; Osi.CharacterMoveToPosition=nil; player.TurnBased=nil
 end
@@ -708,6 +891,18 @@ do
 end
 check(not h.accept({actor="other",sequence=1,entities={},tiles={}}),"sight snapshot cannot cross actors")
 check(not h.accept({actor="player",sequence=0,entities={},tiles={}}),"old snapshot cannot overwrite newer sight")
+-- The minigame rides on the snapshot: told, gone with the next one, unknown once none comes.
+do
+    local was,seq,last,at,seen,game=h.actor,h.sequence,h.lastSequence,h.sightAt,h.visible,h.game
+    h.actor={id="player",entity=player}; h.sequence=h.sequence+2
+    for q=h.sequence-1,h.sequence do h.pending[q]={scene=h.scene,at=h.time()} end
+    check(h.accept({actor="player",sequence=h.sequence-1,entities={},tiles={},minigame={id="chickenChase",phase="wait"}})
+        and h.minigame().phase=="wait","the server's minigame is told")
+    local clock=h.time; local now=clock()
+    h.time=function() return now+4 end; check(h.minigame()==nil,"four seconds without a snapshot: not known"); h.time=clock
+    check(h.accept({actor="player",sequence=h.sequence,entities={},tiles={}}) and h.minigame()==false,"a snapshot without one: there is none")
+    h.actor,h.sequence,h.lastSequence,h.sightAt,h.visible,h.game=was,seq,last,at,seen,game
+end
 check(h.path({0,0,0},{0,0,2},player).reached,"complete 3D path accepted")
 check(path.CloseEnoughMin==0 and path.CloseEnoughMax==0.25,
     "coordinate path requests disable the entity interaction stand-off before searching")
@@ -865,6 +1060,29 @@ do
     check(not door.name and not door.seen,"a door the party has not seen is not named")
     h.doorOnWay({0,0,0},{0,0,40},player)
     check(#calls==1,"the door answer is kept while the party stands")
+    -- Two route points 21 m apart (2026-12-20, 718828) with the shut gate between them, and an open
+    -- door nearer the way's first point. A tile is what the fork's SampleTile makes: a plain table with
+    -- the flags' names; a shut door's own tile has DoorItemBlock, an open one's only Door.
+    do
+        local wide,sample=h.path,Ext.Navigation.SampleTile
+        local open={Uuid={EntityUuid="open door"},Transform={Transform={Translate={1,0,0.5}}}}
+        local get=Ext.Entity.GetAllEntitiesWithComponent
+        Ext.Entity.GetAllEntitiesWithComponent=function(name) return name=="IsDoor" and {open,far,gate} or {} end
+        h.path=function() return {reached=true,cost=21,nodes={{0,0,1},{0,0,22}},destination={0,0,22}} end
+        local shut=true
+        Ext.Navigation.SampleTile=function(p)
+            local z=p[3]
+            return {Flags=z<1 and {"Door"} or shut and math.abs(z-10)<0.5 and {"Door","DoorItemBlock"} or {},MaxHeight=0,MinHeight=0}
+        end
+        h.doorCells=nil; h.doorRoutes={}
+        local between=h.doorOnWay({0,0,0},{0,0,22},player)
+        check(between and between.id=="gate" and math.abs(between.along-10)<=0.5,
+            "a shut door between two far points is found, and the open one beside the way is not it: "..tostring(between and between.id))
+        shut=false; h.doorRoutes={}; between=h.doorOnWay({0,0,0},{0,0,22},player)
+        check(between and between.id=="open door","with no tile marked shut, the first door near a point of the route, as before")
+        Ext.Navigation.SampleTile,Ext.Entity.GetAllEntitiesWithComponent,h.path=sample,get,wide
+        h.doorCells=nil
+    end
     h.doorRoutes={}; h.visible.gate="visible"; h.states.gate={locked=true}
     door=h.doorOnWay({0,0,0},{0,0,40},player)
     check(door.name=="gate" and door.locked,"a door in sight is named, and said locked when it is")
@@ -915,6 +1133,39 @@ do
     _G.WorldJumps=jumps
 end
 
+-- A walk's searches are spread over the frames (live 2026-12-26: a target with no way there held
+-- the game 0.6 to 1.2 s): each frame ends once its searches took 20 ms, none is cut, and the
+-- searches' own limits do not count the pauses.
+do
+    local find,begin,micro,before=Ext.Level.FindPath,Ext.Level.BeginPathfindingImmediate,Ext.Utils.MicrosecTime,now
+    local searches,cost=0,80
+    Ext.Utils.MicrosecTime=nil
+    Ext.Level.FindPath=function() searches=searches+1; now=now+cost; return false end
+    path.ErrorCause=1
+    local route
+    local function search() route=h.reach({0,0,0},{0,0,40},player) end
+    local step=h.inSteps(search)
+    local frames,most,ended=0,0
+    repeat local had=searches; ended=step(); frames=frames+1; most=math.max(most,searches-had); now=now+16 until ended
+    check(route and not route.reached and searches==3 and most==1 and frames==3,
+        "a target with no way there is one search a frame: "..searches.." in "..frames)
+    searches=0; step=h.inSteps(search); step()
+    check(step(true) and searches==3,"run to its end, the rest is searched at once")
+    searches=0; search(); check(searches==3,"outside of it nothing pauses")
+    Ext.Level.FindPath=function() searches=searches+1; now=now+cost; return true end
+    path.ErrorCause=0; searches=0
+    step=h.inSteps(function() route=h.reach({0,0,0},{0,0,2},player) end)
+    check(step() and route.reached and searches==1,"a way found at once is never put off")
+    local began=h.searchTime()
+    step=h.inSteps(function() h.path({0,0,0},{0,0,2},player); h.path({0,0,0},{0,0,2},player) end)
+    step(); now=now+5000; step()
+    check(math.abs(h.searchTime()-began-0.16)<0.001,"the pause does not count for the searches' limits: "..h.searchTime()-began)
+    step=h.inSteps(function() error("search fault") end)
+    local ok,err=pcall(step)
+    check(not ok and tostring(err):find("search fault",1,true) and h.searching==nil,"a fault is the caller's, as before")
+    Ext.Level.FindPath,Ext.Level.BeginPathfindingImmediate,Ext.Utils.MicrosecTime=find,begin,micro
+    path.ErrorCause=nil; now=before
+end
 -- A jump across a gap (GO Mods' idea): a route can start from another point (the landing), and
 -- the search takes the game's Jump stats and keeps its answer while the party stands.
 do
@@ -976,7 +1227,7 @@ do
     wh.reach=function() calls=calls+1; return {reached=true,cost=5} end
     wh.keptRoute("reach",{0,0,0},{50,0,0},player)
     wh.keptRoute("reach",{0,0,0},{2,0,3},player,lootBody)
-    wh.reachable={far={yes=true,due=math.huge}}; wh.facts.lootBody={}
+    wh.reachable={far={yes=true,at=0}}; wh.facts.lootBody={}
     handlers.Death(lootBody)
     check(wh.facts.lootBody==nil and wh.reachable.far and calls==2,"a death keeps the openings' verdicts")
     wh.keptRoute("reach",{0,0,0},{50,0,0},player); wh.keptRoute("reach",{0,0,0},{2,0,3},player,lootBody)
@@ -1090,6 +1341,108 @@ h.questCache.at=h.time()-3
 local stale={entities={},sightRange=18.5}
 h.addMinimapPeople(stale)
 check(next(stale.entities)==nil and h.traders==nil,"an old reading of the minimap adds no one, and keeps no trader's name")
+-- The people in the camera's picture join the sight answer while the cursor is the camera
+-- (run 3 of the visibility study, 2026-12-20): in the picture and within the camera's reach of
+-- the character, no wall asked; not the party, a body, the nameless, the unseen-by-the-client
+-- or the sneaking. The view here: identity view, projection scaled by a tenth, so the picture
+-- is the box -10..10 in x and y (feet, chest or head), -10..10 in z.
+do
+    local scaled={0.1,0,0,0, 0,0.1,0,0, 0,0,0.1,0, 0,0,0,1}
+    local identity={1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1}
+    local cameraView,query,actorBefore,nameOf=h.cameraView,Ext.Entity.GetAllEntitiesWithComponent,h.actor,_G.Nav.nameOf
+    h.cameraView=function() return {view=identity,projection=scaled,layout="columns"} end
+    local function person(id,p,extra)
+        local e=entity(id,p,{["ecl::Character"]=true}); e.Visual={}
+        for k,v in pairs(extra or {}) do e[k]=v end
+        return e
+    end
+    local shown=person("camIn",{5,0,5})
+    local beyond=person("camOut",{15,0,0})
+    local farAway=person("camFar",{9,0,9}); local farEdge=person("camEdge",{9,9.5,0})
+    local mate=person("camMate",{1,0,1},{ClientCharacter={Flags="Active|IsPlayer"}})
+    local body=person("camBody",{2,0,2},{Death={}})
+    local nameless=person("camNameless",{3,0,3})
+    local undrawn=person("camUndrawn",{4,0,4}); undrawn.Visual=nil
+    local sneaking=person("camSneak",{6,0,6},{StatusContainer={Statuses={[{}]="SNEAKING"}}})
+    local unseen=person("camUnseen",{6,0,5},{Invisibility={}})
+    local shroudedRoom=person("camShrouded",{7,0,5},{SightHelper={InShroudedRoom=true}})
+    _G.Nav.nameOf=function(e) if e==nameless then return nil end return nameOf(e) end
+    Ext.Entity.GetAllEntitiesWithComponent=function(kind)
+        if kind=="ClientCharacter" then return {shown,beyond,farAway,farEdge,mate,body,nameless,undrawn,sneaking,unseen,shroudedRoom} end
+        return query(kind)
+    end
+    h.actor={entity=player,id="player",position={0,0,0}}
+    h.cameraReach=12; h.cameraPeople=nil
+    h.readCameraPeople(h.time())
+    local answer={entities={camEdge="enemies"}}
+    h.addCameraPeople(answer)
+    check(answer.entities.camIn=="neutrals" and not answer.entities.camOut,
+        "a creature in the camera's picture joins the sight answer, one outside the picture does not")
+    check(answer.entities.camEdge=="enemies","what the server sided keeps its side")
+    check(not answer.entities.camMate and not answer.entities.camBody and not answer.entities.camNameless
+        and not answer.entities.camUndrawn and not answer.entities.camSneak
+        and not answer.entities.camUnseen and not answer.entities.camShrouded,
+        "the party, a body, the nameless, one the client draws nothing for and whoever the game hides are not added")
+    h.cameraReach=10; h.cameraPeople=nil
+    h.readCameraPeople(h.time())
+    local near={entities={}}
+    h.addCameraPeople(near)
+    check(near.entities.camIn and not near.entities.camFar,"only within the camera's reach of the character")
+    h.cameraPeople.at=h.time()-3
+    local stale={entities={}}
+    h.addCameraPeople(stale)
+    check(next(stale.entities)==nil,"an old reading of the picture adds no one")
+    h.cameraReach=nil
+    h.readCameraPeople(h.time())
+    local own={entities={}}
+    h.addCameraPeople(own)
+    check(next(own.entities)==nil,"with the game's own camera the picture adds no one")
+    -- The reach is measured across the ground, as the cursor's leash: one 49 m out and 12 m
+    -- below is within 50 (a picture a hundred wide here).
+    local wide={0.01,0,0,0, 0,0.01,0,0, 0,0,0.01,0, 0,0,0,1}
+    h.cameraView=function() return {view=identity,projection=wide,layout="columns"} end
+    local below=person("camBelow",{0,-12,49})
+    Ext.Entity.GetAllEntitiesWithComponent=function(kind)
+        if kind=="ClientCharacter" then return {shown,below} end
+        return query(kind)
+    end
+    -- The tints are read once for the whole picture and handed to the fight's rule; one the
+    -- server sided in its last answer keeps that side without asking the fight again.
+    local worldUI,visibleShown=_G.WorldUI,h.visible.camIn
+    local tints,asked=0,{}
+    _G.WorldUI={combatHost={turnSides=function() tints=tints+1; return {camBelow="Enemy"} end,
+        relation=function(e,sides)
+            asked[#asked+1]=e
+            return sides and sides[e.Uuid.EntityUuid]=="Enemy" and "enemies" or "neutrals"
+        end}}
+    h.visible.camIn="allies"
+    h.cameraReach=50; h.cameraPeople=nil
+    h.readCameraPeople(h.time())
+    local low={entities={}}
+    h.addCameraPeople(low)
+    check(low.entities.camBelow=="enemies","one 49 m out and 12 m below is in the camera's reach of 50, sided by the fight: "..tostring(low.entities.camBelow))
+    check(tints==1 and #asked==1 and asked[1]==below,
+        "the turn order is read once a picture and the fight asked only for one the server has not sided: "..tints.." "..#asked)
+    check(low.entities.camIn=="allies","one the server sided keeps the side of its last answer")
+    -- One in the answer by the picture alone has no side to keep: neutral at first, an enemy as
+    -- soon as the turn order says so (review of #20, 2026-12-22).
+    local visibleAll=h.visible
+    local side="Neutral"
+    _G.WorldUI.combatHost.turnSides=function() return {camBelow=side} end
+    local function scan()
+        h.cameraPeople=nil; h.readCameraPeople(h.time())
+        local s={entities={}}; h.visible=s.entities; h.addCameraPeople(s); return s.entities.camBelow
+    end
+    check(scan()=="neutrals" and h.cameraOnly.camBelow,"first seen by the camera, neutral")
+    side="Enemy"
+    check(scan()=="enemies","a fight begun makes them the enemy at the next reading")
+    h.visible=visibleAll; h.cameraOnly={}
+    _G.WorldUI,h.visible.camIn=worldUI,visibleShown
+    entities.camBelow=nil
+    for _,e in ipairs({shown,beyond,farAway,farEdge,mate,body,nameless,undrawn,sneaking,unseen,shroudedRoom}) do entities[e.Uuid.EntityUuid]=nil end
+    h.cameraView,h.actor,_G.Nav.nameOf=cameraView,actorBefore,nameOf
+    Ext.Entity.GetAllEntitiesWithComponent=query
+end
 -- The party on the controlled character's level, wherever it stands (U): not a companion in
 -- camp, nor a dead one; a member at 0 is marked downed.
 do
@@ -1160,13 +1513,12 @@ do
     -- Seen by the party at some time: the thrall's body, the book, the loose item (no-spoilers
     -- rule, 2026-11-30: the helper names only what was seen).
     h.noteSeen({thrall="corpses",book="visible",loose="visible"})
-    check(h.seen("thrall") and h.seenStore.file=="A11y/seen-hero.json" and h.seenStore.dirty,
-        "what the party sees is remembered in one file per playthrough, named by the avatar")
-    -- Another hero (a new game): another list, so the first game's names are not given.
-    local keepStore=h.seenStore
-    avatars={{Uuid={EntityUuid="otherhero"}}}; h.seenStore.scene=nil
-    check(not h.seen("thrall") and h.seenStore.file=="A11y/seen-otherhero.json", "a new hero starts an empty seen list")
-    avatars={{Uuid={EntityUuid="hero"}}}; h.seenStore=keepStore
+    check(h.seen("thrall") and savedLater({"seen","thrall"}),"what the party sees is remembered, and goes to the save")
+    -- Another save (another game, or an earlier one): its own memory, so this one's names are not given.
+    local keepData=_G.Knowledge.data
+    _G.Knowledge.data={}
+    check(not h.seen("thrall"),"another save starts with its own seen list")
+    _G.Knowledge.data=keepData
     local guide=questRows({questHelp="guide"})
     check(h.storyWanted==true,"guide asks the server for the level's story items")
     local function ids(r) local s={} for _,t in ipairs(r.targets) do s[t.id]=t end return s end
@@ -1221,10 +1573,10 @@ do
     local loose=guide["questrow/story"]
     check(loose and loose.storyRow and #loose.targets==1 and loose.targets[1].id=="story/loose",
         "story items no open quest names have a row of their own, only the ones lying where they were seen")
-    local seen=h.seenStore.rows; h.seenStore.rows={}
+    local seen=_G.Knowledge.data.seen; _G.Knowledge.data.seen={}
     local unseenBody=ids(questRows({questHelp="guide"})["questrow/hrescue"])["trigger/rune"]
     check(unseenBody and unseenBody.name=="body","a body not seen yet is not named")
-    h.seenStore.rows=seen
+    _G.Knowledge.data.seen=seen
     local fogAt=h.fogAt; h.fogAt=function(p) return p[1]<15 end
     check(not ids(questRows({questHelp="guide"})["questrow/hrescue"])["trigger/rune"],"guide leaves out targets on unexplored ground")
     check(ids(questRows({questHelp="lead"})["questrow/hrescue"])["trigger/rune"],"the guide level lists them anywhere on the level")
@@ -1233,7 +1585,7 @@ do
     check(#hints["questrow/hrescue"].targets==0 and not hints["questrow/story"] and h.storyWanted==false,
         "hints keep the map's markers only and stop asking the server")
     h.setFollowed("RES",true)
-    check(questRows()["questrow/hrescue"].followed and reports["A11y/quest-follow.json"],"a followed quest is marked and saved")
+    check(questRows()["questrow/hrescue"].followed and savedLater({"follow","RES"}),"a followed quest is marked and saved")
     h.setFollowed("RES",false)
     check(not questRows()["questrow/hrescue"].followed,"and can be unfollowed")
     check(not questRows({questHelp="lead",range=5})["questrow/story"],"loose story items stay within the scanner range")
@@ -1317,6 +1669,36 @@ do
     row=nil; for _,entry in ipairs(h.scan({0,0,0},10,actor,options)) do if entry.id=="chest" then row=entry end end
     check(row and row.remembered,"lying where it was again (an older save loaded), it is listed as seen earlier again")
 end
+-- The server knows of what is gone where the client was not told (2026-12-27: the owlbear cub, off
+-- stage on its way to the camp, still stood on the client).
+do
+    local Server=module("a11y-world-server")
+    local cub=entity("cub",{0,0,5},{["ecl::Character"]=true})
+    h.forgetGone(); h.visible.cub="neutrals"; h.scan({0,0,0},10,actor,options); h.visible.cub=nil
+    local function find(id) for _,entry in ipairs(h.scan({0,0,0},10,actor,options)) do if entry.id==id then return entry end end end
+    local function asks(id) for _,asked in ipairs(h.takeGoneAsk() or {}) do if asked==id then return true end end return false end
+    check(find("cub") and find("cub").remembered,"unanswered, a remembered person stays listed")
+    check(asks("cub") and not asks("cub"),"the server is asked about them once")
+    find("cub"); check(not asks("cub"),"and not again at the next scan")
+    h.gone=Server.gone({"cub","chest"})
+    check(find("cub") and find("chest"),"still in the world: both stay")
+    cub.OffStage={}; local answer=Server.gone({"cub","chest"}); cub.OffStage=nil
+    check(answer.cub==true and answer.chest==false,"off stage on the server is gone, the chest is not")
+    h.gone=answer
+    check(find("cub")==nil and find("chest"),"the one gone is not listed, though the client holds it; the other is")
+    local clock,sightAt=h.time,h.sightAt; local later=clock()+6; h.time=function() return later end; h.sightAt=later
+    find("cub"); check(asks("cub"),"asked again after a while"); h.time,h.sightAt=clock,sightAt
+    h.gone=Server.gone({"cub"}); check(find("cub"),"back in the world, they are seen earlier again")
+    h.gone={cub=true}; h.visible.cub="neutrals"; check(find("cub") and not find("cub").remembered,"in sight they are listed whatever was answered")
+    h.visible.cub=nil; check(find("cub"),"and an old answer does not hide them afterwards")
+    cub.InventoryMember={Inventory={}}; check(Server.gone({"cub"}).cub,"in an inventory is gone"); cub.InventoryMember=nil
+    entities.cub=nil
+    local osi=Osi; Osi={}
+    Osi.Exists=function() return 0 end; check(Server.gone({"cub"}).cub==true,"what does not exist is gone")
+    Osi.Exists=function() return 1 end; check(Server.gone({"cub"}).cub==false,"what exists but cannot be read is not")
+    Osi.Exists=function() error("no story") end; check(Server.gone({"cub"}).cub==false,"nor when nobody can say")
+    Osi=osi; h.forgetGone()
+end
 -- A trader the minimap marks keeps the scan's range like anyone (2026-12-20: one 300 m off among
 -- the neutrals nearby was wrong); within it, one the client holds nameless is named by his mark.
 do
@@ -1386,6 +1768,33 @@ do
     for _,entry in ipairs(h.scan({0,0,0},10,actor,options)) do if entry.id=="friend" then kept=true end end
     check(not kept,"a party member out of sight is not remembered")
     entities.friend=nil
+    -- With the camera's reach, what is kept is measured from the character, not the cursor.
+    local far=entity("faraway",{0,0,30},{["ecl::Character"]=true})
+    h.visible.faraway="enemies"
+    local seen=false
+    for _,entry in ipairs(h.scan({0,0,60},10,actor,options,50)) do if entry.id=="faraway" then seen=true end end
+    check(seen,"within the camera's reach of the character it is listed wherever the cursor is")
+    seen=false
+    for _,entry in ipairs(h.scan({0,0,60},10,actor,options)) do if entry.id=="faraway" then seen=true end end
+    check(not seen,"without the reach the scanner range around the cursor still decides")
+    h.visible.faraway=nil; entities.faraway=nil
+    -- The reach is across the ground, as the cursor's leash: a chest 49 m out and 12 m below,
+    -- where the cursor goes, is listed in sight and remembered; without the reach the range
+    -- is measured as before.
+    local low=entity("lowChest",{0,-12,49},{["ecl::Item"]=true,InventoryOwner=true})
+    local function lowListed(reach)
+        for _,entry in ipairs(h.scan({0,0,0},50,actor,options,reach)) do if entry.id=="lowChest" then return entry end end
+    end
+    h.visible.lowChest="visible"
+    check(lowListed(50),"a chest 49 m out and 12 m below is within the camera's reach of 50")
+    check(lowListed()==nil,"without the reach a range of 50 still measures the height")
+    h.visible.lowChest=nil
+    local remembered=lowListed(50)
+    check(remembered and remembered.remembered,"and remembered within that reach once out of sight")
+    entities.lowChest=nil
+    -- An object the client does not hold stays seen earlier, as before.
+    remembered=lowListed(50)
+    check(remembered and remembered.remembered,"a remembered object the client does not hold is still listed")
 end
 -- A body is remembered as a body. One that lives again (a save loaded from before
 -- the fight, 2026-12-05: five bandits remembered as bodies were listed with their live place and
@@ -1434,8 +1843,8 @@ do
         regionOf=function(p) return p[1]<50 and 2 or 1 end,
         levelIndex=function() return {door={x=1,y=0,z=0},hatch={x=5,y=0,z=5}} end},{__index=nav})
     h.noteJump({100,0,101},{0,0,1})
-    local saved=reports["A11y/way-back-hero.json"]
-    check(saved and saved.A and saved.A["2"] and saved.A["2"].row==2,"the way back is saved per playthrough, for the island arrived on")
+    local saved=_G.Knowledge.get("wayBack")
+    check(savedLater({"wayBack","A","2"}) and saved.A and saved.A["2"] and saved.A["2"].row==2,"the way back is saved in the save, for the island arrived on")
     local function wayBackRow()
         local back,hatch
         for _,entry in ipairs(h.scan({40,0,40},10,actor,{})) do
@@ -1451,53 +1860,17 @@ do
     -- the cave keeps its own (2026-12-13: one per level, and a save loaded in the cave had none).
     h.noteJump({1,0,1},{100,0,99})
     check(saved.A["1"] and saved.A["1"].row==1 and saved.A["2"].row==2,"leaving the cave leaves the cave's way back alone")
-    local load=Ext.IO.LoadFile
-    Ext.IO.LoadFile=function(name) if name:find("way-back",1,true) then return reports[name] end return load(name) end
-    h.wayBackStore=nil
     check(wayBackRow(),"a save loaded in the cave lists its way back")
-    -- Another hero (a new game) has none of the first one's.
-    avatars={{Uuid={EntityUuid="otherhero"}}}; h.wayBackStore.scene=nil
-    check(not wayBackRow(),"another playthrough has no way back of the first one's")
-    -- The old shared file (one door per level, with its island) is taken over once by the next
-    -- playthrough file written, and emptied; a door the file already has wins.
-    reports["A11y/way-back.json"]={A={row=2,region=2,source={1,0,0}},B={row=7}}
-    avatars={{Uuid={EntityUuid="thirdhero"}}}; h.wayBackStore.scene=nil
-    check(wayBackRow(),"an old way back is taken over into the playthrough")
-    local third=reports["A11y/way-back-thirdhero.json"]
-    check(third and third.A["2"].row==2 and not third.B and reports["A11y/way-back.json"]=="{}",
-        "it is saved at once, a row without its island is left, and the old file is emptied")
-    -- The old file is emptied only after the new one is written, and kept when that fails.
-    local order,save={},Ext.IO.SaveFile
-    Ext.IO.SaveFile=function(name,data) order[#order+1]=name; return false end
-    reports["A11y/way-back.json"]={C={row=2,region=2,source={1,0,0}}}
-    avatars={{Uuid={EntityUuid="fifthhero"}}}; h.wayBackStore.scene=nil
-    wayBackRow()
-    check(#order==1 and order[1]=="A11y/way-back-fifthhero.json" and type(reports["A11y/way-back.json"])=="table",
-        "the old file is kept when the playthrough file could not be written: "..table.concat(order,","))
-    Ext.IO.SaveFile=function(name,data) order[#order+1]=name; return save(name,data) end
-    order={}; avatars={{Uuid={EntityUuid="sixthhero"}}}; h.wayBackStore.scene=nil
-    wayBackRow()
-    check(order[1]=="A11y/way-back-sixthhero.json" and order[2]=="A11y/way-back.json" and reports["A11y/way-back.json"]=="{}",
-        "the playthrough file is written before the old one is emptied: "..table.concat(order,","))
-    Ext.IO.SaveFile=save
-    reports["A11y/way-back.json"]="{}"
-    -- Noted before the avatar is known: kept in memory, and written as soon as it is.
-    avatars={}; h.wayBackStore=nil
-    h.noteJump({100,0,101},{0,0,1})
-    check(not reports["A11y/way-back-.json"],"no file without an avatar")
-    avatars={{Uuid={EntityUuid="fourthhero"}}}; h.wayBackStore.scene=nil
-    wayBackRow()
-    local fourth=reports["A11y/way-back-fourthhero.json"]
-    check(fourth and fourth.A and fourth.A["2"] and fourth.A["2"].row==2,"a way back noted before the avatar is saved once it is known")
+    -- Another save (another game, or one from before the cave) has none of this one's.
+    local keepData=_G.Knowledge.data; _G.Knowledge.data={}
+    check(not wayBackRow(),"another save has no way back of this one's")
+    _G.Knowledge.data=keepData
     -- An arrival on no known island keeps none.
     local regionless=_G.Nav
     _G.Nav=setmetatable({portalTables=function() return {{100,0,100,0,0,0,1,nil},{1,0,0,100,0,100,nil,1}} end},{__index=regionless})
-    local before=fourth.A["nil"]
     h.noteJump({100,0,101},{0,0,1})
-    check(before==nil and fourth.A["nil"]==nil,"an arrival on no island keeps no way back")
+    check(saved.A["nil"]==nil,"an arrival on no island keeps no way back")
     _G.Nav=regionless
-    avatars={{Uuid={EntityUuid="hero"}}}; h.wayBackStore=nil
-    Ext.IO.LoadFile=load
     _G.Nav=nav
 end
 entities.chest=nil
@@ -1513,7 +1886,20 @@ check(gone,"an object picked up is forgotten")
 chest._components["eoc::inventory::MemberComponent"]=nil; chest.InventoryMember=nil; h.visible.chest=wasVisible
 -- The player's own marks, per level, saved at once.
 local mark=h.addMark({1,0,1},"chest")
-check(mark.name=="Mark 1, chest" and reports["A11y/marks-A.json"],"a mark is numbered, named and saved for the level")
+check(mark.name=="Mark 1, chest" and savedLater({"marks","A","rows",mark.id}),"a mark is numbered, named and saved for the level")
+-- Filed under its own id, never the level's whole list (review of the multiplayer branch,
+-- 2026-12-20): a mark set before the save's store came replaced the save's marks, numbered 1.
+check(not savedLater({"marks","A"}),"a mark never files the level's whole list")
+do
+    -- The save's store arrives with a mark 1 already in it, after this player set one.
+    local saved={id="mark/1",name="Mark 1, door",position={5,0,5}}
+    _G.Knowledge.onMessage({cmd="piece",path={"marks","A","rows"},values={["mark/1"]=saved}})
+    check(#h.marks()==2 and h.marks()[1].id~=h.marks()[2].id,"a mark set before the store came keeps beside the save's own")
+    local second=h.addMark({2,0,2})
+    check(second.name=="Mark 2" and second.id~=mark.id and second.id~="mark/1","the next mark is numbered after the highest held, under a new id")
+    check(h.removeMark("mark/1") and savedLater({"marks","A","rows","mark/1"}) and #h.marks()==2,"a save's mark is removed by its own key")
+    check(h.removeMark(second.id) and #h.marks()==1,"and a new one by its id")
+end
 local markRow
 for _,entry in ipairs(h.scan({0,0,0},10,actor,options)) do if entry.mark then markRow=entry end end
 check(markRow and markRow.kind=="marks" and markRow.id==mark.id and h.resolve(mark.id,actor)==markRow,
@@ -1531,6 +1917,16 @@ path.DestinationReached=true
 local logged={}
 _G.Log={channel=function(name,options) return {record=function(kind,data) logged[#logged+1]={channel=name,console=options.console,kind=kind,data=data} end} end}
 check(h.act(actor,{0,0,2},item,false) and #actions==1,"action uses native controller adapter")
+do
+    local before=#actions
+    h.reachable={far={yes=true,at=0}}
+    check(h.act(actor,{0,0,2},nil,true) and h.reachable.far,"a walk alone keeps which openings the party can reach")
+    check(h.act(actor,{0,0,2},item,false) and h.reachable.far and h.reachDue,"a use, which may open a way, asks again")
+    now=now+5000; h.checkReach(); check(h.reachable.far,"but not while the character is still on its way there")
+    now=now+1000; h.checkReach(); check(not h.reachable.far and not h.reachDue,"once it had the time to get there and the door to open")
+    now=now-6000
+    while #actions>before do table.remove(actions) end
+end
 local actionReport=h.diagnostics[#h.diagnostics]
 check(actionReport.kind=="controller-action" and actionReport.data.accepted and actionReport.data.target=="item"
     and logged[#logged] and logged[#logged].channel=="world-nav" and logged[#logged].kind=="controller-action"
@@ -1742,7 +2138,7 @@ keyboard=true; player.Level.LevelName="B"; h.context(); check(not h.surface({0,0
 check(not h.accept(snapshot),"delayed reply cannot cross a scene even for the same actor")
 check(h.status().audio.running==true,"native audio status is exposed for diagnosis")
 local fallback=Host.new(); fallback.context()
-local fresh=Server.snapshot(player,65536,1); fresh.tiles={}; fresh.terrainAvailable=false
+local fresh=snap(player,65536,1)
 check(not fallback.surface({0,0,0}),"physics fallback does not probe ground before a fresh sight reply")
 check(fallback.accept(fresh),"fresh entity sight can authorize bounded physics terrain without ground viewshed")
 local priorRays=rayCalls
@@ -1828,9 +2224,22 @@ do
     seen,fogged=fogHost.surface({5,0,1})
     check(seen and fogged==true,"fogged walkable ground is browsable and reported as fog")
     check(fogHost.fogAt({5,0,1})==false and fogHost.fogAt({1,0,1})==true,"fog lookup follows the shroud cells")
+    -- Fog that only fades keeps the map; one cell explored is a new one, at the next read.
+    do
+        local savedCells,savedNow=cells,now
+        local first=fogHost.shroud()
+        cells=string.char(200,90); now=now+11000
+        check(fogHost.shroud()==first,"fog that fades without uncovering a cell is the same map")
+        cells=string.char(200,128); now=now+11000
+        local second=fogHost.shroud()
+        check(second~=first and second.Cells==cells and fogHost.fogAt({5,0,1})==true,"a single cell uncovered is a new map at once")
+        cells=string.char(200,127); now=now+11000
+        check(fogHost.shroud()~=second and fogHost.fogAt({5,0,1})==false,"and so is one covered again")
+        cells,now=savedCells,savedNow; fogHost.shroudCache=nil
+    end
     -- Whether the party reaches an opening is asked once and kept while new fog is cleared
     -- (2026-12-07: asking every opening again was 67 to 250 ms a time).
-    local asked=0
+    local asked,startOfFog=0,now
     fogHost.reaches=function() asked=asked+1; return true end
     local walker={id="player",entity=player,position={1,0,1}}
     -- The search is background work: it starts in the scan and ends over the frames after it
@@ -1849,9 +2258,39 @@ do
     check(#kept==#first,"while a search runs the scan keeps the last one's openings")
     check(#first>0 and #second>0 and asked==1 and fogHost.frontierCache.kept==1,
         "an opening's way is asked once and kept when the fog changes: "..#first..", "..asked)
-    fogHost.forgetFacts(); cells=string.char(255,0,0,1); now=now+4000
+    -- Every new map here explores or hides a cell: fog that only fades is no new map (sameExplored).
+    cells=string.char(255,0,0,255); now=now+50000
     search()
-    check(asked==2,"a scene change, jump, fight or game event asks again")
+    check(asked==1,"with nothing that opens a way it is not asked again: "..asked)
+    fogHost.actor={combat=true}; cells=string.char(255,0,0,0); now=now+200000
+    search()
+    check(asked==1,"nor for minutes of a fight: "..asked)
+    fogHost.actor=nil; cells=string.char(255,0,0,255); now=now+4000
+    search()
+    check(asked==2,"past its minute it is: "..asked)
+    -- No exploration or game event: a changed route still expires, even when the
+    -- last result was empty. Placing the same openings must not extend their life.
+    local function expire(combat,seconds,reachable)
+        fogHost.actor={combat=combat}
+        local queries=0
+        local old=fogHost.reaches
+        fogHost.reaches=function() queries=queries+1; return reachable end
+        now=now+(seconds-1)*1000
+        local previous=search()
+        check(queries==0 and (#previous>0)~=reachable,"keep the old answer up to its deadline")
+        now=now+1000
+        local refreshed=search()
+        check(queries==1 and (#refreshed>0)==reachable,"refresh on unchanged ground at "..seconds.." seconds")
+        fogHost.reaches=old
+    end
+    expire(false,60,false)
+    expire(true,300,true)
+    fogHost.actor=nil
+    -- Forgotten answers are asked again with nothing newly explored: the way a door opened can
+    -- lead onto ground long known.
+    fogHost.forgetFacts(); now=now+4000
+    search()
+    check(asked==3,"a scene change, jump, fight or game event asks again")
     -- Another character's search is its own: asked for it, and the first one's given back after.
     local mine=fogHost.frontierCache
     local companion={id="gale",entity=player,position={1,0,1}}
@@ -1889,15 +2328,45 @@ do
     local cache=fogHost.frontierCache
     asked=2 -- the count the steps below were written for
     fogHost.reaches=function() asked=asked+1; now=now+5; return true end
-    fogHost.forgetFacts(); cells=string.char(255,1,0,1); now=now+4000
+    fogHost.forgetFacts(); cells=string.char(255,0,0,0); now=now+4000
     fogHost.frontier({1,0,1},math.huge,walker); fogHost.advanceJobs()
     check(asked==3 and fogHost.jobRunning("openings") and next(fogHost.reachable)~=nil,"the route's verdict is written before the frame goes back")
     -- The next frame (the route's 5 ms ran over the 4 ms budget, paid back within a frame).
     fogHost.forgetFacts(); now=now+16; fogHost.advanceJobs()
     check(not fogHost.jobRunning("openings") and next(fogHost.reachable)==nil and fogHost.frontierCache==cache,
         "a clear meanwhile ends the search without its verdicts or its result")
-    now=now-12021
+    -- A jump onto ground with no way back is other ground: its openings are asked anew, with no
+    -- event of the game's for it. A walk is not, nor a jump beside a way round.
+    local back,steps=true,0
+    fogHost.reaches=function(_,point) if point[1]<30 and point[3]==1 and fogHost.stepping then steps=steps+1; return back end return true end
+    fogHost.stepping=true; fogHost.reachable={far={yes=false,at=0}}
+    local jumper={id="player",entity=player,position={1,0,1}}
+    fogHost.checkReach(jumper); now=now+4000; jumper.position={6,0,1}; fogHost.checkReach(jumper)
+    check(steps==1 and fogHost.reachable.far,"after a walk the answers stand")
+    now=now+4000; fogHost.checkReach(jumper)
+    check(steps==1,"a character standing still asks nothing")
+    back=false; jumper.position={12,0,1}; fogHost.checkReach(jumper)
+    check(steps==2 and not fogHost.reachable.far,"after a jump with no way back they are forgotten")
+    now=startOfFog
     Ext.Navigation.GetShroud=nil; _G.WorldFrontier=nil
+end
+-- A large explored area keeps a window of 512 by 512 cells, the most a list holds before Lua doubles it.
+do
+    local savedRooms,savedShroud,savedSample=_G.WorldRooms,Ext.Navigation.GetShroud,Ext.Navigation.SampleSurface
+    local asked
+    _G.WorldRooms={DX={0,0,-1,1,-1,1,-1,1},DZ={-1,1,0,0,-1,-1,1,1},pace=function() end,
+        segment=function(_,_,_,w,d)
+            asked={w,d}
+            local label={}; for i=0,w*d-1 do label[i]=-1 end
+            return {label=label,clear={},stairs={},boundaries={},regions=0}
+        end}
+    local cells=string.rep(string.char(255),100*100)
+    Ext.Navigation.GetShroud=function() return {Scale=0.125,MinX=0,MinZ=0,MaxX=800,MaxZ=800,Width=100,Height=100,Cells=cells} end
+    Ext.Navigation.SampleSurface=function() return nil end
+    local roomHost=module("a11y-world-host").new(); roomHost.context()
+    for _=1,20 do if asked then break end; now=now+1000; roomHost.advanceRooms(); roomHost.advanceJobs() end
+    check(asked and asked[1]==512 and asked[2]==512,"the room window is 512 cells a side: "..tostring(asked and asked[1]))
+    _G.WorldRooms,Ext.Navigation.GetShroud,Ext.Navigation.SampleSurface=savedRooms,savedShroud,savedSample
 end
 -- The change-only wall radar's game side: tile flags and the layer's hazard surfaces become
 -- the radar's grid, and its walk asks the pathfinder from the walk's own point, with a horizon.
@@ -2060,7 +2529,8 @@ do
     _G.WorldUI=_G.WorldUI or {}
     local realCombat=_G.WorldUI.combatHost
     local preview,hovered={canExecute=false,info={"Target point is unreachable"}},nil
-    _G.WorldUI.combatHost={hover=function(e) hovered=e end,preview=function() return preview end,padMode=function() return false end}
+    _G.WorldUI.combatHost={hoverAnswer=function(e,done) hovered=e; Ext.OnNextTick(function() done(preview) end) end,
+        padMode=function() return false end}
     local acted,said,result=0,nil,nil
     ih.act=function() acted=acted+1; return true end
     ih.speak=function(text) said=text end
@@ -2097,6 +2567,42 @@ do
     check(ih.actWatch==nil and said==nil,"a screen opening ends the watch unsaid")
     ih.actChecked(me,{1,0,0},"LEVER",function() end); frames()
     check(ih.actWatch==nil,"an object within reach is not followed")
+    -- What came of a use, by the story's UseFinished(character, item, success): the cage door of
+    -- 2026-12-20 (Osiris line 370889, IsLocked 1), the grove's lift lever of 12-27 (0, not locked: the
+    -- game starts a talk), and a use from the bag nobody ordered here (the toxin of 12-19).
+    do
+        local id,cage="2032b5e9-0000-4000-8000-000000000001","5c819af6-0000-4000-8000-000000000002"
+        local who,door="Elves_Female_Drow_Seldarine_Player_"..id,"S_GOB_SpiderNest_CageDoor_"..cage
+        local get,post,isLocked=Ext.Entity.Get,Ext.Net.PostMessageToUser,Osi.IsLocked
+        local game=assert(loadfile(root.."/tests/game-fixture.lua"))().new()
+        local character=game.struct("esv::Character",{UserID=65537})
+        local steered=game.entity({ServerCharacter=character})
+        Ext.Entity.Get=function(asked) if asked==id then return game.hand(steered) end return get(asked) end
+        local toUser
+        Ext.Net.PostMessageToUser=function(user,_,text) toUser=user; ih.accept(Ext.Json.Parse(text)) end
+        local locked=1; Osi.IsLocked=function(asked) return asked==cage and locked or 0 end
+        local walker={id=id,position={0,0,0}}; ih.actor=walker
+        local thing=game.hand(game.entity({Uuid=game.struct("ls::uuid::Component",{EntityUuid=cage})}))
+        ih.actChecked(walker,{6,0,0},thing,function() end); frames(); said=nil
+        Server.onUseFinished(who,"OBJ_Toxin_"..id,0)
+        check(said==nil and ih.actWatch~=nil,"a use that was not ordered here says and ends nothing")
+        Server.onUseFinished(who,door,0)
+        check(said=="locked" and ih.actWatch==nil and toUser==65537,"a locked thing says so, to whoever steers the character: "..tostring(said))
+        said=nil; Server.onUseFinished(who,door,0); check(said==nil,"once")
+        locked=0; ih.actChecked(walker,{6,0,0},thing,function() end); frames(); Server.onUseFinished(who,door,0)
+        now=now+1600; ih.followAct(false,false); frames()
+        check(said==nil and ih.actWatch==nil,"any other refusal is the game's to say, and nothing is added after it: "..tostring(said))
+        ih.actChecked(walker,{6,0,0},thing,function() end); frames(); Server.onUseFinished(who,door,1)
+        check(said==nil and ih.actWatch==nil,"done ends the watch unsaid")
+        local heard; ih.actChecked(walker,{6,0,0},thing,function() end,function(result) heard=result end); frames()
+        locked=1; Server.onUseFinished(who,door,0); check(heard=="locked" and said==nil,"a caller with its own words gets the result instead")
+        ih.actChecked(walker,{6,0,0},thing,function() end,function(result) heard=result end); frames()
+        Server.onUseFallback(who,door); check(heard=="refused","too big for a passage is a refusal")
+        character.props.UserID=-65536; ih.actChecked(walker,{6,0,0},thing,function() end); frames(); toUser=nil
+        Server.onUseFinished(who,door,0); check(toUser==nil,"a character nobody steers sends nothing")
+        Ext.Entity.Get,Ext.Net.PostMessageToUser,Osi.IsLocked=get,post,isLocked
+        ih.useOrdered,ih.actWatch,said=nil,nil,nil; ih.actor=me
+    end
     -- With no reason from the game, its pathfinder names the cause (a cocoon 2.5 m up, 2026-12-10).
     local upMe={id="me",position={0,0,0},entity="ME"}
     ih.actor=upMe; preview={canExecute=true,info={}}
@@ -2110,6 +2616,12 @@ do
     said=nil; now=now+1600; ih.followAct(false,false); frames()
     check(said=="Nothing happened","with a route and no reason, that nothing happened: "..tostring(said))
     _G.WorldUI.combatHost=realCombat; Ext.OnNextTick=onNext
+    -- The walk is over once the controller runs no task; a controller that cannot be read says nothing.
+    local controller={RunningTask={TaskType="MoveTo"}}
+    local walker={entity={ClientCharacter={InputController=controller}}}
+    check(ih.walkEnded(walker)==false,"a running task is a walk under way")
+    controller.RunningTask=nil
+    check(ih.walkEnded(walker)==true and ih.walkEnded({entity={}})==nil,"none is its end, no controller no answer")
 end
 -- The room map is one layer, sampled at the height it was built at: a character who climbs and
 -- drops between two heights it holds starts no build (2026-12-08, a fight on the spider ledges
@@ -2206,28 +2718,54 @@ do
     check(by.BIG.name=="Localized hbig, unexplored place","with the setting on a place says the game's name: "..tostring(by.BIG.name))
     by=rows(nil,{10,0,10})
     check(not by.BIG and by.POND,"a place stood in is explored, and the place inside it comes up")
-    check(ph.seenStore.places["TST_A/BIG"] and ph.seenStore.places["TST_A/HOME"],"the places stood in are kept with the playthrough")
-    -- The local list uses the cursor, even when the party is somewhere else.
-    _G.Nav=module("a11y-nav")
-    local nearby={}
-    ph.unexploredPlaces(nearby,{position={-50,0,-50}},{},{30,0,50},10)
-    local localRows={}
-    for _,item in ipairs(nearby) do
-        if item.nearbyPlace then localRows[item.nearbyPlace.id]=item end
+    check(_G.Knowledge.get("places")["TST_A/BIG"] and _G.Knowledge.get("places")["TST_A/HOME"],"the places stood in are kept in the save")
+    -- The nearby list only shows visited places on revealed ground. The names
+    -- option belongs to the existing Unexplored list and cannot expand Places.
+    do
+        _G.Nav=module("a11y-nav")
+        local oldFog,oldSurface,oldPath=ph.fogAt,ph.surface,ph.path
+        local function nearby(names,range)
+            local items,result={},{}
+            ph.unexploredPlaces(items,{position={-50,0,-50}},{placeNames=names},{30,0,50},range or 10)
+            for _,item in ipairs(items) do
+                if item.nearbyPlace then result[item.nearbyPlace.id]=item end
+            end
+            return result
+        end
+        ph.fogAt=function() return false end
+        check(not next(nearby(false)) and not next(nearby(true)),"fully fogged places stay hidden with both settings")
+        ph.fogAt=function() return true end
+        local visible=nearby(false)
+        check(visible.BIG.inside and visible.BIG.name=="Localized hbig" and not visible.HOME,
+            "the visited place at the cursor is named, the remote one is out of range")
+        check(not visible.POND and not nearby(true).POND,"an unvisited place stays out with either names setting")
+        rows(nil,{50,0,50})
+        local pond=nearby(false).POND
+        check(pond and pond.position[1]==40 and not nearby(false,9).POND,"the visited edge counts at the range limit")
+        ph.fogAt=function(p) return p[1]<40 end
+        check(not nearby(true).POND,"a visited place cannot reveal an edge under fog")
+        ph.fogAt=function() return nil end
+        check(not next(nearby(false)),"missing shroud data gives no nearby places")
+        ph.surface=function(p) return p end
+        local attempts=0
+        ph.path=function(_,p)
+            attempts=attempts+1
+            return {reached=true,destination=attempts==1 and {39,0,50} or p}
+        end
+        local actor={position={30,0,50}}
+        check(not ph.placeApproach(pond.nearbyPlace,actor) and attempts==0,"no route probes into unknown ground")
+        ph.fogAt=function() return true end
+        local spot,route=ph.placeApproach(pond.nearbyPlace,actor)
+        check(attempts==2 and route and spot[1]>40,"a route ending outside the place is rejected")
+        ph.fogAt=function(p) return p[1]~=51 end
+        ph.path=function() return {reached=true,destination={51,0,50}} end
+        check(not ph.placeApproach(pond.nearbyPlace,actor),"a path snapped to fogged ground is discarded")
+        _G.Knowledge.get("places")["TST_A/POND"]=nil
+        ph.path=function() error("a stale place must not trigger pathfinding") end
+        check(not ph.placeApproach(pond.nearbyPlace,actor),"the current save must still contain the visit")
+        ph.fogAt,ph.surface,ph.path=oldFog,oldSurface,oldPath
+        _G.Nav=nav
     end
-    check(localRows.BIG.inside and localRows.BIG.name=="Localized hbig" and not localRows.HOME,
-        "the visited place containing the cursor is named, the remote one is out of range")
-    check(localRows.POND.name=="Unexplored place" and localRows.POND.position[1]==40,
-        "the nearest edge counts at the range limit, with the unexplored name hidden")
-    ph.surface=function(p) return p end
-    local attempts=0
-    ph.path=function(_,p)
-        attempts=attempts+1
-        return {reached=true,destination=attempts==1 and {39,0,50} or p}
-    end
-    local spot,route=ph.placeApproach(localRows.POND.nearbyPlace,{position={30,0,50}})
-    check(attempts==2 and route and spot[1]>40,"a route ending outside the place is rejected")
-    _G.Nav=nav
     -- Another island: the row stands at the first door on the way, said by what stands there
     -- once the party has seen it.
     local routed=true
@@ -2240,7 +2778,7 @@ do
     by=rows(nil,{10,0,10})
     check(by.door and by.door.entrance and by.door.position[1]==30 and by.door.leads=="entrance",
         "a place on another island is led to its door: "..tostring(by.door and by.door.leads))
-    ph.seenStore.rows.hatch=true
+    _G.Knowledge.get("seen").hatch=true
     by=rows(nil,{10,0,10})
     check(by.door.leads=="entrance: hatch","a door the party has seen is named by what it is: "..tostring(by.door.leads))
     ph.placeVia={}; routed=false
@@ -2248,7 +2786,7 @@ do
     check(by.CAVE and not by.CAVE.entrance and by.CAVE.leads=="no known way in",
         "with no door known the place is still listed, and says so")
     -- Explored on the game's map counts only on an island the party has stood on.
-    ph.seenStore.places={}; ph.fogAt=function() return true end
+    _G.Knowledge.data.places={}; ph.fogAt=function() return true end
     for _,g in ipairs(ph.placeGroupsOf("TST_A")) do g.fog=nil end
     by=rows(nil,{-50,0,-50})
     check(not by.BIG and not by.POND and by.CAVE,"a place explored on the map is not listed, unless it lies on an island never stood on")
@@ -2388,5 +2926,142 @@ do
     check(not ok and fits==nil,"a condition the mod cannot read keeps the passage out of a plain walk")
     entities.crevice,entities.burrow,entities.plainHatch,entities.disabledHatch,entities.oddCrevice=nil,nil,nil,nil,nil
     Ext.StaticData.Get=get
+end
+-- The game's edge panning is held off in memory, and only a player who had it on gets it back.
+do
+    local switches={DisableEdgePanning=false}
+    local utils=Ext.Utils
+    Ext.Utils=setmetatable({GetGlobalSwitches=function() return switches end},{__index=utils})
+    local e=Host.new()
+    e.holdEdgePan(false); check(switches.DisableEdgePanning==false,"nothing held, nothing written")
+    e.holdEdgePan(true); check(switches.DisableEdgePanning==true,"held off with the camera")
+    e.holdEdgePan(false); check(switches.DisableEdgePanning==false,"the player's own on is given back")
+    switches.DisableEdgePanning=true
+    e.holdEdgePan(true); e.holdEdgePan(false); check(switches.DisableEdgePanning==true,"a player's own off stays off")
+    Ext.Utils=utils
+end
+
+-- The journal's map for the map cursor (h.mapScan, 2026-12-20): every marker the map draws as an
+-- item of the scanner, in the map's own words; a quest's markers one row with its targets.
+do
+    local foe=entity("cccccccc-0000-0000-0000-000000000001",{5,0,5},{["ecl::Character"]=true})
+    h.mapNode=uiObject({DataContext=uiObject({CurrentPlayer=uiObject({WorldMap=uiObject({Markers={
+        uiObject({Type="Waypoint",WorldPos={100,50},Height=3,Name="hcliffs",GameObject=uiObject({})}),
+        uiObject({Type="Trader",WorldPos={40,10},Height=1,Name="hgrat",GameObject=uiObject({})}),
+        uiObject({Type="CharacterEnemy",WorldPos={5,5},Height=0,GameObject=uiObject({EntityUUID="cccccccc-0000-0000-0000-000000000001",WantsToTalk=true})}),
+        uiObject({Type="Custom",WorldPos={7,8},Height=0,Name="hnote",GameObject=uiObject({})}),
+        uiObject({Type="QuestMarker",WorldPos={1,2},Height=0,Name="hhelm",JournalItemView=uiObject({Quest=uiObject({Title="hquest"})})}),
+        uiObject({Type="QuestMarker",WorldPos={3,4},Height=0,Name="hpod",JournalItemView=uiObject({Quest=uiObject({Title="hquest"})})}),
+        uiObject({Type="LocationMarker",WorldPos={9,9},Height=0,Name="hgrove",GameObject=uiObject({})}),
+        uiObject({Type="Portal",WorldPos={12,0},Height=0,Name="hcave",GameObject=uiObject({})})}})})})})
+    -- Found shrines come from the game's record, not the markers: one beside the waypoint marker
+    -- is the same shrine, one elsewhere is added, one not found is not.
+    local placeTables,unlockedBefore,wpName=_G.Nav.placeTables,_G.Nav.wpUnlocked,_G.Nav.wpName
+    _G.Nav.placeTables=function() return {},{{"WAYP_A","ha",nil,101,3,51},{"WAYP_B","hb",nil,-40,0,-40},{"WAYP_C","hc",nil,0,0,-90}},"L" end
+    _G.Nav.wpUnlocked={WAYP_A=true,WAYP_B=true}
+    _G.Nav.wpName=function(w) return "Shrine "..w[1] end
+    local list=h.mapScan({0,0,0},{position={0,0,0}},{marks=false})
+    local logged
+    for i=#h.diagnostics,1,-1 do if h.diagnostics[i].kind=="map-markers" then logged=h.diagnostics[i].data; break end end
+    -- A person moving on the map is no new make-up: nothing more is logged.
+    local before=#h.diagnostics
+    h.mapScan({0,0,0},{position={0,0,0}},{marks=false})
+    local again=0
+    for i=before+1,#h.diagnostics do if h.diagnostics[i].kind=="map-markers" then again=again+1 end end
+    -- On the pad the waypoints are the game's list's and its A's: neither marker nor record lists one.
+    local padList=h.mapScan({0,0,0},{position={0,0,0},keyboard=false},{marks=false})
+    _G.Nav.placeTables,_G.Nav.wpUnlocked,_G.Nav.wpName=placeTables,unlockedBefore,wpName
+    local padWaypoints=0
+    for _,item in ipairs(padList) do if item.waypoint then padWaypoints=padWaypoints+1 end end
+    check(#padList==6 and padWaypoints==0,"the pad's map cursor lists no waypoint, the rest as on the keyboard: "..#padList)
+    local by={}
+    for _,item in ipairs(list) do
+        if not tostring(item.id):find("^map/waypoint/") then by[item.mapMarker==true and "quest" or tostring(item.mapMarker or item.kind)]=item end
+    end
+    check(#list==8,"each marker is an item, a quest's two markers one row, and the found shrine the markers lack: "..#list)
+    local shrine
+    for _,item in ipairs(list) do if item.id=="map/waypoint/WAYP_B" then shrine=item end end
+    check(shrine and shrine.waypoint and shrine.kind=="objects" and shrine.name=="Shrine WAYP_B" and shrine.position[1]==-40,
+        "a found waypoint the map's markers lack is listed from the game's record of found shrines")
+    check(by.Portal and by.Portal.kind=="exits" and by.Portal.roomExit,"a way out is an exit")
+    check(by.Waypoint and by.Waypoint.kind=="objects" and by.Waypoint.waypoint and by.Waypoint.name=="Localized hcliffs"
+        and by.Waypoint.position[1]==100 and by.Waypoint.position[2]==3 and by.Waypoint.position[3]==50,
+        "a waypoint is an interactable named by its mark, WorldPos as x,z and Height as y")
+    check(by.Trader and by.Trader.kind=="neutrals" and by.Trader.name=="Localized hgrat" and by.Trader.typeWord,
+        "a trader is named by his mark, with the map's word for traders")
+    check(by.CharacterEnemy and by.CharacterEnemy.id=="cccccccc-0000-0000-0000-000000000001" and by.CharacterEnemy.kind=="enemies"
+        and by.CharacterEnemy.entity==foe and by.CharacterEnemy.talk,"a person is the person, and one who wants to talk says so")
+    check(by.Custom and by.Custom.kind=="marks" and by.Custom.gameMark,"the player's own marks on the map are in Marks")
+    check(by.LocationMarker and by.LocationMarker.kind=="markers" and by.LocationMarker.name=="Localized hgrove",
+        "a named place on the map is a point of interest")
+    local quest
+    for _,item in ipairs(list) do if item.questRow then quest=item end end
+    check(quest and #quest.targets==2 and quest.name=="Localized hquest" and quest.targets[2].name=="Localized hpod",
+        "a quest's markers are its targets inside one row")
+    check(logged and logged.count==8 and logged.byType.QuestMarker==2 and logged.markers==nil and logged.waypointsFromData==1,
+        "the map's make-up is logged, by type and with the shrines taken from the record, not every marker")
+    check(again==0,"the same make-up is not logged again")
+    h.mapNode=nil
+    check(h.mapScan({0,0,0},{position={0,0,0}},{})==nil,"without the map page there is no list")
+    entities["cccccccc-0000-0000-0000-000000000001"]=nil
+end
+-- Closing the map runs the graph's back entry, as Escape does; the map's square from its own
+-- WorldCenter and WorldSize (2026-12-21).
+do
+    local backs=0
+    local graph=_G.GraphUI
+    _G.GraphUI={back=function() backs=backs+1; return true end}
+    check(h.mapClose()==true and backs==1,"the map closes through the graph's back entry")
+    _G.GraphUI={back=function() return false,"no back" end}
+    check(h.mapClose()==false,"a refused back is a map that did not close")
+    _G.GraphUI=graph
+    h.mapNode=uiObject({DataContext=uiObject({CurrentPlayer=uiObject({WorldMap=uiObject({WorldCenter={-362.5,80},WorldSize={1675,1675}})})})})
+    local b=h.mapBounds()
+    check(b and b[1]==-362.5-837.5 and b[2]==80-837.5 and b[3]==-362.5+837.5 and b[4]==80+837.5,"the map's square is its centre plus and minus half its size")
+    h.mapNode=uiObject({DataContext=uiObject({CurrentPlayer=uiObject({WorldMap=uiObject({})})})})
+    check(h.mapBounds()==nil,"a map without its size has no square")
+    h.mapNode=nil
+end
+-- The pad's journal map (2026-12-20): the map cursor is the game's centre cursor, the map
+-- control's ActualCameraLookatPos, while the waypoint list (WaypointBtn) is shut.
+do
+    local function tree(values,children)
+        local o=uiObject(values); o.VisualChildrenCount=#(children or {})
+        function o:VisualChild(i) return children[i] end
+        return o
+    end
+    -- The toggle's Nullable<bool> IsChecked is read as the graph reads it (Ext.Graph.Read):
+    -- GetProperty cannot fetch it (log 2026-12-21).
+    local hidden={}
+    Ext.Graph={Read=function(o,name) local v=hidden[o] and hidden[o][name]; return v~=nil,v end}
+    local function page(checked)
+        local toggle=tree({Name="WaypointBtn"}); hidden[toggle]={IsChecked=checked}
+        return tree({Name="JournalMap_c"},{tree({Name="Content"},{tree({Name="WorldMap",ActualCameraLookatPos={12,34}}),
+            tree({Name="Buttons"},{toggle})})})
+    end
+    h.mapPadCache=nil
+    local state=h.mapPadState(page(false))
+    check(state.lookat and state.lookat[1]==12 and state.lookat[2]==34 and state.list==false,"the pad's map cursor is the game's map centre, x and z")
+    h.mapPadCache=nil
+    check(h.mapPadState(page(true)).list==true,"an open waypoint list is seen, and the map cursor stands down for it")
+    -- The way to both is remembered: a second reading goes straight there; a changed page is searched anew.
+    local names=0
+    local function counted(values,children)
+        local o=tree(values,children); local get=o.GetProperty
+        function o:GetProperty(name) if name=="Name" then names=names+1 end; return get(self,name) end
+        return o
+    end
+    local toggle=counted({Name="WaypointBtn"}); hidden[toggle]={IsChecked=false}
+    local filler={}; for i=1,200 do filler[i]=counted({Name="Filler"}) end
+    local inner={counted({Name="Many"},filler),counted({Name="WorldMap",ActualCameraLookatPos={5,6}}),toggle}
+    local big=counted({Name="JournalMap_c"},inner)
+    h.mapPadCache=nil; h.mapPadState(big); local first=names
+    names=0; h.mapPadCache=nil
+    local again=h.mapPadState(big)
+    check(first>200 and names==2 and again.lookat[1]==5,"the second reading asks the two controls alone: "..first..", "..names)
+    table.insert(inner,1,counted({Name="New"})); big.VisualChildrenCount=#inner
+    h.mapPadCache=nil
+    check(h.mapPadState(big).lookat[1]==5,"a page that changed is searched anew")
+    Ext.Graph=nil
 end
 print("World host: "..checks.." visibility, ownership, terrain, route and localization checks passed")

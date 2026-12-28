@@ -184,10 +184,109 @@ local RESISTANCE_STATES = { Immune = { "SheetImmune", "immune" }, Resistant = { 
     Vulnerable = { "SheetVulnerable", "vulnerable" } }
 local SHEET_STATE_WAIT = 3000 -- ms without a read of the panel after which it was closed
 
+local function enum(value) return value ~= nil and tostring(value):match("([%w_]+)$") or nil end
+
+-- What the stats column draws (CharacterSheetTemplates_k.xaml), in its order: the inventory's
+-- Character Sheet page and the keyboard's Examine show the same templates. The rows are what a
+-- sighted player reads by hovering: each element with a tooltip is one row of its words (tip:
+-- Space opens that tooltip), a section's heading is marked, and a line outside any is a line of
+-- text. Marks the sheet draws only as icons are said from the row's model: proficiency and
+-- expertise (VMSkill), saving throw proficiency and the primary ability (VMAbility), a
+-- resistance's damage type and state.
+function M.sheetLines(host, sheet)
+    local read, text, walk, class = host.read, host.text, host.walk, host.class
+    local headings, lines = {}, {}
+    for _, handle in ipairs(SHEET_HEADINGS) do
+        local heading = text(handle)
+        if heading then headings[heading] = true end
+    end
+    local function distinctWords(object)
+        local out, seen = {}, {}
+        pcall(walk, object, function(child)
+            local word = host.renderedText(child)
+            if word and not seen[word] then seen[word] = true; out[#out + 1] = word end
+            if word then return true end -- the complete TextBlock includes its Runs
+        end, 400, 32)
+        return out
+    end
+    local function flags(dc, parts)
+        if not dc then return end
+        if read(dc, "IsExpert") == true then parts[#parts + 1] = host.translate("SheetExpertise", "expertise")
+        elseif read(dc, "IsProficient") == true then parts[#parts + 1] = host.translate("SheetProficient", "proficient") end
+        if read(dc, "HasSavingThrowProficiency") == true then
+            parts[#parts + 1] = host.translate("SheetSavingThrowProficient", "proficient in saving throws")
+        end
+        if read(dc, "IsPrimary") == true then parts[#parts + 1] = host.translate("SheetPrimaryAbility", "primary ability") end
+    end
+    local function resistance(dc, parts)
+        local kind = enum(read(dc, "DamageType"))
+        if not kind then return end
+        local names = _G.Pad and _G.Pad.DAMAGE_LABELS
+        parts[#parts + 1] = (names and names[kind]) or kind
+        local said = {}
+        for _, field in ipairs({ "Full", "NonMagical", "Magical" }) do
+            local state = RESISTANCE_STATES[enum(read(dc, field)) or ""]
+            if state and not said[state[1]] then
+                said[state[1]] = true
+                parts[#parts + 1] = host.translate(state[1], state[2])
+            end
+        end
+    end
+    walk(sheet, function(object)
+        local name, kind = read(object, "Name"), class(object)
+        if kind:find("TabItem", 1, true) then
+            local handle = SHEET_TABS[name]
+            if handle then lines[#lines + 1] = { object = object, tab = true, name = name, label = text(handle) or name } end
+            return true
+        end
+        -- A creature's hit points, drawn on its portrait with no word beside them.
+        if host.documentLines and _G.TooltipSource.valueRow(host, object) then
+            for _, line in ipairs(host.documentLines(object)) do lines[#lines + 1] = { object = object, label = line } end
+            return true
+        end
+        if read(object, "ToolTip") ~= nil then
+            local dc = read(object, "DataContext")
+            local parts = name == "Object" and {} or distinctWords(object)
+            if name == "Object" then resistance(dc, parts) end
+            if #parts == 0 then return true end
+            flags(dc, parts)
+            lines[#lines + 1] = { object = object, label = table.concat(parts, ", "), tip = true }
+            return true
+        end
+        if kind:find("TextBlock", 1, true) then
+            local line = host.renderedText(object)
+            if line and line ~= "" and not line:match("^[%s%p]+$") then
+                lines[#lines + 1] = { object = object, label = line, heading = headings[line] }
+            end
+            return true
+        end
+    end, 20000, 96)
+    return lines
+end
+
 function M.keyboard(widget, read)
     local name = read(widget.object, "Name")
     return (M.WIDGETS[widget.name] == true and name == M.NAME)
         or (_G.CampGraph and _G.CampGraph.keyboard(widget, read))
+end
+
+-- BG3's Noesis MenuItem click runs the boxed command, then closes the parent
+-- ContextMenu for a leaf unless StaysOpenOnClick is set. RunCommand alone
+-- skips that last step. Only touch the originating popup, never send Escape
+-- into a new screen the action may have opened.
+function M.runMenuCommand(api, menu, item)
+    local function property(object, name)
+        local found, value = api.Read(object, name)
+        if found then return value end
+    end
+    if property(menu, "IsOpen") ~= true then return false end
+    local close = not property(item, "StaysOpenOnClick") and not property(item, "HasItems")
+        and not property(item, "IsSubmenuOpen")
+    if not api.RunCommand(item) then return false end
+    if close and property(menu, "IsOpen") then
+        api.SetControlValue(menu, "IsOpen", false)
+    end
+    return true
 end
 
 function M.new(host)
@@ -205,10 +304,6 @@ function M.new(host)
     local sheetView, sheetRoot, sheetSeen = false, nil, 0
     local function id(object) return tostring(object) end
     local function now() return host.time and host.time() or 0 end
-    local function enum(value)
-        if value == nil then return nil end
-        return tostring(value):match("([%w_]+)$")
-    end
     local function number(value)
         value = tonumber(value)
         if not value then return nil end
@@ -306,7 +401,7 @@ function M.new(host)
                 role = heading and "Text" or "Button", speechRole = false, enabled = heading or enabled,
                 activate = not heading }
             bindings[key] = heading and { inventory = true, passive = true, control = item }
-                or { inventory = true, menuItem = item, enabled = enabled }
+                or { inventory = true, menuItem = item, menu = menu, enabled = enabled }
             snapshot.initialKey = snapshot.initialKey or (not heading and enabled and key) or nil
         end
         if #snapshot.entries == 0 then return nil end
@@ -949,72 +1044,23 @@ function M.new(host)
         return snapshot, bindings
     end
 
-    -- The Character Sheet page: the stats column's tabs, then what the selected tab draws. The
-    -- rows are what a sighted player reads by hovering: each element with a tooltip is one row of
-    -- its words (Space opens that tooltip), and a line outside any is a line of text. Marks the
-    -- sheet draws only as icons are said from the row's model: proficiency and expertise
-    -- (VMSkill), saving throw proficiency and the primary ability (VMAbility), a resistance's
-    -- damage type and state.
+    -- The Character Sheet page: the stats column's tabs, then what the selected tab draws
+    -- (M.sheetLines).
     -- The level is drawn under the paperdoll (XPBar), not in the column; it opens the Summary,
     -- which is where a player looks for it, not a stop of its own (heard 2026-12-13).
     local function sheetRows(sheet, add, snapshot, level, levelControl)
-        local headings = {}
-        for _, handle in ipairs(SHEET_HEADINGS) do
-            local heading = text(handle)
-            if heading then headings[heading] = true end
-        end
         local tabs, rows, stop, sections = {}, {}, "sheet", 0
-        local function flags(dc, parts)
-            if not dc then return end
-            if read(dc, "IsExpert") == true then parts[#parts + 1] = host.translate("SheetExpertise", "expertise")
-            elseif read(dc, "IsProficient") == true then parts[#parts + 1] = host.translate("SheetProficient", "proficient") end
-            if read(dc, "HasSavingThrowProficiency") == true then
-                parts[#parts + 1] = host.translate("SheetSavingThrowProficient", "proficient in saving throws")
-            end
-            if read(dc, "IsPrimary") == true then parts[#parts + 1] = host.translate("SheetPrimaryAbility", "primary ability") end
-        end
-        local function resistance(dc, parts)
-            local kind = enum(read(dc, "DamageType"))
-            if not kind then return end
-            local names = _G.Pad and _G.Pad.DAMAGE_LABELS
-            parts[#parts + 1] = (names and names[kind]) or kind
-            local said = {}
-            for _, field in ipairs({ "Full", "NonMagical", "Magical" }) do
-                local state = RESISTANCE_STATES[enum(read(dc, field)) or ""]
-                if state and not said[state[1]] then
-                    said[state[1]] = true
-                    parts[#parts + 1] = host.translate(state[1], state[2])
-                end
+        for _, line in ipairs(M.sheetLines(host, sheet)) do
+            if line.tab then tabs[#tabs + 1] = line
+            elseif line.heading then
+                sections = sections + 1
+                stop = "sheet/" .. sections
+                snapshot.stopTitles[stop] = line.label
+            else
+                line.stop = stop
+                rows[#rows + 1] = line
             end
         end
-        walk(sheet, function(object)
-            local name, kind = read(object, "Name"), class(object)
-            if kind:find("TabItem", 1, true) then
-                local handle = SHEET_TABS[name]
-                if handle then tabs[#tabs + 1] = { object = object, name = name, label = text(handle) or name } end
-                return true
-            end
-            if read(object, "ToolTip") ~= nil then
-                local dc = read(object, "DataContext")
-                local parts = name == "Object" and {} or words(object)
-                if name == "Object" then resistance(dc, parts) end
-                if #parts == 0 then return true end
-                flags(dc, parts)
-                rows[#rows + 1] = { object = object, label = table.concat(parts, ", "), stop = stop, tip = true }
-                return true
-            end
-            if kind:find("TextBlock", 1, true) then
-                local line = host.renderedText(object)
-                if line and headings[line] then
-                    sections = sections + 1
-                    stop = "sheet/" .. sections
-                    snapshot.stopTitles[stop] = line
-                elseif line and line ~= "" and not line:match("^[%s%p]+$") then
-                    rows[#rows + 1] = { object = object, label = line, stop = stop }
-                end
-                return true
-            end
-        end, 20000, 96)
         local current, currentName
         for _, tab in ipairs(tabs) do
             local selected = read(tab.object, "IsSelected") == true
@@ -1539,7 +1585,7 @@ function M.new(host)
             -- would (Ext.Graph.RunCommand). A raised mouse click did nothing on the world
             -- object's menu (2026-12-04: Noesis clicks a MenuItem only under a real pointer), and
             -- the parameter read into Lua came back unboxed, which the game's command refused.
-            if api.RunCommand and read(item, "Command") ~= nil then return api.RunCommand(item) end
+            if api.RunCommand and read(item, "Command") ~= nil then return M.runMenuCommand(api, binding.menu, item) end
             return api.ClickControl(item)
         end
         if action == "focus" then

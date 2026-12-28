@@ -375,6 +375,43 @@
   <content contentuid="BG3AccessNotSelected" version="1">nicht ausgewählt</content>
   <content contentuid="BG3AccessNotStoppingPressAgain" version="1">Nicht angehalten, drückt erneut</content>
   <content contentuid="BG3AccessStopUnsupported" version="1">Nicht angehalten. Dieser Build kann die Warteschlange nicht leeren, daher ist Anhalten unmöglich</content>
+  <content contentuid="BG3AccessStopRefusedNotYours" version="1">Nicht angehalten: Diesen Charakter steuert ihr nicht</content>
+  <content contentuid="BG3AccessKnowledgeImported" version="1">Gedächtnis von vor dem Update in diesen Spielstand übernommen</content>
+  <content contentuid="BG3AccessSlotClosed" version="1">geschlossen</content>
+  <content contentuid="BG3AccessSlotOpen" version="1">frei</content>
+  <content contentuid="BG3AccessHost" version="1">Gastgeber</content>
+  <content contentuid="BG3AccessLobbyReady" version="1">bereit</content>
+  <content contentuid="BG3AccessLobbyNotReady" version="1">nicht bereit</content>
+  <content contentuid="BG3AccessPlayerSlot" version="1">Spieler [1]: [2]</content>
+  <content contentuid="BG3AccessInvite" version="1">Einladen</content>
+  <content contentuid="BG3AccessLobbyKick" version="1">[1] entfernen</content>
+  <content contentuid="BG3AccessLobby" version="1">Lobby</content>
+  <content contentuid="BG3AccessLobbyPlayers" version="1">Spieler</content>
+  <content contentuid="BG3AccessLobbySettings" version="1">Sitzungseinstellungen</content>
+  <content contentuid="BG3AccessDirectCode" version="1">Code für Direktverbindung</content>
+  <content contentuid="BG3AccessCharacterAssign" version="1">Charaktere zuweisen</content>
+  <content contentuid="BG3AccessCharacterNumber" version="1">Charakter [1]</content>
+  <content contentuid="BG3AccessAssignMoveLeft" version="1">[1] dem vorigen Spieler geben</content>
+  <content contentuid="BG3AccessAssignMoveRight" version="1">[1] dem nächsten Spieler geben</content>
+  <content contentuid="BG3AccessMultiplayerGames" version="1">Mehrspielerpartien</content>
+  <content contentuid="BG3AccessDirectConnectAddress" version="1">Adresse oder Code für Direktverbindung</content>
+  <content contentuid="BG3AccessRefresh" version="1">Aktualisieren</content>
+  <content contentuid="BG3AccessSessionSettings" version="1">Sitzungseinstellungen</content>
+  <content contentuid="BG3AccessCrossplayFriends" version="1">Crossplay-Freunde</content>
+  <content contentuid="BG3AccessCrossplayProfile" version="1">Spielerprofil</content>
+  <content contentuid="BG3AccessLarianAccount" version="1">Larian-Konto</content>
+  <content contentuid="BG3AccessReportPlayer" version="1">Spieler melden</content>
+  <content contentuid="BG3AccessReportSummary" version="1">Was passiert ist</content>
+  <content contentuid="BG3AccessAccessibilityOff" version="1">Barrierefreiheit aus. Steuerung Umschalt F11 schaltet sie ein.</content>
+  <content contentuid="BG3AccessAccessibilityCannotStart" version="1">Barrierefreiheit konnte nicht starten: Ein Teil der Mod wurde nicht geladen.</content>
+  <content contentuid="BG3AccessWorldBindinglistenIn" version="1">Gespräch eines anderen Spielers mithören</content>
+  <content contentuid="BG3AccessListenInAvailable" version="1">[1] spricht mit jemandem. [2] hört mit.</content>
+  <content contentuid="BG3AccessAnotherPlayer" version="1">Ein anderer Spieler</content>
+  <content contentuid="BG3AccessNoConversationToJoin" version="1">Kein anderer Spieler spricht gerade mit jemandem</content>
+  <content contentuid="BG3AccessListenInRefused" version="1">Das Spiel hat das Mithören nicht erlaubt</content>
+  <content contentuid="BG3AccessListeningIn" version="1">Hört mit: [1]</content>
+  <content contentuid="BG3AccessListeningInPlain" version="1">Hört mit</content>
+  <content contentuid="BG3AccessListenInUnread" version="1">Die Spielerporträts konnten nicht gelesen werden</content>
   <content contentuid="BG3AccessNotTrained" version="1">nicht geübt</content>
   <content contentuid="BG3AccessNotWalkable" version="1">Nicht begehbar</content>
   <content contentuid="BG3AccessNotWalkingSelected" version="1">Gehe nicht. Ausgewählt: </content>
@@ -538,7 +575,6 @@
   <content contentuid="BG3AccessText" version="1"> - </content>
   <content contentuid="BG3AccessText0fM" version="1">[1] m</content>
   <content contentuid="BG3AccessText0fMLeft" version="1">, noch [1] m</content>
-  <content contentuid="BG3AccessText1fMillion" version="1">[1] Millionen</content>
   <content contentuid="BG3AccessTextBox" version="1">Eingabefeld</content>
   <content contentuid="BG3AccessTheChoicesAreNotFinished" version="1">Die Auswahl ist nicht abgeschlossen</content>
   <content contentuid="BG3AccessControllerInterfaceRequired" version="1">Die Controller-Oberfläche ist nicht aktiv. Schließt einen Controller an und drückt eine Taste darauf; der Eingabemodus kann auf Automatisch bleiben</content>
@@ -626,14 +662,14 @@
   <content contentuid="BG3AccessWorldBindingholdWalls" version="1">Wandtöne abspielen, solange gedrückt</content>
   <content contentuid="BG3AccessWorldBindinginspectCursor" version="1">Ziel unter dem Cursor untersuchen</content>
   <content contentuid="BG3AccessWorldBindinginspectReview" version="1">Betrachtetes Ziel untersuchen</content>
-  <content contentuid="BG3AccessWorldBindinginteractCursor" version="1">Am Cursor interagieren</content>
+  <content contentuid="BG3AccessWorldBindinginteractCursor" version="2">Zum Ziel gehen und benutzen</content>
   <content contentuid="BG3AccessWorldBindingcastNow" version="1">Mit den gewählten Zielen wirken</content>
   <content contentuid="BG3AccessWorldBindinginteractReview" version="1">Mit betrachtetem Ziel interagieren</content>
-  <content contentuid="BG3AccessWorldBindingmenuReview" version="1">Spielmenü für das gewählte Objekt</content>
+  <content contentuid="BG3AccessWorldBindingmenuReview" version="2">Spielmenü für das Ziel</content>
   <content contentuid="BG3AccessWorldBindingleft" version="1">Cursor nach links bewegen</content>
   <content contentuid="BG3AccessWorldBindingmarkers" version="1">Interessante Orte durchgehen</content>
   <content contentuid="BG3AccessWorldBindingmarkersPrevious" version="1">Vorherigen interessanten Ort ansehen</content>
-  <content contentuid="BG3AccessWorldBindingmove" version="1">Zum Cursor gehen</content>
+  <content contentuid="BG3AccessWorldBindingmove" version="2">Zum Ziel gehen</content>
   <content contentuid="BG3AccessWorldBindingneutrals" version="1">Neutrale Charaktere durchgehen</content>
   <content contentuid="BG3AccessWorldBindingneutralsPrevious" version="1">Vorherigen neutralen Charakter ansehen</content>
   <content contentuid="BG3AccessWorldBindingnext" version="1">Nächster Scanner-Eintrag</content>
@@ -833,6 +869,8 @@
   <content contentuid="BG3AccessCombatCanKill" version="1">kann töten</content>
   <content contentuid="BG3AccessCombatCannotUseHere" version="1">hier nicht einsetzbar</content>
   <content contentuid="BG3AccessCombatCanUseHere" version="1">hier einsetzbar</content>
+  <content contentuid="BG3AccessCombatWalkThenJump" version="1">[1] gehen, dann springen</content>
+  <content contentuid="BG3AccessCombatWalkThenUse" version="1">[1] gehen, dann einsetzen</content>
   <content contentuid="BG3AccessCombatNoTarget" version="1">Kein Ziel</content>
   <content contentuid="BG3AccessCombatConcentration" version="1">Konzentration</content>
   <content contentuid="BG3AccessCombatCostAction" version="1">Aktion</content>
@@ -865,7 +903,7 @@
   <content contentuid="BG3AccessCombatMovementLeft" version="1">[1] Bewegung</content>
   <content contentuid="BG3AccessCombatMovePlan" version="1">Erreichbar, kostet [1]</content>
   <content contentuid="BG3AccessCombatMoveTooFar" version="1">Zu weit, [1], [2] übrig</content>
-  <content contentuid="BG3AccessCombatWalkThereFirst" version="1">[1]. [2] entfernt, I erneut geht hin</content>
+  <content contentuid="BG3AccessCombatWalkThereFirst" version="2">[1]. [2] entfernt, Enter erneut geht hin</content>
   <content contentuid="BG3AccessCombatWalkingTo" version="1">Gehe zu [1]</content>
   <content contentuid="BG3AccessCombatMovePartialPlan" version="1">Zu weit, [1]. In diesem Zug [2] des Weges, noch [3]</content>
   <content contentuid="BG3AccessCombatMovingToward" version="1">Unterwegs [1] in Richtung [2], noch [3]</content>
@@ -890,11 +928,6 @@
   <content contentuid="BG3AccessCombatAreaBurst" version="1">platzt, [1] m</content>
   <content contentuid="BG3AccessCombatEmptySlot" version="1">leer</content>
   <content contentuid="BG3AccessCombatVariants" version="1">Varianten</content>
-  <content contentuid="BG3AccessCombatEndTurn" version="1">Zug beenden</content>
-  <content contentuid="BG3AccessCombatCancelEndTurn" version="1">Zugende abbrechen</content>
-  <content contentuid="BG3AccessCombatFlee" version="1">Fliehen</content>
-  <content contentuid="BG3AccessCombatEnterTurnBased" version="1">Rundenbasierter Modus</content>
-  <content contentuid="BG3AccessCombatLeaveTurnBased" version="1">Rundenbasierten Modus verlassen</content>
   <content contentuid="BG3AccessCombatEndTurnCancelled" version="1">Zug beenden abgebrochen</content>
   <content contentuid="BG3AccessCombatXpEach" version="1">Erfahrung: je [1] für [2] Gruppenmitglieder</content>
   <content contentuid="BG3AccessCombatLevelUpReady" version="1">[1] kann eine Stufe aufsteigen</content>
@@ -972,29 +1005,35 @@
   <content contentuid="BG3AccessRouteDoorNamed" version="1">Weg durch eine geschlossene Tür, [1], [2] bis dorthin</content>
   <content contentuid="BG3AccessRouteDoorLocked" version="1">Weg durch eine verschlossene Tür, [1], [2] bis dorthin</content>
   <content contentuid="BG3AccessMovingToDoor" version="1">Gehe zur geschlossenen Tür auf dem Weg, [1]</content>
-  <content contentuid="BG3AccessAtShutDoor" version="1">Du bist an der geschlossenen Tür. Wähle sie mit V aus und drücke dann I, um mit ihr zu interagieren.</content>
+  <content contentuid="BG3AccessKeyEnter" version="1">Enter</content>
+  <content contentuid="BG3AccessAtShutDoor" version="3">An der geschlossenen Tür; [1] wählt sie, [2] handelt mit ihr</content>
   <content contentuid="BG3AccessWorldSettingusePassages" version="1">Durchgänge auf dem Weg selbst benutzen</content>
   <content contentuid="BG3AccessRouteThroughPassageNamed" version="1">durch den Durchgang: [1]</content>
   <content contentuid="BG3AccessRouteThroughPassage" version="1">durch einen Durchgang</content>
   <content contentuid="BG3AccessMovingToPassageNamed" version="1">Gehe zum Durchgang auf dem Weg: [1], [2]</content>
   <content contentuid="BG3AccessMovingToPassage" version="1">Gehe zum Durchgang auf dem Weg, [1]</content>
-  <content contentuid="BG3AccessAtPassageNamed" version="1">Am Durchgang auf dem Weg: [1]; V listet ihn, I geht hindurch</content>
-  <content contentuid="BG3AccessAtPassage" version="1">Am Durchgang auf dem Weg; V listet ihn, I geht hindurch</content>
+  <content contentuid="BG3AccessAtPassageNamed" version="2">Am Durchgang auf dem Weg: [1]; V listet ihn, Enter geht hindurch</content>
+  <content contentuid="BG3AccessAtPassage" version="2">Am Durchgang auf dem Weg; V listet ihn, Enter geht hindurch</content>
   <content contentuid="BG3AccessGoingThroughPassageNamed" version="1">Gehe durch den Durchgang: [1]</content>
   <content contentuid="BG3AccessGoingThroughPassage" version="1">Gehe durch den Durchgang</content>
   <content contentuid="BG3AccessPassageNotTaken" version="1">Der Durchgang hat die Gruppe nicht weitergebracht</content>
-  <content contentuid="BG3AccessPassageLockedNamed" version="1">Am Durchgang auf dem Weg: [1]; verschlossen: ein Schlüssel oder Schlossknacken öffnet ihn, I handelt mit ihm</content>
-  <content contentuid="BG3AccessPassageLocked" version="1">Am Durchgang auf dem Weg; verschlossen: ein Schlüssel oder Schlossknacken öffnet ihn, I handelt mit ihm</content>
+  <content contentuid="BG3AccessPassageLockedNamed" version="2">Am Durchgang auf dem Weg: [1]; verschlossen: ein Schlüssel oder Schlossknacken öffnet ihn, Enter handelt mit ihm</content>
+  <content contentuid="BG3AccessPassageLocked" version="2">Am Durchgang auf dem Weg; verschlossen: ein Schlüssel oder Schlossknacken öffnet ihn, Enter handelt mit ihm</content>
   <content contentuid="BG3AccessPassageClosedNamed" version="1">Kein Weg: weiter nur durch den Durchgang [1], der sich nicht einfach benutzen lässt</content>
   <content contentuid="BG3AccessPassageClosed" version="1">Kein Weg; weiter geht es nur durch einen Durchgang, der sich nicht einfach benutzen lässt</content>
   <content contentuid="BG3AccessPassageFitsSmall" version="1">; nur eine kleine Figur passt hindurch</content>
   <content contentuid="BG3AccessPassageFitsTiny" version="1">; nur ein winziges Wesen passt hindurch</content>
   <content contentuid="BG3AccessJumpOnWay" version="1">Der Weg braucht einen Sprung von [1]; gehe zur Kante, [2]</content>
-  <content contentuid="BG3AccessJumpAtEdge" version="1">An der Kante; die Landestelle ist unter dem Cursor, [1] voraus. Strg+Z bereitet den Sprung vor, Enter springt</content>
+  <content contentuid="BG3AccessJumpAtEdge" version="2">An der Kante; die Landestelle ist unter dem Cursor, [1] voraus. Strg+[2] bereitet den Sprung vor, Enter springt</content>
   <content contentuid="BG3AccessWorldSettingautoJump" version="1">Über Lücken auf dem Weg selbst springen</content>
+  <content contentuid="BG3AccessWorldSettingconfirmBattle" version="1">Bewegungstasten fragen im Kampf nach Bestätigung</content>
+  <content contentuid="BG3AccessCombatPressAgain" version="1">zum Bestätigen noch einmal drücken</content>
+  <content contentuid="BG3AccessCombatAttackOn" version="1">Angriff auf [1]</content>
+  <content contentuid="BG3AccessKeyBackToDefault" version="1">Die Taste für „[1]“ war doppelt belegt und steht wieder auf dem Standard, [2]</content>
   <content contentuid="BG3AccessJumpingAcross" version="1">Springe, [1]</content>
   <content contentuid="BG3AccessJumpRefused" version="1">Kein Sprung: [1]. [2]</content>
-  <content contentuid="BG3AccessJumpNotMade" version="1">Der Sprung kam nicht zustande; der Landepunkt ist unter dem Cursor. Strg+Z bereitet den Sprung vor, Eingabe springt</content>
+  <content contentuid="BG3AccessJumpNotMade" version="2">Der Sprung kam nicht zustande; der Landepunkt ist unter dem Cursor. Strg+[1] bereitet den Sprung vor, Eingabe springt</content>
+  <content contentuid="BG3AccessWalkStoppedShort" version="1">Stehen geblieben, noch [1]</content>
   <content contentuid="BG3AccessCountLadderOne" version="1">[1] Leiter</content>
   <content contentuid="BG3AccessCountLadderFew" version="1">[1] Leitern</content>
   <content contentuid="BG3AccessCountLadderMany" version="1">[1] Leitern</content>
@@ -1073,7 +1112,7 @@
   <content contentuid="BG3AccessQuestTowardTarget" version="1">Durchgang in Richtung Ziel</content>
   <content contentuid="BG3AccessQuestOtherArea" version="1">Ziel in einem anderen Gebiet</content>
   <content contentuid="BG3AccessQuestOtherAreaNamed" version="1">Ziel in [1]</content>
-  <content contentuid="BG3AccessQuestFastTravelHow" version="1">Öffnet die Karte mit Strg+M und reist zu diesem Wegpunkt</content>
+  <content contentuid="BG3AccessQuestFastTravelHow" version="2">Öffnet die Karte mit Strg+[1] und reist zu diesem Wegpunkt</content>
   <content contentuid="BG3AccessQuestFightFirst" version="1">Kämpft; wenn es ruhig ist, erscheint ein Ziel</content>
   <content contentuid="BG3AccessQuestNoMapTarget" version="1">Kein Ziel auf der Karte</content>
   <content contentuid="BG3AccessQuestExploreHere" version="1">unerforschter Ort</content>
@@ -1091,6 +1130,33 @@
   <content contentuid="BG3AccessMapZone" version="1">Region</content>
   <content contentuid="BG3AccessMapNoWaypoints" version="1">Keine Wegpunkte entdeckt</content>
   <content contentuid="BG3AccessMapTravelBlocked" version="1">Schnellreise ist gerade nicht möglich</content>
+  <content contentuid="BG3AccessWaypoints" version="1">Wegpunkte</content>
+  <content contentuid="BG3AccessMapCursorStop" version="1">Kartencursor</content>
+  <content contentuid="BG3AccessMapCursorKept" version="1">an der Stelle von vorhin</content>
+  <content contentuid="BG3AccessMapCursorAtCharacter" version="1">bei der Figur</content>
+  <content contentuid="BG3AccessMapTravelling" version="1">Reise nach [1]</content>
+  <content contentuid="BG3AccessMapWaypointNotListed" version="1">[1] steht nicht in der Wegpunktliste</content>
+  <content contentuid="BG3AccessMapTravelRefused" version="1">Das Spiel ist nicht gereist</content>
+  <content contentuid="BG3AccessMapWorldCursorThere" version="1">Weltcursor auf [1]</content>
+  <content contentuid="BG3AccessMapWorldCursorAway" version="1">Weltcursor dort, [1] von der Figur</content>
+  <content contentuid="BG3AccessMapNoGround" version="1">Dort ist kein begehbarer Boden</content>
+  <content contentuid="BG3AccessMapBeyondReach" version="2">[1] von der Figur entfernt, außerhalb der Kamerareichweite. Mit [2] gehst du dorthin.</content>
+  <content contentuid="BG3AccessMapCursorAtCentre" version="1">in der Mitte der Karte</content>
+  <content contentuid="BG3AccessMapEdge" version="1">Rand der Karte</content>
+  <content contentuid="BG3AccessMapCloseFailed" version="1">die Karte hat sich nicht geschlossen; Escape schließt sie</content>
+  <content contentuid="BG3AccessMapNorthUp" version="1">Auf der Karte ist oben Norden</content>
+  <content contentuid="BG3AccessMapKeyNotHere" version="1">Nicht auf der Karte</content>
+  <content contentuid="BG3AccessMapKeyEnter" version="1">auf einem Wegpunkt dorthin reisen; sonst den Weltcursor dorthin</content>
+  <content contentuid="BG3AccessMapKeyBackspace" version="1">dorthin gehen</content>
+  <content contentuid="BG3AccessMapKeyHome" version="1">Kartencursor auf das Gehörte</content>
+  <content contentuid="BG3AccessMapKeyRecenter" version="1">Kartencursor zur Figur</content>
+  <content contentuid="BG3AccessMapKeysLead" version="1">Kartencursor. Tab verlässt die Karte, Escape schließt sie</content>
+  <content contentuid="BG3AccessMapKeysPadLead" version="1">Kartencursor, in der Mitte der Karte des Spiels. Linker Stick, Karte verschieben. Y, die Wegpunktliste des Spiels. A, von einer Zeile darin oder von einem Wegpunkt in der Mitte reisen</content>
+  <content contentuid="BG3AccessMapKeysMove" version="1">[1], Kartencursor bewegen, mit Umschalt in 5-Meter-Schritten</content>
+  <content contentuid="BG3AccessMapPortal" version="1">Portal</content>
+  <content contentuid="BG3AccessMapCampChest" version="1">Lagertruhe</content>
+  <content contentuid="BG3AccessMapSpecialItem" version="1">besonderer Gegenstand</content>
+  <content contentuid="BG3AccessMapPing" version="1">Markierung</content>
   <content contentuid="BG3AccessReward" version="1">Belohnung</content>
   <content contentuid="BG3AccessRewardGiven" version="1">Ihr erhaltet</content>
   <content contentuid="BG3AccessRewardChoose" version="1">Wählt eines aus</content>
@@ -1101,6 +1167,8 @@
   <content contentuid="BG3AccessPickpocket" version="1">Taschendiebstahl</content>
   <content contentuid="BG3AccessExamine" version="1">Untersuchen</content>
   <content contentuid="BG3AccessCombine" version="1">Gegenstände kombinieren</content>
+  <content contentuid="BG3AccessCombineSlot" version="1">Platz [1] von [2], [3]</content>
+  <content contentuid="BG3AccessCombineReady" version="1">[1] verfügbar</content>
   <content contentuid="BG3AccessTadpolePowers" version="1">Illithidenkräfte</content>
   <content contentuid="BG3AccessAmount" version="1">Menge</content>
   <content contentuid="BG3AccessModsInstalled" version="1">Installierte Mods</content>
@@ -1168,6 +1236,8 @@
   <content contentuid="BG3AccessFacingTo" version="1">nach [1] gerichtet</content>
   <content contentuid="BG3AccessCombatFromThere" version="1">Von dort</content>
   <content contentuid="BG3AccessCombatFiringSpot" version="1">Schussposition [1]</content>
+  <content contentuid="BG3AccessCombatFiringSpotFor" version="1">Schussposition für [1]</content>
+  <content contentuid="BG3AccessCombatFiringPartialPlan" version="1">Schussposition Weg [1], in diesem Zug [2], noch [3]</content>
   <content contentuid="BG3AccessCombatHigher" version="1">[1] höher</content>
   <content contentuid="BG3AccessCombatLower" version="1">[1] tiefer</content>
   <content contentuid="BG3AccessCombatBlockedAt" version="1">blockiert, [1]</content>
@@ -1178,6 +1248,24 @@
   <content contentuid="BG3AccessCombatThreatRanged" version="1">Fernkampf: [1]</content>
   <content contentuid="BG3AccessWorldBindingcombatThreat" version="1">Wer die Stelle erreicht</content>
   <content contentuid="BG3AccessWorldBindingkeyHelp" version="1">Tasten nennen</content>
+  <content contentuid="BG3AccessWorldBindingminigameHelp" version="1">Minispiel erklären</content>
+  <content contentuid="BG3AccessMinigameNone" version="1">Hier wartet oder läuft kein Minispiel</content>
+  <content contentuid="BG3AccessMinigameAgain" version="1">[1] sagt das noch einmal</content>
+  <content contentuid="BG3AccessMinigameOnlyPlayer" version="1">Nur [1] kann es spielen</content>
+  <content contentuid="BG3AccessMinigameChaseWaits" version="1">Ein Spiel wartet darauf, dass du es beginnst: die Hühnerjagd</content>
+  <content contentuid="BG3AccessMinigameChaseWaitsAgain" version="1">Die Hühnerjagd wartet darauf, dass du sie beginnst. [1] erklärt sie</content>
+  <content contentuid="BG3AccessMinigameChaseGoalCub" version="1">Treibe das Eulenbärenjunge innerhalb von 60 Sekunden zwischen den beiden Pfosten hindurch</content>
+  <content contentuid="BG3AccessMinigameChaseGoalBird" version="1">Treibe das Huhn innerhalb von 60 Sekunden zwischen den beiden Pfosten hindurch</content>
+  <content contentuid="BG3AccessMinigameChaseBlocked" version="1">Es kann gerade nicht beginnen: Jemand anderes aus deiner Gruppe steht auf der Bahn</content>
+  <content contentuid="BG3AccessMinigameChaseAlone" version="1">Du musst allein spielen. Löse deine Figur mit der Gruppentaste des Spiels aus der Gruppe, G, falls du sie nicht geändert hast, und lass die anderen weit weg von der Bahn stehen</content>
+  <content contentuid="BG3AccessMinigameChaseAlonePad" version="1">Du musst allein spielen. Löse deine Figur aus der Gruppe: linker Trigger für die Gruppenleiste, dann Y auf der Figur. Lass die anderen weit weg von der Bahn stehen</content>
+  <content contentuid="BG3AccessMinigameChaseBeginCub" version="1">Geh dann zum Eulenbärenjungen, an seine nordöstliche Seite. Dort beginnt das Spiel</content>
+  <content contentuid="BG3AccessMinigameChaseBeginBird" version="1">Geh dann südlich neben die Goblinfrau, die das Spiel leitet. Dort beginnt das Spiel</content>
+  <content contentuid="BG3AccessMinigameChaseSounds" version="1">Während es läuft, tickt das Tier schnell, und die Lücke zwischen den Pfosten klingt langsam</content>
+  <content contentuid="BG3AccessMinigameChasePush" version="1">Kommst du nah heran, läuft das Tier ein paar Schritte genau von dir weg und bleibt dann stehen. Komm von der Seite, die von den Pfosten abgewandt ist, und geh sofort hinterher</content>
+  <content contentuid="BG3AccessMinigameChaseTipCub" version="1">Tipp: [1] setzt den Cursor auf das Eulenbärenjunge. Beweg deine Figur dann auf die Seite, die von den Pfosten abgewandt ist</content>
+  <content contentuid="BG3AccessMinigameChaseTipBird" version="1">Tipp: [1] setzt den Cursor auf das Huhn. Beweg deine Figur dann auf die Seite, die von den Pfosten abgewandt ist</content>
+  <content contentuid="BG3AccessMinigameChaseTipPad" version="1">Tipp: Lenke mit dem linken Stick so, dass das Tier zwischen dir und den Pfosten bleibt</content>
   <content contentuid="BG3AccessPadChord" version="1">[1] + [2]</content>
   <content contentuid="BG3AccessPadBothTriggers" version="1">beide Trigger</content>
   <content contentuid="BG3AccessKeysCursor" version="1">[1], Cursor bewegen</content>
@@ -1315,4 +1403,19 @@
   <content contentuid="BG3AccessGlossaryIllusion" version="1">Illusion erreicht einen Feind</content>
   <content contentuid="BG3AccessGlossaryNecromancy" version="1">Nekromantie erreicht einen Feind</content>
   <content contentuid="BG3AccessGlossaryTransmutation" version="1">Verwandlung erreicht einen Feind</content>
+  <content contentuid="BG3AccessArrivedNotInSight" version="1">Angekommen; [1] ist nicht in Sicht</content>
+  <content contentuid="BG3AccessKeysPadAUse" version="1">A, hingehen und benutzen: nach einem Scanner-Schritt dessen Objekt, sonst das Ziel des Spiels</content>
+  <content contentuid="BG3AccessWalkNotStarted" version="1">Das Gehen hat nicht begonnen</content>
+  <content contentuid="BG3AccessWorldSettingcameraFollows" version="1">Kamera folgt dem Cursor</content>
+  <content contentuid="BG3AccessWorldBindingfaceNorth" version="1">Nach Norden ausrichten</content>
+  <content contentuid="BG3AccessCameraReachEdge" version="1">Rand der Kamerareichweite</content>
+  <content contentuid="BG3AccessCursorAtReachEdge" version="1">[1] liegt außerhalb der Kamerareichweite; Cursor an ihrem Rand, [2] davon entfernt</content>
+  <content contentuid="BG3AccessKeySignComma" version="1">Komma</content>
+  <content contentuid="BG3AccessKeySignSemicolon" version="1">Semikolon</content>
+  <content contentuid="BG3AccessKeySignColon" version="1">Doppelpunkt</content>
+  <content contentuid="BG3AccessKeySignExclamation" version="1">Ausrufezeichen</content>
+  <content contentuid="BG3AccessKeySignCaret" version="1">Zirkumflex</content>
+  <content contentuid="BG3AccessKeySignDollar" version="1">Dollar</content>
+  <content contentuid="BG3AccessKeySignRightParen" version="1">runde Klammer zu</content>
+  <content contentuid="BG3AccessKeySignAsterisk" version="1">Sternchen</content>
 </contentList>
