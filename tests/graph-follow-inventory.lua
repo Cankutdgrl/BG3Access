@@ -123,6 +123,12 @@ check(entry(snapshot, "button/PickUpButton").value == "A" and entry(snapshot, "b
 check(entry(snapshot, "button/PlayerInvToggle").label == "Open Inventory", "the bag toggle is captioned by its hint")
 check(not entry(snapshot, "button/DropButton"), "a hidden prompt is not listed")
 check(#driven == 0, "reading the container drives nothing")
+-- CellRoot carries the item's card (CharacterSheetTemplates_c.xaml, Template.InventoryContainer).
+daggerRoot.props.ToolTip = node("ls.LSTooltip", { PlacementTarget = daggerRoot, IsOpen = true },
+    { node("DockPanel", {}, { text("Dagger"), text("1d4 Piercing") }) })
+local card = assert(Host.tooltip(snapshot.context, "item/container/Dagger"))
+check(card.lines[2] and card.lines[2].text == "1d4 Piercing", "Back reads the item's own card, damage and all")
+daggerRoot.props.ToolTip = nil
 
 Nav.start()
 tick()

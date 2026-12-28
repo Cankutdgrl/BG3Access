@@ -101,6 +101,30 @@ local described = table.concat(lines, " ")
 check(described:find("Drink to heal.", 1, true) and described:find("50", 1, true) and described:find("0.5", 1, true),
     "Space reads description, value and weight")
 
+-- The slot's drawn cell carries the item's card: ListBoxItem (DataContext the slot), CellRoot (the
+-- item), ToolTip an LSTooltip (DataTemplates.xaml, BaseInvContainerItemStyle), in the list
+-- ContainerListBox inside the container's own row of MainList (Container.xaml).
+local function drawn(slot, card)
+    local cellRoot = node("ls.LSEntityObject", { Name = "CellRoot", DataContext = slot.props.Object })
+    cellRoot.props.ToolTip = node("ls.LSTooltip", { PlacementTarget = cellRoot, IsOpen = true },
+        { node("DockPanel", {}, card) })
+    return node("ListBoxItem", { DataContext = slot }, { cellRoot })
+end
+local function words(s) return node("TextBlock", { Text = s }) end
+local function cardText(context, key)
+    local read = game.update(Host.tooltip, context, key)
+    local out = {}
+    for _, line in ipairs(read and read.lines or {}) do out[#out + 1] = line.text end
+    return table.concat(out, " ")
+end
+dagger.props.Description = "A plain blade."
+widget.children = { node("ListBox", { Name = "MainList" }, { node("ListBoxItem", { DataContext = body }, {
+    node("ListBox", { Name = "ContainerListBox" }, { drawn(slots[3], { words("Dagger"), words("1d4 Piercing") }) }) }) }) }
+check(cardText(snapshot.context, "item/1/d-1"):find("1d4 Piercing", 1, true), "Space reads the item's own card, damage and all")
+check(cardText(snapshot.context, "item/1/p-1"):find("Drink to heal.", 1, true),
+    "an item whose cell is not drawn keeps its description")
+widget.children, dagger.props.Description = {}, nil
+
 check(perform(snapshot.context, "item/1/d-1", "focus"), "focusing an item needs no control")
 check(#executed == 0, "browsing takes nothing")
 check(perform(snapshot.context, "item/1/d-1", "activate"), "Enter takes the item")
@@ -197,6 +221,10 @@ tick(nav)
 key(nav, "DOWN")
 check(spoken[#spoken]:find("Gold, quantity 100", 1, true) and not pickList.props.SelectedItem and not picked,
     "browsing reads the item without selecting or stealing it")
+
+pickList.children = { drawn(goldSlot, { words("Gold"), words("Worth its weight.") }) }
+check(cardText(assert(snap()).context, "item/g-1"):find("Worth its weight.", 1, true), "Space reads the card in a pocket too")
+pickList.children = {}
 
 local beforeSelection = #spoken
 key(nav, "RETURN")

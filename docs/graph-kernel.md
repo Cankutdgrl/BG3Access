@@ -1152,8 +1152,9 @@ and `LootInventory.Slots[].Object` gives the item (`Name`, `Count`, `IsStolen`,
 `Description`, `Gold`, `Stats.Weight.Value`). Each container is one group; empty
 slots are skipped and an empty container says so. Enter runs
 `TakeItemCommand.ActionCommand(item)`, the slot's double-click action; the Take all
-entry runs `TakeAllAndCloseCommand`. Space opens the item's description, value and
-weight. Escape is left to the game, which closes the window. The persistent HUD
+entry runs `TakeAllAndCloseCommand`. Space opens the item's own card, which the slot's cell
+carries (`CellRoot`, `LSTooltip`) as the bag's does; its description, value and weight stand in
+while no cell is drawn. The pad's window and both pickpocket pages do the same. Escape is left to the game, which closes the window. The persistent HUD
 does not count as an overlay. Ext.Graph has no parameterised command call, so the
 adapter uses SE's Noesis `CanExecute`/`Execute` bindings and refuses a command the
 game reports as unavailable.
