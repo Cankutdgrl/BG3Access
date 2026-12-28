@@ -769,7 +769,8 @@ The same session found the two costs left in a category switch, both game route 
   walk leaves it. It is dropped when something can have changed the ways (`h.checkReach`): a use,
   once the character had the time to get there, and a character standing where its place of a
   moment ago has no way from (a jump, a fall, a teleport), asked over the few metres back. A drop
-  starts a search of its own, as fog that only fades starts none any more.
+  starts a search of its own. Even on unchanged ground, the oldest route answer
+  triggers a new search when it expires, including when every route was blocked.
 
 ## Object state: doors and containers (2026-11-20)
 
@@ -986,6 +987,10 @@ game stands still for one search at a time and not for all of them, 0.6 to 1.2 s
 way the first search finds is walked in the key's own frame. A key pressed before the end is
 answered after it, with the rest searched at once; another character, another level, a page opening,
 harm or a fight beginning ends the search with no walk.
+Opening the journal map cancels a pending world search even when the character stays
+the same. Delete can still start a walk from the map. A pending Enter or I interaction
+stays with its search until that search starts a walk or sends a server order. A failed
+or cancelled search leaves no interaction for an earlier walk to perform.
 
 It is said and walked: "The way needs a jump of 5 m; walking to the edge, 12 m". At the edge the
 landing goes under the exploration cursor. With "Jump across gaps on the way" on (autoJump, the

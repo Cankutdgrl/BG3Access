@@ -1121,11 +1121,27 @@ function M.new(host,keys,audio,combat,field,minigames)
     -- a key pressed before the end is answered after it (finishSearch), an earlier walk is not
     -- followed further (tick), and another character, another level, a fight beginning or a page
     -- opening ends the search with no walk.
-    local function walk(target,guide)
-        if not host.inSteps then return walkNow(target,guide) end
-        local step=host.inSteps(function() walkNow(target,guide) end)
+    local function walk(target,guide,use)
+        -- Keep the interaction with this search until it finishes. If the search is
+        -- cancelled or finds no route, an older walk must never inherit the use.
+        if n.hopChain or n.passageChain or n.jumpChain then use=n.useOnArrival end
+        n.useOnArrival=nil
+        local function run()
+            if not use then return walkNow(target,guide) end
+            local previousWalk,jump,passage,retry=n.walkWatch,n.jumpWatch,n.passageWatch,n.passageRetry
+            n.asking=nil
+            walkNow(target,guide)
+            -- A server order can still be waiting for its answer. A refusal clears
+            -- the use just as it does for an order given in the key's own frame.
+            if n.asking or (n.walkWatch and n.walkWatch~=previousWalk) or (n.jumpWatch and n.jumpWatch~=jump)
+                or (n.passageWatch and n.passageWatch~=passage) or (n.passageRetry and n.passageRetry~=retry) then
+                n.useOnArrival=use
+            end
+        end
+        if not host.inSteps then return run() end
+        local step=host.inSteps(run)
         n.search=nil
-        if not step() then n.search={step=step,combat=n.actor.combat} end
+        if not step() then n.search={step=step,combat=n.actor.combat,actor=n.actor.id} end
     end
     -- said: that there will be no walk, where nothing else tells.
     local function dropSearch(said)
@@ -1136,6 +1152,7 @@ function M.new(host,keys,audio,combat,field,minigames)
     local function advanceSearch(whole)
         local s=n.search
         if not s then return end
+        if n.actor.id~=s.actor then dropSearch(); return end
         if n.actor.combat and not s.combat then dropSearch(true); return end
         -- Cleared first: an error in the search ends it, as one in the key's own frame did.
         n.search=nil
@@ -1504,6 +1521,7 @@ function M.new(host,keys,audio,combat,field,minigames)
         function combat.asks() return n.config.confirmBattle end
         function combat.used(jump)
             if jump and n.jumpWatch then return end
+            dropSearch()
             local w=n.walkWatch
             n.walkWatch=nil; n.jumpWatch=nil; n.passageWatch=nil; n.passageRetry=nil; n.useOnArrival=nil; n.asking=nil
             if w then journal("arrive",{target=w.target,quest=w.quest,result="actionUsed",legs=w.legs}) end
@@ -1635,15 +1653,7 @@ function M.new(host,keys,audio,combat,field,minigames)
             and distance(fresh.position,n.actor.position)<=CAMERA_REACH
         diagnose("use-target",{target=item.name,touched=n.touched,game=inSight and true or false})
         if inSight then return interact(item) end
-        n.useOnArrival={id=item.id,name=item.name,actor=n.actor.id}
-        -- Kept only for a watch this walk began: an older walk still watched would end in this
-        -- use when this one never started (no route, refused).
-        local before={n.walkWatch,n.jumpWatch,n.passageWatch,n.passageRetry}
-        n.asking=nil
-        walk(item,true)
-        local began=n.walkWatch~=before[1] and n.walkWatch or n.jumpWatch~=before[2] and n.jumpWatch
-            or n.passageWatch~=before[3] and n.passageWatch or n.passageRetry~=before[4] and n.passageRetry or n.asking
-        if not began then n.useOnArrival=nil end
+        walk(item,true,{id=item.id,name=item.name,actor=n.actor.id})
     end
     local function useTarget()
         local item=touchedItem()
@@ -1727,6 +1737,9 @@ function M.new(host,keys,audio,combat,field,minigames)
         return (name or T("LocationUnknown","Location unknown"))..(room and (", "..room) or "")..", "..spatial(point,n.actor.position),explored
     end
     local function enterMap(now)
+        -- The journal can open without losing actor context. Discard only a
+        -- pending world search, before accepting any walk ordered on the map.
+        dropSearch()
         local keep=n.mapMemory
         if not (keep and keep.scene==n.actor.context) then keep=nil end
         n.map={saved={cursor=copy(n.cursor),gridOrigin=n.gridOrigin and copy(n.gridOrigin),roomId=n.roomId,selected=n.selected,
