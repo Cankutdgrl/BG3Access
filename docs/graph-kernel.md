@@ -1446,7 +1446,15 @@ it, or takes it off when it is worn), the worn one marked as its cell is (`Equip
 demand (`findTooltip`), else its description, value and weight. Arrows only scroll a row into
 view, and landing on something new runs the command the game runs as the pointer enters it
 (`ClearItemNewFlag`, a slot's `UpdateEquipmentSlotNewFlagCommand`), so "new" is said once; on
-the pad the game does that itself. Party members switch with the game's own `[`, `]` and F1-F4, which the graph leaves alone.
+the pad the game does that itself. Party members switch with the game's own `[`, `]` and F1-F4,
+which the graph leaves alone.
+
+Enter on something to wear is answered. In a slot's list the row's mark comes or goes; from the bag
+the item leaves, and the game's own Osiris events `Equipped` and `Unequipped`, which the server half
+passes on (`a11y-nav-server.lua`, `wearListen`), say what became of it: "Dagger: Equipped". A press
+after which the item is still there, with the same mark and no event, says "Nothing happened" after a
+second (heard 2026-12-26 as silence). Without the server half (a host who lacks the mod) an item
+that left the bag goes unanswered, as before.
 
 **Backspace is the graph's right click.** An entry with `secondary = true` owns Backspace and
 the navigator performs the `secondary` action. On an item or a worn slot it calls the new

@@ -149,4 +149,92 @@ check(#spoken > said and last():find("stolen", 1, true), "a mark an item gains u
 dagger.props.IsStolen = false
 nav.stop()
 
+-- Putting on and taking off. The two halves of the mod are joined as in the game: the server hears
+-- Osiris' Equipped(item, character) and Unequipped(item, character), the item as template name and
+-- uuid ("WPN_HUM_Shield_A_0_12d5d491-...", Osiris log of 2026-12-26), and tells the client.
+_P = function() end
+local osiris, received, sent = {}, {}, nil
+Ext.Osiris = { RegisterListener = function(name, arity, _, handler) osiris[name .. "/" .. arity] = handler end }
+Ext.Json = { Stringify = function(message) sent = message; return "message" end, Parse = function() return sent end }
+Ext.Net = { BroadcastMessage = function(channel, body)
+    for _, handler in ipairs(received) do handler({ Channel = channel, Payload = body }) end
+end, PostMessageToServer = function() end }
+Ext.Events = { NetMessage = { Subscribe = function(_, handler) received[#received + 1] = handler; return #received end } }
+Ext.Utils = { MonotonicTime = function() return now end }
+A11y = assert(loadfile(root .. "/lua/a11y-menu.lua"))()
+assert(loadfile(root .. "/lua/a11y-nav.lua"))().listen()
+assert(loadfile(root .. "/lua/a11y-nav-server.lua"))().wearListen()
+local function story(event, uuid)
+    game.call(osiris[event .. "/2"], "WPN_HUM_Thing_A_0_" .. uuid, "S_Player_Tav_c774d764-4a17-48dc-b470-32ace9ce447d")
+end
+local daggerId, violinId = "12d5d491-0080-c9d8-0ba4-81f57e05fecf", "9e04fdc5-9b27-90ee-4b8e-3476cd5c12ed"
+dagger.props.EntityUUID, violin.props.EntityUUID = daggerId, violinId
+local used
+command("UseGameObject", function(props) used = props.Name end)
+
+nav = Nav.new(Host, K)
+nav.start(); tick(nav)
+key(nav, "HOME")
+local cells = bag.children
+said = #spoken
+key(nav, "RETURN")
+check(used == "Dagger" and #spoken == said, "Enter uses the item, and nothing is said before the game answers")
+story("Equipped", "00000000-0000-0000-0000-000000000000")
+story("Equipped", daggerId)
+tick(nav)
+check(#spoken == said, "the event alone waits for the bag")
+bag.children = { cells[2] }
+tick(nav); tick(nav)
+check(#spoken == said + 2 and last() == "Dagger: Equipped",
+    "the row the cursor goes to is said, then what became of the item: " .. table.concat(spoken, " | ", said))
+for _ = 1, 15 do tick(nav) end
+check(#spoken == said + 2, "answered once")
+
+nav.stop()
+bag.children = cells
+now = now + 5000
+nav = Nav.new(Host, K)
+nav.start(); tick(nav)
+said = #spoken
+key(nav, "RETURN")
+for _ = 1, 9 do tick(nav) end
+check(#spoken == said, "a press is given its second")
+tick(nav); tick(nav)
+check(#spoken == said + 1 and last() == "Nothing happened", "a press nothing came of says so: " .. last())
+key(nav, "DOWN")
+said = #spoken
+key(nav, "RETURN")
+check(used == "Rope", "a thing that is not worn is used")
+for _ = 1, 15 do tick(nav) end
+check(#spoken == said, "and has no such answer")
+
+-- In the slot's list the item stays, and its mark is the answer.
+local dress
+function pressed() if dress then dress() end end
+popup.props.Visibility = "Visible"
+tick(nav)
+key(nav, "HOME")
+dress = function() violin.props.Equipped, violin.props.EquippedBy = worn("NotEquipped"), game.none; story("Unequipped", violinId) end
+said = #spoken
+key(nav, "RETURN"); tick(nav); tick(nav)
+check(#spoken == said + 1 and last() == "Violin: taken off", "Enter on the worn item takes it off, and says so: " .. last())
+dress = function() violin.props.Equipped, violin.props.EquippedBy = worn("Equipped"), tav; story("Equipped", violinId) end
+said = #spoken
+key(nav, "RETURN"); tick(nav); tick(nav)
+check(#spoken == said + 1 and last() == "Equipped", "put on again it is said once, by the row: " .. last())
+dress = nil
+said = #spoken
+key(nav, "RETURN")
+for _ = 1, 12 do tick(nav) end
+check(#spoken == said + 1 and last() == "Nothing happened", "a press the list shows nothing of says so")
+key(nav, "RETURN")
+popup.props.Visibility = "Collapsed"
+bag.children = { cells[2] }
+now = now + 60000
+said = #spoken
+tick(nav); tick(nav)
+check(table.concat(spoken, "|", said + 1):find("Nothing happened", 1, true) == nil, "a press left behind long ago is not answered")
+bag.children = cells
+nav.stop()
+
 print("graph-items: " .. checks .. " checks passed")

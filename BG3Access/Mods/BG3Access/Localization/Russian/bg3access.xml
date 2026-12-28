@@ -829,6 +829,7 @@
   <content contentuid="BG3AccessJournalUpdated" version="1">обновлено</content>
   <content contentuid="BG3AccessJournalEmpty" version="1">Заданий нет</content>
   <content contentuid="BG3AccessInventoryNew" version="1">новое</content>
+  <content contentuid="BG3AccessInventoryTakenOff" version="1">снято</content>
   <content contentuid="BG3AccessInventoryGold" version="1">[1]: [2]</content>
   <content contentuid="BG3AccessInventoryWeight" version="1">Вес: [1] из [2]</content>
   <content contentuid="BG3AccessInventorySlotItem" version="1">[1]: [2]</content>

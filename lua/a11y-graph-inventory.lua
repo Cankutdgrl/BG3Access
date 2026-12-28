@@ -169,6 +169,7 @@ local PREPARE_SPELLS = "h23ac2ed9g60c8g4d02gaedag5f37282cd1a5"
 local SPELL_VALUES = { CastAbilityContainer = { "h3289692bg0388g4f68gad45g82b8fd0ffbf8", "Spellcasting Ability" },
     SpellDCContainer = { "h1eb444a8g4504g4584g8848g63dbed07edee", "Spell Save DC" },
     SpellAttackContainer = { "h78fc0f9agc230g4fb0g954egc7dc99ff702f", "Spell Attack" } }
+local WEAR_WAIT = 1000 -- ms after which a press nothing came of is said; the game took 400 (2026-12-26)
 local MENU_WAIT = 1000 -- ms a requested context menu may take to open
 -- The Character Sheet page: its name (the quick menu's own caption), the stats column's tabs by
 -- x:Name with their tooltips, and the section headings drawn inside the tabs (BaseTitleStyle and
@@ -301,6 +302,14 @@ function M.worn(host, item, character)
     return name and host.format(EQUIPPED_BY, "Equipped by %s", name) or host.translate(EQUIPPED, "Equipped")
 end
 
+-- The thing to wear Enter was last pressed on: { item, name, list, mark, deadline }, then on, what
+-- the server heard of it, and gone, when it left the bag. One press, one answer.
+local asked
+-- From the server (a11y-nav-server, wearListen): put on, or taken off.
+function M.wearing(item, on)
+    if asked and asked.item == item then asked.on = on end
+end
+
 function M.new(host)
     local read, text, walk, class = host.read, host.text, host.walk, host.class
     local S = {}
@@ -382,6 +391,39 @@ function M.new(host)
         local ok, can = pcall(function() return command:CanExecute(parameter) end)
         if ok and can == false then return false end
         return (pcall(function() command:Execute(parameter) end))
+    end
+
+    -- What Enter is about to put on or take off, asked for only as it is pressed.
+    -- list: the row stays in the slot's list and carries the mark; the bag loses the item.
+    local function wear(item, character, list)
+        return function()
+            local uuid = read(item, "EntityUUID")
+            if uuid == nil or not list and read(item, "IsEquipment") ~= true then return nil end
+            return { item = tostring(uuid), name = itemName(item), list = list,
+                mark = M.worn(host, item, character), deadline = now() + WEAR_WAIT }
+        end
+    end
+    -- What came of that press, looked at on every read until it is answered. shown: the item, where
+    -- it is still listed.
+    local function answerWear(shown, character)
+        local time, mark = now(), shown and M.worn(host, shown, character)
+        if not asked or time > asked.deadline + WEAR_WAIT then asked = nil; return end
+        local on = asked.on
+        if asked.list and shown and mark ~= asked.mark then
+            -- The navigator says a mark the row gained; one it lost is said here.
+            if mark then asked = nil; return end
+            on = false
+        elseif time < asked.deadline then
+            -- The bag's next row is said as the item leaves; the answer comes after it.
+            if shown == nil then asked.gone = asked.gone or time end
+            if on == nil or not asked.gone or time <= asked.gone then return end
+        end
+        local name = asked.name
+        asked = nil
+        if on ~= nil then
+            host.speak(host.format("InventorySlotItem", "%s: %s", name, on and host.translate(EQUIPPED, "Equipped")
+                or host.translate("InventoryTakenOff", "taken off")))
+        elseif shown then host.speak(host.translate("InteractionNothingHappened", "Nothing happened")) end
     end
 
     -- The rows of an open context menu: a title per IsTitle entry, then its entries.
@@ -1250,14 +1292,16 @@ function M.new(host)
             if popup.root and (popup.list or popup.close) then
                 local available = { key = "InventoryAvailable", title = popup.title or name, entries = {},
                     context = context .. ":available:" .. id(popup.root), stopTitles = {} }
-                local availableBindings = {}
+                local availableBindings, pressed = {}, nil
                 for i, row in ipairs(popup.containers) do
                     local item = read(row.slot, "Object")
                     if item then
                         local button = find(row.container, function(object)
                             return class(object):find("Button", 1, true) ~= nil
                         end)
-                        local key = "available/" .. tostring(read(item, "EntityUUID") or i)
+                        local uuid = tostring(read(item, "EntityUUID") or i)
+                        if asked and asked.item == uuid then pressed = item end
+                        local key = "available/" .. uuid
                         local menu, menuBindings = menuFor(widget, key, row.container, itemName(item))
                         if menu then return menu, menuBindings end
                         available.entries[#available.entries + 1] = { key = key, label = itemLabel(item),
@@ -1265,10 +1309,12 @@ function M.new(host)
                             reason = itemStates(item, character), marks = true, activate = true, secondary = true }
                         availableBindings[key] = { inventory = true, control = button, container = row.container,
                             list = popup.list, model = row.slot, description = itemDetails(item),
-                            findTooltip = tooltipFinder(row.container), visited = visited(model, "ClearItemNewFlag", item) }
+                            findTooltip = tooltipFinder(row.container), visited = visited(model, "ClearItemNewFlag", item),
+                            wear = wear(item, character, true) }
                         available.initialKey = available.initialKey or key
                     end
                 end
+                answerWear(pressed, character)
                 if #available.entries == 0 then
                     available.entries[1] = { key = "available/empty", label = text(EMPTY) or "Empty",
                         stop = "available", role = "Text", speechRole = false, enabled = true }
@@ -1323,22 +1369,26 @@ function M.new(host)
                       visited = visited(model, "UpdateEquipmentSlotNewFlagCommand", row.slot) })
             end
 
-            local items = 0
+            local items, pressed = 0, nil
             for i, row in ipairs(inventory.containers) do
                 local item = read(row.slot, "Object")
                 if item then
                     items = items + 1
-                    local key = "item/" .. tostring(read(item, "EntityUUID") or read(row.slot, "Index") or i)
+                    local uuid = tostring(read(item, "EntityUUID") or read(row.slot, "Index") or i)
+                    if asked and asked.item == uuid then pressed = item end
+                    local key = "item/" .. uuid
                     local menu, menuBindings = menuFor(widget, key, row.container, itemName(item))
                     if menu then return menu, menuBindings end
                     key = add({ key = key, label = itemLabel(item), stop = "items", reason = itemStates(item),
                         marks = true, activate = true, secondary = true },
                         { item = item, owner = model, container = row.container, list = inventory.list,
                           model = row.slot, description = itemDetails(item),
-                          findTooltip = tooltipFinder(row.container), visited = visited(model, "ClearItemNewFlag", item) })
+                          findTooltip = tooltipFinder(row.container), visited = visited(model, "ClearItemNewFlag", item),
+                          wear = wear(item, character) })
                     snapshot.initialKey = snapshot.initialKey or key
                 end
             end
+            answerWear(pressed, character)
             if items == 0 then
                 add({ key = "items/empty", label = text(EMPTY) or "Empty", stop = "items", role = "Text" },
                     { passive = true, control = inventory.list or root })
@@ -1578,8 +1628,9 @@ function M.new(host)
         if not entriesByKey[snapshot.initialKey] then snapshot.initialKey = snapshot.entries[1].key end
         -- The bags change when the player acts or the game's focus moves, as on the pad (SETTLED);
         -- an item the game moves by itself is heard at the host's one-second reread. While a
-        -- context menu Backspace asked for has yet to open, every scan reads, to find it.
-        snapshot.mark = function() return menuRequest == nil and "" or nil end
+        -- context menu Backspace asked for has yet to open, or something put on is not answered,
+        -- every scan reads, to find it.
+        snapshot.mark = function() return menuRequest == nil and asked == nil and "" or nil end
         return snapshot, bindings
     end
 
@@ -1665,12 +1716,17 @@ function M.new(host)
             if read(binding.select, "IsEnabled") == false then return false end
             return api.SetControlValue(binding.select, "IsSelected", true)
         end
+        local worn = binding.wear and binding.wear()
         if binding.item then
-            return run(binding.owner, "UseGameObject", binding.item)
+            local used = run(binding.owner, "UseGameObject", binding.item)
+            if used and worn then asked = worn end
+            return used
         end
         local control = binding.control
         if not control or read(control, "IsEnabled") == false then return false end
-        return api.Activate(control)
+        local clicked = api.Activate(control)
+        if clicked and worn then asked = worn end
+        return clicked
     end
     return S
 end

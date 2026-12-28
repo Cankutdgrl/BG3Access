@@ -829,6 +829,7 @@
   <content contentuid="BG3AccessJournalUpdated" version="1">mise à jour</content>
   <content contentuid="BG3AccessJournalEmpty" version="1">Aucune quête</content>
   <content contentuid="BG3AccessInventoryNew" version="1">nouveau</content>
+  <content contentuid="BG3AccessInventoryTakenOff" version="1">retiré</content>
   <content contentuid="BG3AccessInventoryGold" version="1">[1] : [2]</content>
   <content contentuid="BG3AccessInventoryWeight" version="1">Poids : [1] sur [2]</content>
   <content contentuid="BG3AccessInventorySlotItem" version="1">[1] : [2]</content>

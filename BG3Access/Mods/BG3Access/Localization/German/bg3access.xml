@@ -829,6 +829,7 @@
   <content contentuid="BG3AccessJournalUpdated" version="1">aktualisiert</content>
   <content contentuid="BG3AccessJournalEmpty" version="1">Keine Quests</content>
   <content contentuid="BG3AccessInventoryNew" version="1">neu</content>
+  <content contentuid="BG3AccessInventoryTakenOff" version="1">abgelegt</content>
   <content contentuid="BG3AccessInventoryGold" version="1">[1]: [2]</content>
   <content contentuid="BG3AccessInventoryWeight" version="1">Gewicht: [1] von [2]</content>
   <content contentuid="BG3AccessInventorySlotItem" version="1">[1]: [2]</content>

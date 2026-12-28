@@ -860,7 +860,7 @@ local function inventoryAdapterFor()
     if not inventoryAdapter then
         inventoryAdapter = _G.InventoryGraph.new({ buttonName = padButton, promptValue = H.promptValue, promptLine = H.promptLine, read = read, text = text, walk = walk, class = class, label = label,
             renderedText = renderedText, characterName = characterName, api = api, time = function() return H.time() end,
-            weightLine = weightLine,
+            weightLine = weightLine, speak = function(line) H.speak(line, false) end,
             recordGap = function(what, example) pcall(H.recordGap, what, example) end,
             translate = function(key, fallback) return H.translate(key, fallback) end,
             format = function(key, fallback, ...) return H.format(key, fallback, ...) end,

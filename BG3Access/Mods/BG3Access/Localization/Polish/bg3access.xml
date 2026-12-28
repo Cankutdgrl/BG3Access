@@ -829,6 +829,7 @@
   <content contentuid="BG3AccessJournalUpdated" version="1">zaktualizowano</content>
   <content contentuid="BG3AccessJournalEmpty" version="1">Brak zadań</content>
   <content contentuid="BG3AccessInventoryNew" version="1">nowe</content>
+  <content contentuid="BG3AccessInventoryTakenOff" version="1">zdjęte</content>
   <content contentuid="BG3AccessInventoryGold" version="1">[1]: [2]</content>
   <content contentuid="BG3AccessInventoryWeight" version="1">Waga: [1] z [2]</content>
   <content contentuid="BG3AccessInventorySlotItem" version="1">[1]: [2]</content>
