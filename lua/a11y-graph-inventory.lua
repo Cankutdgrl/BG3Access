@@ -1585,7 +1585,11 @@ function M.new(host)
                     end
                     return true
                 end
-                if kind:find("Button", 1, true) or kind:find("CheckBox", 1, true) then button(object, "craft"); return true end
+                if kind:find("Button", 1, true) or kind:find("CheckBox", 1, true) then
+                    button(object, "craft")
+                    lastText = nil -- a count after it belongs to no ingredient before it
+                    return true
+                end
                 if kind:find("TextBlock", 1, true) then
                     local line = host.renderedText(object)
                     if line and line ~= "" and not line:match("^[%s%p]+$") then
@@ -1603,7 +1607,6 @@ function M.new(host)
                     end
                     return true
                 end
-                if kind:find("Button", 1, true) then lastText = nil end
             end, 20000, 96)
             if groups == 0 then
                 add({ key = "alchemy/empty", label = text(EMPTY) or "Empty", stop = "recipes", role = "Text" },

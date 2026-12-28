@@ -247,4 +247,15 @@ check(table.concat(spoken, "|", said + 1):find("Nothing happened", 1, true) == n
 bag.children = cells
 nav.stop()
 
+-- Alchemy: an ingredient's kind, name and count are one line (CraftingSlot: Title, Name, Count); a
+-- count after a button is not the ingredient's.
+panel.children[1].props.Visibility = "Collapsed"
+panel.children[3] = node("Grid", { Name = "AlchemyPanel" }, { node("StackPanel", { Name = "EntryRoot" },
+    { text("Salt:", "Title"), text("Bogrot", "Name"), text("0/1", "Count") }),
+    node("ls.LSButton", { Name = "ExtractCraftingButton", IsEnabled = true }, { text("Extract") }), text("2/3", "ExtractResultCount") })
+now = now + 5000
+local lines = {}
+for _, e in ipairs(snap().entries) do if e.stop == "craft" then lines[#lines + 1] = e.label end end
+check(table.concat(lines, "|") == "Salt: Bogrot, 0/1|Extract|2/3", "each count stands with its own line: " .. table.concat(lines, "|"))
+
 print("graph-items: " .. checks .. " checks passed")
