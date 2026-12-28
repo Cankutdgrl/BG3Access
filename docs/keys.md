@@ -26,6 +26,7 @@ CapsLock or the numpad, so your screen reader keys stay yours.
 - [The world: where am I](#the-world-where-am-i)
 - [The world: quests and marks](#the-world-quests-and-marks)
 - [The world: sounds](#the-world-sounds)
+- [The journal's map](#the-journals-map)
 - [Combat](#combat)
 - [Game keys you will still use](#game-keys-you-will-still-use)
 - [Mod settings](#mod-settings)
@@ -335,6 +336,30 @@ player sees on the map to a full guide. It never names what is to come.
 - Shift+F1, held: play wall tones while held.
 - Shift+F2, held: play sonar while held.
 
+## The journal's map
+
+Ctrl+M opens the map on its Map cursor stop. Tab goes to the waypoints and back, Escape closes
+the map.
+
+- W, A, S, D or the arrow keys: move the map cursor, three times as fast as in the world and
+  over walls. With Shift: 5 metre steps. Up is north; Q and E do not turn it. At the map's edge
+  it stops and says so.
+- While it moves, a sound marks each marker and the edge of the fog it crosses, and a named
+  place or an explored room is said as the cursor comes into it. Resting on a marker says it.
+- Page Down and Page Up (with Ctrl, the categories) and the quick lists: only what the map
+  shows. Waypoints are with the things to use (M), ways out on V, traders with the neutrals (N),
+  named places and secrets on B.
+- Enter: on a waypoint, travel there. Elsewhere, put the world cursor there and close the map.
+  With "Camera follows the cursor" on, a spot more than 50 m from the character is refused:
+  Backspace walks there.
+- Backspace: walk there; the map stays open. In a fight, the fight's own move.
+- Home or Slash: the map cursor to what you last heard. C: back to the character.
+- K: the map cursor's position. Z: where it is. X: describe. End: how far.
+  Ctrl+Shift+B: place or remove a mark.
+- Ctrl+F1: the map's keys.
+- On the Waypoints stop: the found waypoints; Ctrl+Up and Ctrl+Down jump between regions,
+  Enter travels.
+
 ## Combat
 
 Exploration keys, the scanner and the quick lists keep working in a fight. Your turn, the
@@ -513,3 +538,14 @@ With the "chords only" layout the d-pad stays the game's, and the scanner moves 
 chords" in the settings turns all of the mod's pad buttons off.
 
 In the mod settings: d-pad to move and change, A to choose, B to go back and close.
+
+On the journal's map, with its waypoint list shut:
+
+- The map cursor is the centre of the game's map: the left stick pans the map under it, the
+  right stick zooms. While your character is walking, the first push of the left stick stops
+  the walk; after that it pans again.
+- D-pad: scanner objects and categories, as in the world.
+- B + A: walk there.
+- A: the game's own: travel from a waypoint at the centre.
+- Y: the game's waypoint list; A on a row travels there.
+- LT + RT: the map's buttons.

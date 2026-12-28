@@ -2777,4 +2777,128 @@ do
     e.holdEdgePan(true); e.holdEdgePan(false); check(switches.DisableEdgePanning==true,"a player's own off stays off")
     Ext.Utils=utils
 end
+
+-- The journal's map for the map cursor (h.mapScan, 2026-12-20): every marker the map draws as an
+-- item of the scanner, in the map's own words; a quest's markers one row with its targets.
+do
+    local foe=entity("cccccccc-0000-0000-0000-000000000001",{5,0,5},{["ecl::Character"]=true})
+    h.mapNode=uiObject({DataContext=uiObject({CurrentPlayer=uiObject({WorldMap=uiObject({Markers={
+        uiObject({Type="Waypoint",WorldPos={100,50},Height=3,Name="hcliffs",GameObject=uiObject({})}),
+        uiObject({Type="Trader",WorldPos={40,10},Height=1,Name="hgrat",GameObject=uiObject({})}),
+        uiObject({Type="CharacterEnemy",WorldPos={5,5},Height=0,GameObject=uiObject({EntityUUID="cccccccc-0000-0000-0000-000000000001",WantsToTalk=true})}),
+        uiObject({Type="Custom",WorldPos={7,8},Height=0,Name="hnote",GameObject=uiObject({})}),
+        uiObject({Type="QuestMarker",WorldPos={1,2},Height=0,Name="hhelm",JournalItemView=uiObject({Quest=uiObject({Title="hquest"})})}),
+        uiObject({Type="QuestMarker",WorldPos={3,4},Height=0,Name="hpod",JournalItemView=uiObject({Quest=uiObject({Title="hquest"})})}),
+        uiObject({Type="LocationMarker",WorldPos={9,9},Height=0,Name="hgrove",GameObject=uiObject({})}),
+        uiObject({Type="Portal",WorldPos={12,0},Height=0,Name="hcave",GameObject=uiObject({})})}})})})})
+    -- Found shrines come from the game's record, not the markers: one beside the waypoint marker
+    -- is the same shrine, one elsewhere is added, one not found is not.
+    local placeTables,unlockedBefore,wpName=_G.Nav.placeTables,_G.Nav.wpUnlocked,_G.Nav.wpName
+    _G.Nav.placeTables=function() return {},{{"WAYP_A","ha",nil,101,3,51},{"WAYP_B","hb",nil,-40,0,-40},{"WAYP_C","hc",nil,0,0,-90}},"L" end
+    _G.Nav.wpUnlocked={WAYP_A=true,WAYP_B=true}
+    _G.Nav.wpName=function(w) return "Shrine "..w[1] end
+    local list=h.mapScan({0,0,0},{position={0,0,0}},{marks=false})
+    local logged
+    for i=#h.diagnostics,1,-1 do if h.diagnostics[i].kind=="map-markers" then logged=h.diagnostics[i].data; break end end
+    -- A person moving on the map is no new make-up: nothing more is logged.
+    local before=#h.diagnostics
+    h.mapScan({0,0,0},{position={0,0,0}},{marks=false})
+    local again=0
+    for i=before+1,#h.diagnostics do if h.diagnostics[i].kind=="map-markers" then again=again+1 end end
+    -- On the pad the waypoints are the game's list's and its A's: neither marker nor record lists one.
+    local padList=h.mapScan({0,0,0},{position={0,0,0},keyboard=false},{marks=false})
+    _G.Nav.placeTables,_G.Nav.wpUnlocked,_G.Nav.wpName=placeTables,unlockedBefore,wpName
+    local padWaypoints=0
+    for _,item in ipairs(padList) do if item.waypoint then padWaypoints=padWaypoints+1 end end
+    check(#padList==6 and padWaypoints==0,"the pad's map cursor lists no waypoint, the rest as on the keyboard: "..#padList)
+    local by={}
+    for _,item in ipairs(list) do
+        if not tostring(item.id):find("^map/waypoint/") then by[item.mapMarker==true and "quest" or tostring(item.mapMarker or item.kind)]=item end
+    end
+    check(#list==8,"each marker is an item, a quest's two markers one row, and the found shrine the markers lack: "..#list)
+    local shrine
+    for _,item in ipairs(list) do if item.id=="map/waypoint/WAYP_B" then shrine=item end end
+    check(shrine and shrine.waypoint and shrine.kind=="objects" and shrine.name=="Shrine WAYP_B" and shrine.position[1]==-40,
+        "a found waypoint the map's markers lack is listed from the game's record of found shrines")
+    check(by.Portal and by.Portal.kind=="exits" and by.Portal.roomExit,"a way out is an exit")
+    check(by.Waypoint and by.Waypoint.kind=="objects" and by.Waypoint.waypoint and by.Waypoint.name=="Localized hcliffs"
+        and by.Waypoint.position[1]==100 and by.Waypoint.position[2]==3 and by.Waypoint.position[3]==50,
+        "a waypoint is an interactable named by its mark, WorldPos as x,z and Height as y")
+    check(by.Trader and by.Trader.kind=="neutrals" and by.Trader.name=="Localized hgrat" and by.Trader.typeWord,
+        "a trader is named by his mark, with the map's word for traders")
+    check(by.CharacterEnemy and by.CharacterEnemy.id=="cccccccc-0000-0000-0000-000000000001" and by.CharacterEnemy.kind=="enemies"
+        and by.CharacterEnemy.entity==foe and by.CharacterEnemy.talk,"a person is the person, and one who wants to talk says so")
+    check(by.Custom and by.Custom.kind=="marks" and by.Custom.gameMark,"the player's own marks on the map are in Marks")
+    check(by.LocationMarker and by.LocationMarker.kind=="markers" and by.LocationMarker.name=="Localized hgrove",
+        "a named place on the map is a point of interest")
+    local quest
+    for _,item in ipairs(list) do if item.questRow then quest=item end end
+    check(quest and #quest.targets==2 and quest.name=="Localized hquest" and quest.targets[2].name=="Localized hpod",
+        "a quest's markers are its targets inside one row")
+    check(logged and logged.count==8 and logged.byType.QuestMarker==2 and logged.markers==nil and logged.waypointsFromData==1,
+        "the map's make-up is logged, by type and with the shrines taken from the record, not every marker")
+    check(again==0,"the same make-up is not logged again")
+    h.mapNode=nil
+    check(h.mapScan({0,0,0},{position={0,0,0}},{})==nil,"without the map page there is no list")
+    entities["cccccccc-0000-0000-0000-000000000001"]=nil
+end
+-- Closing the map runs the graph's back entry, as Escape does; the map's square from its own
+-- WorldCenter and WorldSize (2026-12-21).
+do
+    local backs=0
+    local graph=_G.GraphUI
+    _G.GraphUI={back=function() backs=backs+1; return true end}
+    check(h.mapClose()==true and backs==1,"the map closes through the graph's back entry")
+    _G.GraphUI={back=function() return false,"no back" end}
+    check(h.mapClose()==false,"a refused back is a map that did not close")
+    _G.GraphUI=graph
+    h.mapNode=uiObject({DataContext=uiObject({CurrentPlayer=uiObject({WorldMap=uiObject({WorldCenter={-362.5,80},WorldSize={1675,1675}})})})})
+    local b=h.mapBounds()
+    check(b and b[1]==-362.5-837.5 and b[2]==80-837.5 and b[3]==-362.5+837.5 and b[4]==80+837.5,"the map's square is its centre plus and minus half its size")
+    h.mapNode=uiObject({DataContext=uiObject({CurrentPlayer=uiObject({WorldMap=uiObject({})})})})
+    check(h.mapBounds()==nil,"a map without its size has no square")
+    h.mapNode=nil
+end
+-- The pad's journal map (2026-12-20): the map cursor is the game's centre cursor, the map
+-- control's ActualCameraLookatPos, while the waypoint list (WaypointBtn) is shut.
+do
+    local function tree(values,children)
+        local o=uiObject(values); o.VisualChildrenCount=#(children or {})
+        function o:VisualChild(i) return children[i] end
+        return o
+    end
+    -- The toggle's Nullable<bool> IsChecked is read as the graph reads it (Ext.Graph.Read):
+    -- GetProperty cannot fetch it (log 2026-12-21).
+    local hidden={}
+    Ext.Graph={Read=function(o,name) local v=hidden[o] and hidden[o][name]; return v~=nil,v end}
+    local function page(checked)
+        local toggle=tree({Name="WaypointBtn"}); hidden[toggle]={IsChecked=checked}
+        return tree({Name="JournalMap_c"},{tree({Name="Content"},{tree({Name="WorldMap",ActualCameraLookatPos={12,34}}),
+            tree({Name="Buttons"},{toggle})})})
+    end
+    h.mapPadCache=nil
+    local state=h.mapPadState(page(false))
+    check(state.lookat and state.lookat[1]==12 and state.lookat[2]==34 and state.list==false,"the pad's map cursor is the game's map centre, x and z")
+    h.mapPadCache=nil
+    check(h.mapPadState(page(true)).list==true,"an open waypoint list is seen, and the map cursor stands down for it")
+    -- The way to both is remembered: a second reading goes straight there; a changed page is searched anew.
+    local names=0
+    local function counted(values,children)
+        local o=tree(values,children); local get=o.GetProperty
+        function o:GetProperty(name) if name=="Name" then names=names+1 end; return get(self,name) end
+        return o
+    end
+    local toggle=counted({Name="WaypointBtn"}); hidden[toggle]={IsChecked=false}
+    local filler={}; for i=1,200 do filler[i]=counted({Name="Filler"}) end
+    local inner={counted({Name="Many"},filler),counted({Name="WorldMap",ActualCameraLookatPos={5,6}}),toggle}
+    local big=counted({Name="JournalMap_c"},inner)
+    h.mapPadCache=nil; h.mapPadState(big); local first=names
+    names=0; h.mapPadCache=nil
+    local again=h.mapPadState(big)
+    check(first>200 and names==2 and again.lookat[1]==5,"the second reading asks the two controls alone: "..first..", "..names)
+    table.insert(inner,1,counted({Name="New"})); big.VisualChildrenCount=#inner
+    h.mapPadCache=nil
+    check(h.mapPadState(big).lookat[1]==5,"a page that changed is searched anew")
+    Ext.Graph=nil
+end
 print("World host: "..checks.." visibility, ownership, terrain, route and localization checks passed")
