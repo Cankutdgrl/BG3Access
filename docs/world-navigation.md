@@ -272,6 +272,14 @@ twice (2026-12-10). With no reason from the game, its pathfinder is asked for a 
 as the scanner asks for reach, and "No way there", with the height when it is a metre or more,
 is said; "Nothing happened" only when a way exists. The record carries `way`.
 
+What came of the use is the story's to say: `UseFinished(character, item, 1 or 0)`, heard on the server and
+sent to whoever steers the character. Of 1389 uses by the party between 2026-11-30 and 12-28, 76 ended with 0:
+29 locked, the rest a talk the story starts, an owner stepping in, or an item from the bag that begins an aim.
+For the use the layer ordered, "locked" is said (`Osi.IsLocked`), any other refusal is left to the game,
+which speaks itself, and either way the watch ends. A passage the character is too big for raises
+`InteractionFallback` instead. At a passage on a walk both end the wait for the far side at once. Attacks,
+talk and loot have no such event and keep the watch. Not yet heard in the game.
+
 A read-only probe recorded the game's own picking state while the OS pointer
 hovered targets. `PlayerPickingHelperInner2.Flags` is a hit kind. An item hover
 sets `Flags=1`, `Item`, `Tooltip` and `PlaceableEntity`, while

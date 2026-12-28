@@ -2129,6 +2129,42 @@ do
     check(ih.actWatch==nil and said==nil,"a screen opening ends the watch unsaid")
     ih.actChecked(me,{1,0,0},"LEVER",function() end); frames()
     check(ih.actWatch==nil,"an object within reach is not followed")
+    -- What came of a use, by the story's UseFinished(character, item, success): the cage door of
+    -- 2026-12-20 (Osiris line 370889, IsLocked 1), the grove's lift lever of 12-27 (0, not locked: the
+    -- game starts a talk), and a use from the bag nobody ordered here (the toxin of 12-19).
+    do
+        local id,cage="2032b5e9-0000-4000-8000-000000000001","5c819af6-0000-4000-8000-000000000002"
+        local who,door="Elves_Female_Drow_Seldarine_Player_"..id,"S_GOB_SpiderNest_CageDoor_"..cage
+        local get,post,isLocked=Ext.Entity.Get,Ext.Net.PostMessageToUser,Osi.IsLocked
+        local game=assert(loadfile(root.."/tests/game-fixture.lua"))().new()
+        local character=game.struct("esv::Character",{UserID=65537})
+        local steered=game.entity({ServerCharacter=character})
+        Ext.Entity.Get=function(asked) if asked==id then return game.hand(steered) end return get(asked) end
+        local toUser
+        Ext.Net.PostMessageToUser=function(user,_,text) toUser=user; ih.accept(Ext.Json.Parse(text)) end
+        local locked=1; Osi.IsLocked=function(asked) return asked==cage and locked or 0 end
+        local walker={id=id,position={0,0,0}}; ih.actor=walker
+        local thing=game.hand(game.entity({Uuid=game.struct("ls::uuid::Component",{EntityUuid=cage})}))
+        ih.actChecked(walker,{6,0,0},thing,function() end); frames(); said=nil
+        Server.onUseFinished(who,"OBJ_Toxin_"..id,0)
+        check(said==nil and ih.actWatch~=nil,"a use that was not ordered here says and ends nothing")
+        Server.onUseFinished(who,door,0)
+        check(said=="locked" and ih.actWatch==nil and toUser==65537,"a locked thing says so, to whoever steers the character: "..tostring(said))
+        said=nil; Server.onUseFinished(who,door,0); check(said==nil,"once")
+        locked=0; ih.actChecked(walker,{6,0,0},thing,function() end); frames(); Server.onUseFinished(who,door,0)
+        now=now+1600; ih.followAct(false,false); frames()
+        check(said==nil and ih.actWatch==nil,"any other refusal is the game's to say, and nothing is added after it: "..tostring(said))
+        ih.actChecked(walker,{6,0,0},thing,function() end); frames(); Server.onUseFinished(who,door,1)
+        check(said==nil and ih.actWatch==nil,"done ends the watch unsaid")
+        local heard; ih.actChecked(walker,{6,0,0},thing,function() end,function(result) heard=result end); frames()
+        locked=1; Server.onUseFinished(who,door,0); check(heard=="locked" and said==nil,"a caller with its own words gets the result instead")
+        ih.actChecked(walker,{6,0,0},thing,function() end,function(result) heard=result end); frames()
+        Server.onUseFallback(who,door); check(heard=="refused","too big for a passage is a refusal")
+        character.props.UserID=-65536; ih.actChecked(walker,{6,0,0},thing,function() end); frames(); toUser=nil
+        Server.onUseFinished(who,door,0); check(toUser==nil,"a character nobody steers sends nothing")
+        Ext.Entity.Get,Ext.Net.PostMessageToUser,Osi.IsLocked=get,post,isLocked
+        ih.useOrdered,ih.actWatch,said=nil,nil,nil; ih.actor=me
+    end
     -- With no reason from the game, its pathfinder names the cause (a cocoon 2.5 m up, 2026-12-10).
     local upMe={id="me",position={0,0,0},entity="ME"}
     ih.actor=upMe; preview={canExecute=true,info={}}

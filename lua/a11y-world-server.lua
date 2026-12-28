@@ -320,6 +320,20 @@ end
 function M.onEvent(object,event)
     if M.leg and event==M.leg.event and guidOf(object)==guidOf(M.leg.id) then legOver("over") end
 end
+-- What came of using a thing, for whoever steers the character: "done", "locked" or "refused".
+-- UseFinished ended with 0 for 76 of 1389 uses by the party (2026-11-30 to 12-28), each time for a
+-- reason of the game's; whether it is a lock is asked as its own story does (GLO_UsedLockedItem
+-- came for exactly those). A passage the character is too big for raises InteractionFallback.
+local function useOver(character,item,result)
+    local id,thing=guidOf(character),guidOf(item)
+    local user=id and soft(function() return Ext.Entity.Get(id).ServerCharacter.UserID end)
+    if not thing or type(user)~="number" or user<=0 then return end
+    soft(function() Ext.Net.PostMessageToUser(user,M.channel,Ext.Json.Stringify({useResult=result,actor=id,item=thing})) end)
+end
+function M.onUseFinished(character,item,success)
+    useOver(character,item,success==1 and "done" or soft(function() return Osi.IsLocked(guidOf(item))==1 end) and "locked" or "refused")
+end
+function M.onUseFallback(character,item) useOver(character,item,"refused") end
 function M.onMoveCancelled(character,move)
     if M.leg and move==M.leg.number and guidOf(character)==guidOf(M.leg.id) then legOver("cancelled") end
 end
@@ -587,7 +601,8 @@ end
 function M.hearStory()
     if _G.A11Y_WORLD_OSI then return end
     _G.A11Y_WORLD_OSI=true
-    for _,heard in ipairs({{"EntityEvent",2,"onEvent"},{"CharacterMoveToCancelled",2,"onMoveCancelled"}}) do
+    for _,heard in ipairs({{"EntityEvent",2,"onEvent"},{"CharacterMoveToCancelled",2,"onMoveCancelled"},
+        {"UseFinished",3,"onUseFinished"},{"InteractionFallback",2,"onUseFallback"}}) do
         local ok,err=pcall(function()
             Ext.Osiris.RegisterListener(heard[1],heard[2],"after",function(...)
                 local server=_G.WorldServer

@@ -498,6 +498,19 @@ function M.new()
             end
             return false
         end
+        -- What came of the use the layer ordered; any other use of the party's is not ours to say.
+        -- Locked is said, with the list's word: nothing else tells it (2026-12-20, Enter on a cage
+        -- door in reach, silence). Any other refusal the game speaks itself.
+        if type(snapshot)=="table" and snapshot.useResult then
+            local use=h.useOrdered
+            if not use or use.id~=snapshot.item or use.actor~=snapshot.actor then return false end
+            h.diagnostic("use-result",{target=use.id,result=snapshot.useResult,waited=h.time()-use.at})
+            h.useOrdered=nil
+            if h.actWatch and h.actWatch.id==use.id then h.actWatch=nil end
+            if use.heard then use.heard(snapshot.useResult)
+            elseif snapshot.useResult=="locked" then h.speak(h.translate("h4dd067fegad9dg4b14gbb92g7e0633b95bbe","locked"),true) end
+            return false
+        end
         if type(snapshot)=="table" and snapshot.legEnded then
             h.diagnostic("walk-leg-ended",{number=snapshot.number,how=snapshot.how,position=snapshot.position})
             h.legOver={number=snapshot.number,how=snapshot.how,position=type(snapshot.position)=="table" and snapshot.position or nil}
@@ -4028,6 +4041,8 @@ function M.new()
         if actor.context~=h.scene then return false,h.translate("TargetNoLongerAvailable", "Target no longer available") end
         if _G.GraphHost and _G.GraphHost.blackbox then pcall(_G.GraphHost.blackbox,"world-act",{moveOnly=moveOnly==true,target=target and uuid(target) or nil,x=point[1],y=point[2],z=point[3]}) end
         local ok,detail=api.ActAt(actor.entity,point,target,moveOnly)
+        -- Another order: what became of the use before it is no news any more.
+        if ok then h.useOrdered=nil end
         -- The action lands after the walk there: its target is read fresh for a while.
         local targetId=target and uuid(target)
         if ok and targetId then h.freshUntil[targetId]=h.time()+FRESH_AFTER_ACT end
@@ -4081,7 +4096,9 @@ function M.new()
     -- the rest) refuses; any other is logged and the interaction goes ahead.
     local OBJECT_TASKS={ItemUse=true,ItemUseRemotely=true,ItemInteractArea=true,Loot=true,PickUp=true,Dialog=true,
         Lockpick=true,DisarmTrap=true,Pickpocket=true,Listen=true,ClimbTo=true}
-    function h.actChecked(actor,point,target,done)
+    -- heard(result): what came of using it ("done", "locked", "refused"; h.accept), for a caller
+    -- with words of its own for that.
+    function h.actChecked(actor,point,target,done,heard)
         gameAnswer(target,function(p)
             if p and p.canExecute==false and reasonOf(p) then
                 local task=soft(function() return tostring(actor.entity.ClientCharacter.InputController.PreviewTask.TaskType) end)
@@ -4092,6 +4109,7 @@ function M.new()
                 h.diagnostic("interaction-preview-other",{target=uuid(target),task=task,reasons=p.info})
             end
             local ok,why=h.act(actor,point,target,false)
+            if ok then h.useOrdered={id=uuid(target),actor=actor.id,at=h.time(),heard=heard} end
             local far=actor.position and distance(actor.position,point)>ACT_REACH
             if ok and far then h.actWatch={at=h.time(),from=copy(actor.position),target=target,id=uuid(target),actor=actor.id,
                 entity=actor.entity,point=copy(point)} end

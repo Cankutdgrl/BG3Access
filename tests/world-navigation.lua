@@ -1067,6 +1067,29 @@ for _,use in ipairs({true,false}) do
             "with the setting off the walk stops at the passage and says how to go through: "..said)
     end
 end
+-- The game's own no to a passage (host.actChecked's heard: locked, or the character too big for it,
+-- the narrow crevice of 2026-12-08) ends the wait for the far side at once, not after 15 s.
+for _,case in ipairs({{"locked","it is locked"},{"refused","The passage did not take the party"},{"done",nil}}) do
+    local g=fixture()
+    local hatch={id="hatch",entity="hatch entity",name="Wooden hatch",kind="exits",position={0,0,1},visible=true}
+    g.items[#g.items+1]={id="questrow/shut",questRow=true,questId="DOWN",name="Down Quest",objective="Go down",rank=1,kind="quests",
+        marker=true,visible=true,position={500,0,520},targets={{id="trigger/shut",name="someone",kind="quests",questMarker=true,marker=true,
+            near=3,act="talk",position={500,0,520},visible=true}}}
+    local resolve=g.host.resolve
+    g.host.resolve=function(id) if id=="hatch" then return hatch end return resolve(id) end
+    g.host.passageOnWay=function() return {id="hatch",name="wooden hatch",position={0,0,1}} end
+    g.host.path=function() return {reached=false} end
+    local heard
+    g.host.actChecked=function(_,_,_,done,said) heard=said; done(true) end
+    g.tick(1); g.key("PAGEDOWN",2); g.key("BACKSPACE")
+    local before=#g.spoken
+    check(heard and (g.spoken[before] or ""):find("Going through wooden hatch",1,true),"the passage is used: "..tostring(g.spoken[before]))
+    heard(case[1]); g.tick(0.1)
+    if case[2] then
+        check(#g.spoken==before+1 and g.spoken[#g.spoken]:find(case[2],1,true) and g.nav.passageWatch==nil,
+            "a passage "..case[1].." says so at once: "..tostring(g.spoken[#g.spoken]))
+    else check(#g.spoken==before and g.nav.passageWatch~=nil,"a passage taken is waited for on the far side") end
+end
 -- Enter on a way off this island (host.portalExits) walks to the ground the portal is used from
 -- and goes through there, and walks on to nothing beyond it (live 2026-12-20: a cave exit 1.5 m
 -- below the floor at a rock edge; the walk to its object stopped 5.8 m short and nothing was

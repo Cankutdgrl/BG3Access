@@ -1056,7 +1056,10 @@ function M.new(host,keys,audio,combat,field)
         n.passageWatch={from=copy(n.actor.position),last=copy(n.actor.position),at=now,item=p.item,guide=p.guide,count=p.count,passage=p,
             selected=p.item~=nil and p.item.id~=nil and n.selected==p.item.id or nil}
         journal("passage",{target=p.item and p.item.name,passage=p.id,count=p.count})
-        if host.actChecked then host.actChecked(n.actor,thing.position,thing.entity,said)
+        -- The game's own no (locked, the character too big) ends the wait for the far side at once.
+        local waiting=n.passageWatch
+        local function heard(result) if result~="done" then waiting.refused=result end end
+        if host.actChecked then host.actChecked(n.actor,thing.position,thing.entity,said,heard)
         else said(host.act(n.actor,thing.position,thing.entity,false)) end
     end
     -- The party came out on the far side when the character's position jumps (a passage moves
@@ -1073,11 +1076,11 @@ function M.new(host,keys,audio,combat,field)
         local here=n.actor.position
         if not pw.jumped then
             if distance(here,pw.last)>PASSAGE_JUMP then pw.jumped=now; n.lastScan=-math.huge
-            elseif now-pw.at>PASSAGE_WAIT then
+            elseif pw.refused or now-pw.at>PASSAGE_WAIT then
                 n.passageWatch=nil
-                journal("arrive",{target=pw.item and pw.item.name,result="passageNotTaken"})
+                journal("arrive",{target=pw.item and pw.item.name,result="passageNotTaken",refused=pw.refused})
                 -- Its state may have come since (a lock found on trying it).
-                speak(host.passageLocked and pw.passage and host.passageLocked(pw.passage.id) and lockedText(pw.passage)
+                speak(pw.passage and (pw.refused=="locked" or host.passageLocked and host.passageLocked(pw.passage.id)) and lockedText(pw.passage)
                     or T("PassageNotTaken","The passage did not take the party"))
                 return
             end
