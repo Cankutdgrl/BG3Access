@@ -2462,6 +2462,23 @@ do
     -- Enter on a waypoint travels by the waypoint row.
     m.key("RETURN")
     check(travels[1]=="Roadside Cliffs" and closes==0,"Enter on a waypoint travels there")
+    -- Refused, the reason is the game's sentence for the player's TravelError (JournalTemplates.xaml),
+    -- never the code word; a value the game has no sentence for leaves the plain refusal.
+    do
+        local travel,reasons,ext,print=m.host.mapTravel,_G.Reasons,_G.Ext,_G._P
+        local logged={}; _G._P=function(line) logged[#logged+1]=line end
+        _G.Ext={Loca={GetTranslatedString=function(handle)
+            return handle=="h5c1ae8e5g296cg4507g88ebg820ccb9b0192" and "You cannot fast travel in combat." or "" end}}
+        _G.Reasons=assert(loadfile(root.."/lua/a11y-reasons.lua"))()
+        local why="Combat"
+        m.host.mapTravel=function() return false,"disabled",why end
+        m.key("RETURN")
+        check(m.spoken[#m.spoken]=="You cannot fast travel in combat.","a refused travel gives the game's sentence: "..tostring(m.spoken[#m.spoken]))
+        why="SomethingNew"; m.key("RETURN")
+        check(m.spoken[#m.spoken]=="Fast travel is not possible now","an unknown reason is not read as a code word: "..tostring(m.spoken[#m.spoken]))
+        check(#logged==1 and logged[1]:find("SomethingNew",1,true),"it goes to the log instead")
+        m.host.mapTravel,_G.Reasons,_G.Ext,_G._P=travel,reasons,ext,print
+    end
     -- Gliding flies over walls and is not leashed to the character.
     m.block(true)
     local start=m.nav.status().cursor

@@ -1767,7 +1767,7 @@ function M.new(host,keys,audio,combat,field,minigames)
         if item and item.waypoint then
             local ok,why,travelError=host.mapTravel(item)
             if ok then speak(F("MapTravelling","Travelling to %s",item.name))
-            elseif why=="disabled" then speak(T("MapTravelBlocked","Fast travel is not possible now")..(travelError and (": "..travelError) or ""))
+            elseif why=="disabled" then speak(travelError and _G.Reasons and _G.Reasons.travel(travelError) or T("MapTravelBlocked","Fast travel is not possible now"))
             elseif why=="missing" then speak(F("MapWaypointNotListed","%s is not in the waypoint list",item.name))
             else speak(T("MapTravelRefused","The game did not travel")) end
             result={travel=item.name,ok=ok,why=why}
