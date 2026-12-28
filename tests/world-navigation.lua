@@ -2448,6 +2448,13 @@ do
     m.actor(actor); m.tick()
     local writtenBefore=#writes
     check(m.nav.status().map,"the map stop turns the map cursor on")
+    -- A minigame that waits in the world is not explained over the map; the world hears of it again.
+    do
+        local games,ticks=m.nav.minigames,0
+        m.nav.minigames={tick=function() ticks=ticks+1 end,stop=function() end,sounds=function() end}
+        m.tick(); check(ticks==0,"no minigame is explained while the map is open")
+        m.nav.minigames=games
+    end
     check((m.spoken[#m.spoken] or ""):find("at the character, Riverside",1,true),"the map cursor starts at the character: "..tostring(m.spoken[#m.spoken]))
     local before=worldScans
     m.key("PERIOD")

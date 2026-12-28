@@ -2976,7 +2976,7 @@ function M.new(host,keys,audio,combat,field,minigames)
         elseif not wantMap and n.map then leaveMap("map stop left"); applyPendingCursor(actor,now) end
         -- Following the cursor, the camera faces the way Q and E turned the listener.
         if host.keepNorth then host.keepNorth(n.config.northUp~=false,follows() and n.facing or 0) end
-        if n.minigames and n.enabled and not n.menu then n.minigames.tick(actor,n.keysFor) end
+        if n.minigames and n.enabled and not n.menu and not n.map then n.minigames.tick(actor,n.keysFor) end
         -- On the pad the layer moves no cursor of its own: the cursor is where the game's camera
         -- looks in its pan mode (left stick click), else the character; the listener faces the
         -- way the camera does (controller plan 5a).
