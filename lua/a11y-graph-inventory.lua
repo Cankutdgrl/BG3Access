@@ -270,6 +270,25 @@ function M.keyboard(widget, read)
         or (_G.CampGraph and _G.CampGraph.keyboard(widget, read))
 end
 
+-- BG3's Noesis MenuItem click runs the boxed command, then closes the parent
+-- ContextMenu for a leaf unless StaysOpenOnClick is set. RunCommand alone
+-- skips that last step. Only touch the originating popup, never send Escape
+-- into a new screen the action may have opened.
+function M.runMenuCommand(api, menu, item)
+    local function property(object, name)
+        local found, value = api.Read(object, name)
+        if found then return value end
+    end
+    if property(menu, "IsOpen") ~= true then return false end
+    local close = not property(item, "StaysOpenOnClick") and not property(item, "HasItems")
+        and not property(item, "IsSubmenuOpen")
+    if not api.RunCommand(item) then return false end
+    if close and property(menu, "IsOpen") then
+        api.SetControlValue(menu, "IsOpen", false)
+    end
+    return true
+end
+
 function M.new(host)
     local read, text, walk, class = host.read, host.text, host.walk, host.class
     local S = {}
@@ -382,7 +401,7 @@ function M.new(host)
                 role = heading and "Text" or "Button", speechRole = false, enabled = heading or enabled,
                 activate = not heading }
             bindings[key] = heading and { inventory = true, passive = true, control = item }
-                or { inventory = true, menuItem = item, enabled = enabled }
+                or { inventory = true, menuItem = item, menu = menu, enabled = enabled }
             snapshot.initialKey = snapshot.initialKey or (not heading and enabled and key) or nil
         end
         if #snapshot.entries == 0 then return nil end
@@ -1566,7 +1585,7 @@ function M.new(host)
             -- would (Ext.Graph.RunCommand). A raised mouse click did nothing on the world
             -- object's menu (2026-12-04: Noesis clicks a MenuItem only under a real pointer), and
             -- the parameter read into Lua came back unboxed, which the game's command refused.
-            if api.RunCommand and read(item, "Command") ~= nil then return api.RunCommand(item) end
+            if api.RunCommand and read(item, "Command") ~= nil then return M.runMenuCommand(api, binding.menu, item) end
             return api.ClickControl(item)
         end
         if action == "focus" then

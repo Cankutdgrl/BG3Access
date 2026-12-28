@@ -205,7 +205,7 @@ check(#f.spoken == spokenBefore, "nothing is said while the tooltip is the last 
 f.previewSpellFor = true; f.tick(0.02)
 check(f.last() == "85% to hit", "once it is this action's it is said: " .. f.last())
 f.previewSpellFor = nil
--- A planned spot (the pad's stick at rest, the first Backspace): the game's answer from there,
+-- A planned spot (the pad's stick at rest, the first Delete): the game's answer from there,
 -- said as such; it goes once the character moves.
 f.position = { 0, 0, 0 }
 f.armed.spell = "Projectile_MainHandAttack"
@@ -488,7 +488,7 @@ do
         "Enter on a remembered enemy is a click on the place: " .. f.last())
     f.combat.review({ id = "door", entity = "DOOR", name = "Door", kind = "doors" })
 end
-check(f.combat.action("move", {}) and f.cancelled == 1 and f.last() == "Action cancelled", "Backspace cancels the readied action")
+check(f.combat.action("move", {}) and f.cancelled == 1 and f.last() == "Action cancelled", "Delete cancels the readied action")
 f.tick()
 check(not f.combat.status().armed, "after cancel nothing is readied")
 -- The game's cursor shows one word under the hit chance; the short preview says it too.
@@ -519,8 +519,8 @@ check(f.combat.action("interactReview", { item = { id = "ally", entity = "ALLY",
 local planned = 0
 local ctx = { cursor = { 3, 0, 4 }, route = function() planned = planned + 1; return { reached = true, cost = 5 } end }
 check(f.combat.action("move", ctx) and f.last() == "Reachable, costs 5 m, 4 m left after",
-    "first Backspace plans: " .. f.last())
-check(f.combat.action("move", ctx) == false, "second Backspace on the same spot lets the world walk")
+    "first Delete plans: " .. f.last())
+check(f.combat.action("move", ctx) == false, "second Delete on the same spot lets the world walk")
 ctx.route = function() return { reached = true, cost = 12 } end
 check(f.combat.action("move", ctx) and f.last() == "Too far, 12 m, 9 m left", "too far is said and not walked: " .. f.last())
 
@@ -544,7 +544,7 @@ local far = { cursor = { 0, 0, 12 }, from = { 0, 0, 0 }, name = "Transponder",
     ground = function(p) return p end,
     walkTo = function(p) walked[#walked + 1] = p; return true end }
 check(f.combat.action("move", far) and f.last() == "Too far, 12 m. This turn 8.7 m of the way, 3.3 m still to go",
-    "first Backspace beyond reach plans this turn's part: " .. f.last())
+    "first Delete beyond reach plans this turn's part: " .. f.last())
 check(f.combat.action("move", far) and #walked == 1 and math.abs(walked[1][3] - 8.7) < 0.01
     and f.last() == "Moving 8.7 m toward Transponder, 3.3 m still to go",
     "the second walks as far as the movement goes, along the route: " .. f.last())
@@ -580,20 +580,20 @@ g.tick(0.2); g.tick(0.02)
 check(#g.used == 0 and #approach == 1 and math.abs(approach[1][3] - 8.7) < 0.01
     and g.last() == "Moving 8.7 m toward Imp 3, 6.3 m still to go",
     "the second walks this turn's part toward it and uses nothing: " .. g.last())
--- Enter and Backspace each take back the other's first press (2026-12-28: a Backspace, Enter's
--- question, and the next Backspace set off at once).
+-- Enter and Delete each take back the other's first press (2026-12-28: a Delete, Enter's
+-- question, and the next Delete set off at once).
 do
     walked, approach = {}, {}
     far.ground = function(p) return p end
     g.combat.action("move", far)
     g.combat.action("interactReview", toImp3); g.tick(0.2); g.tick(0.02)
-    check(#approach == 0 and #walked == 0, "Enter after a Backspace says its own first press: " .. g.last())
+    check(#approach == 0 and #walked == 0, "Enter after a Delete says its own first press: " .. g.last())
     g.combat.action("move", far)
-    check(#walked == 0 and g.last():find("^Too far, 12 m"), "Backspace after Enter says the way again: " .. g.last())
+    check(#walked == 0 and g.last():find("^Too far, 12 m"), "Delete after Enter says the way again: " .. g.last())
     g.combat.action("interactReview", toImp3); g.tick(0.2); g.tick(0.02)
-    check(#approach == 0 and g.last():find("^Too far, 15 m"), "and Enter after that Backspace its own again: " .. g.last())
+    check(#approach == 0 and g.last():find("^Too far, 15 m"), "and Enter after that Delete its own again: " .. g.last())
     g.combat.action("move", far); g.combat.action("move", far)
-    check(#walked == 1, "two Backspaces in a row walk")
+    check(#walked == 1, "two Deletes in a row walk")
 end
 -- No movement left and the enemy beside: the game's preview says it can attack, so it does,
 -- even though the approach route is a few centimetres long (live 2026-11-30).
@@ -788,7 +788,7 @@ do
     check(#k.used == 1, "a chosen action is used once")
     k.combat.chose("Zone_Cleave", "Cleave"); k.tick(0.25)
     k.combat.action("move", {})
-    check(k.last() == "Action cancelled", "Backspace cancels a chosen action")
+    check(k.last() == "Action cancelled", "Delete cancels a chosen action")
     k.tick(0.25)
     k.combat.review(boar); k.combat.action("interactReview", { item = boar })
     check(#k.used == 1, "and it is not used afterwards")
@@ -2231,7 +2231,7 @@ do
     k.armed = { key = "Target_HealingWord/1", name = "Healing Word", spell = "Target_HealingWord" }
     k.tick()
     check(k.last() == "Aiming Healing Word", "readied: " .. k.last())
-    check(k.combat.action("move", {}) and held and k.last() == "Action cancelled", "cancelled: " .. k.last())
+    check(k.combat.action("menuReview", {}) and held and k.last() == "Action cancelled", "right click cancels targeting: " .. k.last())
     local said = #k.spoken
     k.tick(0.05); k.tick(0.25)
     check(#k.spoken == said, "the slot the game has not dropped yet is not aimed again: " .. k.last())
@@ -2321,7 +2321,7 @@ do
 end
 
 -- "Movement keys ask for confirmation in battle" (the player's rule, 2026-12-23): every Enter and
--- Backspace that does something in a fight says it first and the same press again does it, beside
+-- Delete that does something in a fight says it first and the same press again does it, beside
 -- the target as well; another spot, turn, movement or readied action asks afresh.
 do
     local function fight(on)
@@ -2378,10 +2378,10 @@ do
         press(8); check(#j.used == 0 and j.last() == "Jump at the cursor, press again to confirm", "an allowed one asks: " .. j.last())
         press(8); check(#j.used == 1, "and the second press jumps: " .. j.last())
     end
-    -- Backspace's plan is for where the character stood (review of #17, 2026-12-22).
+    -- Delete's plan is for where the character stood (review of #17, 2026-12-22).
     j = fight(true)
     local ctx = { cursor = { 5, 0, 0 }, from = { 0, 0, 0 }, route = function() return { reached = true, cost = 5 } end }
-    check(j.combat.action("move", ctx) == true, "the first Backspace plans")
+    check(j.combat.action("move", ctx) == true, "the first Delete plans")
     j.position = { 3, 0, 0 }
     check(j.combat.action("move", ctx) == true and j.last():find("^Reachable, costs"), "after a move it says the cost again")
     check(j.combat.action("move", ctx) == false, "and then walks")
@@ -2403,7 +2403,7 @@ do
 end
 -- The world and the fight's layer together: in a fight Enter on a way out asks first; a spell used
 -- on the way to a chest lets the chest go (review of #17, 2026-12-22); with the confirmation off
--- one Backspace walks only while what was said still holds.
+-- one Delete walks only while what was said still holds.
 do
     local function both(config, items)
         local j = fixture({ groundOnly = function() return false end })
@@ -2446,13 +2446,13 @@ do
     w = both({ confirmBattle = false }, { exit })
     w.fight(true); w.nav.selected = "exit"; w.nav.touched = "scanner"
     w.key("RETURN"); check(#w.acted == 1, "off, the first press goes")
-    -- Off, Backspace on a spot said before the character moved says the new cost first.
+    -- Off, Delete on a spot said before the character moved says the new cost first.
     w = both({ confirmBattle = false }, {})
     w.fight(true)
     local function rest() w.nav.cursor = { 0, 0, 4 }; w.nav.touched = "spot"
         w.nav.previewedAt = { point = { 0, 0, 4 }, from = { 0, 0, 0 }, actor = "me", movement = 9, turn = w.j.combat.turnKey } end
-    w.tick(0.01); rest(); w.key("BACKSPACE"); check(#w.acted == 1, "what was said still holds: one press walks: " .. w.j.last())
-    w.actor.position = { 3, 0, 0 }; w.tick(0.01); rest(); w.key("BACKSPACE")
+    w.tick(0.01); rest(); w.key("DELETE"); check(#w.acted == 1, "what was said still holds: one press walks: " .. w.j.last())
+    w.actor.position = { 3, 0, 0 }; w.tick(0.01); rest(); w.key("DELETE")
     check(#w.acted == 1 and w.j.last():find("^Reachable, costs"), "moved since, the cost is said first: " .. w.j.last())
     -- The cursor resting on a spot too far for this turn: the cost, then the game's warning for
     -- the part of the way this turn covers.

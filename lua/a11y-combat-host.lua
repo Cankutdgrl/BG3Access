@@ -1554,7 +1554,7 @@ function M.new()
                 end
             end
         end
-        return rows
+        return rows, menu
     end
     local function examineThroughMenu(entity)
         local opened, why = h.contextMenu(entity)
@@ -1566,7 +1566,7 @@ function M.new()
         end
         local deadline = h.time() + MENU_WAIT
         local function look()
-            local rows = worldMenuRows()
+            local rows, menu = worldMenuRows()
             if not rows or #rows == 0 then
                 if h.time() < deadline then Ext.OnNextTick(look); return end
                 trace("examine menu did not open")
@@ -1579,7 +1579,7 @@ function M.new()
                 local label = text(prop(header, "Header"))
                 seen[#seen + 1] = tostring(label) .. "=" .. tostring(prop(header, "ActionId"))
                 if label and wanted[label] and prop(row, "IsEnabled") ~= false then
-                    local ok, done = pcall(Ext.Graph.RunCommand, row)
+                    local ok, done = pcall(_G.InventoryGraph.runMenuCommand, Ext.Graph, menu, row)
                     trace("examine through the menu: " .. table.concat(seen, ", ") .. "; run " .. tostring(ok and done))
                     if ok and done then return end
                 end

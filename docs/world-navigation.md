@@ -11,14 +11,14 @@ the game is closed. See [third-party notices](../THIRD-PARTY-NOTICES.md).
 The exploration cursor starts at the controlled character. Moving it explores
 terrain without moving the party. The review cursor selects a nearby object
 without moving the exploration cursor. Home transfers the exploration cursor to
-that selected object. Enter, Backspace and I act on what the player touched last
+that selected object. Enter, I, Backspace and Delete act on what the player touched last
 (`touch` in `a11y-world.lua`): the review target after a scanner step, the object
-under the exploration cursor (else its ground) after a move of the cursor. Enter
+under the exploration cursor (else its ground) after a move of the cursor. Enter or I
 walks there and uses it: a target in sight and within the camera's 50 m reach is
 the game's own action, which walks there itself; anything else is the mod's walk,
 out of sight too, and the use on arrival, which says "is not in sight" and uses
 nothing when the target is not in sight there (the player's rule, 2026-12-19).
-Backspace only walks, Shift+Backspace stops, I opens the game's menu for it.
+Delete only walks, Shift+Backspace stops, and Backspace opens the target's menu.
 
 | Keys | Action |
 | --- | --- |
@@ -33,8 +33,8 @@ Backspace only walks, Shift+Backspace stops, I opens the game's menu for it.
 | Shift+Page Down / Shift+Page Up | Next / previous subcategory |
 | Home or slash | Move exploration cursor to the review target |
 | K / Shift+K | Read cursor / character position |
-| Enter / Backspace / Shift+Backspace | Walk to and use the target / only walk there / stop walking |
-| I | Open the game's own menu for the target |
+| Enter or I / Delete / Shift+Backspace | Walk to and use the target / only walk there / stop walking |
+| Backspace | Open the game's own menu for the target |
 | C | Recenter cursor on the controlled character |
 | Shift+C | Face north again |
 | Z / X / Shift+X | Current location / review description / cursor location |
@@ -60,13 +60,13 @@ While an action is readied (aiming), period and comma also aim at the creature t
 announce and add the game's preview; Enter after such a step uses the action on it,
 Enter after a move of the cursor uses it at the cursor, and Backspace cancels it. In
 combat with nothing readied, Enter on an enemy picked in the scanner attacks it with
-the main hand. In a fight every Enter and Backspace asks first and the same press again
+the main hand. In a fight every Enter and Delete asks first and the same press again
 acts, unless the other of the two came in between, which asks anew
 ("Movement keys ask for confirmation in battle", `confirmBattle`, on by default;
-`docs/combat.md`). With it off, Backspace on a spot the cursor came to rest on walks at
+`docs/combat.md`). With it off, Delete on a spot the cursor came to rest on walks at
 once, since its path and cost were said on settling (as the pad's selector shows them
 before the game's A), while the character, turn and movement are still the same; on a
-scanner target, or a spot not yet said, the first Backspace plans the walk (cost and what
+scanner target, or a spot not yet said, the first Delete plans the walk (cost and what
 is left) and the second walks.
 With nothing readied, in a fight or out of one, Enter on an object that can be broken
 attacks it once.
@@ -348,7 +348,7 @@ task, the camera's modes or whether the character moved changes, sampled once a
 second.
 
 The game's own menu for the scanner's object (Examine, Talk, Pick up...) opens with
-Shift+I on the keyboard and B + X on the pad, beside I and B + A for its default
+Backspace on the keyboard and B + X on the pad, beside Enter or I and A for its default
 action, as the game itself pairs A and X with its own selection. It reuses the
 combat host's aim override, which names the object to the hover as for a click; the
 game's menu input then opens it: on the keyboard the game's `ContextMenu` event itself,
@@ -359,6 +359,8 @@ click before any binding while the keyboard and mouse belong to no player, which
 pad they do not. On the pad the game moves along the menu and the graph follows it; on the
 keyboard the game gives the menu no keys, so the graph drives it as it does the
 inventory's Backspace menu: the arrows move, Enter chooses, Escape closes.
+For a command row the graph executes its boxed parameter, then closes the original
+popup for a leaf unless the game has already closed it or StaysOpenOnClick is set.
 In a fight the event waits until the game has worked out its answer for the hovered thing
 (`h.hoverAnswer`, a second at most): fired two frames after a fresh hover it opened nothing
 (2026-12-28, a barrel's menu came at the third press, twice). Not yet heard.
@@ -422,14 +424,14 @@ action ids are the keyboard's (`a11y-world-keys.lua`, `M.pad`), so each chord do
 does.
 
 Hold B:
-- A: walk there only (Backspace). X: the game's menu for it (I). Y: describe.
+- A: walk there only (Delete). X: the game's menu for it (Backspace). Y: describe.
 - RB / LB: next / previous subcategory.
 - R3: exits (V). Back: objects (M). Start: navigation settings.
 - Left trigger: in a fight, who can reach the planned spot (Shift+Semicolon). The triggers are
   chord buttons through the fork too (virtual buttons 22 and 23, pulled past half); one the
   layer takes is shown to the game at rest until it is let go.
 - L3: the cursor to the review target (Home). In a fight the game's hover goes there too, a
-  metre short of it on the character's side, so the game's own A walks there as Backspace does
+  metre short of it on the character's side, so the game's own A walks there as Delete does
   (A on the target itself is its action, and there is none on an ally). Out of a fight the
   cursor only jumps; nothing walks. A move of the stick or the camera gives it back to the game.
   In a fight the ground at the target must be ground the game can walk to; when it is not (an
@@ -665,7 +667,7 @@ ladders and gaps are under V and the Exits category (Ctrl+Page Up/Down). V cycle
 within 1.5 m of the room, with ", leads to Room 4, corridor" or ", leads to unexplored room",
 and the gaps to neighbouring rooms that have no door within 2.5 m, as "Exit to Room 4,
 corridor" or "Exit to unexplored room" (the destination's middle still under fog). With none:
-"No exits from this room", or "No room map yet". I or Backspace on a gap walks there.
+"No exits from this room", or "No room map yet". I or Delete on a gap walks there.
 
 Unexplored openings now cover the whole level instead of the scanner radius, and are named
 "Unexplored space", plus the room they open into when its middle has been seen. Unlike the two
@@ -954,7 +956,7 @@ in 55 seconds. Walking straight to the posts fails: the game's route goes around
 The game's routes take ladders and portals, never a free jump. GO Mods found a 5 m gap north of
 the Blighted Village windmill that was the only way from the village to the Risen Road, and a
 way to look for such gaps (their Game/Jumps.lua). Ours (`a11y-world-jumps.lua`, our own code)
-is part of the walk: when I or Backspace finds no route and no shut door, `h.jumpToward` floods
+is part of the walk: when I or Delete finds no route and no shut door, `h.jumpToward` floods
 the walkable ground round the character in 1 m cells out to 20 m (1 m of climb between cells,
 WalkBlock, SlopeBlock and WalkBlockItem bar), and from each edge cell looks 2 m to the Jump's
 reach out in 16 directions for ground at most the Jump's `TargetCeiling` higher (0.8 m) or 4 m
@@ -1058,7 +1060,7 @@ the nearest one within 2 m of it (the client's `IsDoor` entities, kept per scene
 such tile it is the first door within 2 m of one of the route's points, which lie up to 21 m apart. A quest target then
 says "route through a shut door, 20 m to it" instead of "no route": named once the party has
 seen the door, and "locked" when it is in sight and the server says so (a door's state is not
-known out of sight). I or Backspace walks up to the door (the game's approach to it as an
+known out of sight). I or Delete walks up to the door (the game's approach to it as an
 object, else the ground within 1.5 m) and says "At the shut door; M selects it, I acts on it" on
 arrival: opening it, with a key, a lockpick or a lever, is the player's. Not in a fight. Kept as
 routes are, 10 s while the party stands; logged as `route-door`.
@@ -1147,7 +1149,7 @@ the scene while a panel hides the HUD.
 A row reads: label, "quest target", the quest, the game's route length and its ladders
 ("Helm, quest target, Escape the Nautiloid, route 45.2 metres", "... route 101.3 metres,
 2 ladders"), then bearing and distance, or "no route". A quest point need not be walkable
-ground, so its route ends at walkable ground within 3 m in 3D; I or Backspace walk there.
+ground, so its route ends at walkable ground within 3 m in 3D; I or Delete walk there.
 Ladders are counted from the route nodes that carry a portal entity.
 
 Steps the game does not mark are not quest targets. Shadowheart's rune ("Otherworldly Rune",
@@ -1204,7 +1206,7 @@ levels but "off"):
 - in a fight: "Fight; when it is quiet, a target will appear" (`noTarget="combat"`), with
   nothing to walk to; I on the row says the same;
 - otherwise: "No target on the map", then the nearest unexplored opening of the fog as the
-  row's target ("unexplored place", route, direction, distance), walked to with I or Backspace
+  row's target ("unexplored place", route, direction, distance), walked to with I or Delete
   (`noTarget="map"`, target `explore`);
 - with nothing left unexplored: "No target on the map, and this level is explored: look in the
   journal" (`noTarget="explored"`).
@@ -1244,7 +1246,7 @@ the far side of the hatch that had a route walked to it and through it by itself
 last 37 m, then one sample later on the far side). Two earlier tries stopped short while a
 goblin cutscene was running. So a route through a passage is walked as any other.
 
-**Passages the game does not route through.** When a walk of the mod (Backspace, Delete, the
+**Passages the game does not route through.** When a walk of the mod (Enter, I, Delete, the
 quest guide, an unexplored place's entrance row) finds no route and the goal is on another
 island, `h.passageOnWay` takes the first passage of the chain (`Nav.routeTo`, uncapped, as the
 entrance rows) and the thing at its near end (`h.portalThingAt`). The walk goes to it and on
@@ -1304,7 +1306,7 @@ When every target of an open quest is on another level (guide and lead levels):
   the target: "target in another area, fast travel: <shrine>". I says to open the map
   (Ctrl+M) and travel there;
 - otherwise the nearest unexplored opening on this level: "target in another area, passage
-  toward the target", with route, direction and distance, walked to with I or Backspace;
+  toward the target", with route, direction and distance, walked to with I or Delete;
 - the area is named ("target in <area>") only once the party has been there
   (`h.noteLevel`, kept with the seen list of the playthrough).
 
@@ -1385,7 +1387,7 @@ to free the captive. Captive, route 60 metres, ..., target 1 of 2, 2 of 3". Shif
 steps through that quest's targets; I and Home act on the chosen target. Home puts the
 cursor at the end of the game's route to the target, the nearest point the party can be
 brought to, and says how far that is from the target when it is more than 1 m ("nearest
-reachable point, 2.3 metres from it"). Backspace then walks there, and the scanner searches
+reachable point, 2.3 metres from it"). Delete then walks there, and the scanner searches
 around that spot. On the captive's pod, which hangs 2.3 m above its floor, the cursor used to
 sit on the pod itself and Backspace said "no path". Objects with no ground at them get the
 same treatment. When the story moves
@@ -1485,7 +1487,7 @@ party list and for R, which say the effects too; the turn order and the harm rep
 none, keep the word.
 When the client still holds the object it is
 re-read on every scan: one picked up or no longer usable is forgotten, and an emptied one
-drops out with "Hide searched empty containers and bodies". I or Backspace walk to it (the
+drops out with "Hide searched empty containers and bodies". I or Delete walk to it (the
 game's approach to the object, or within 3 m of where it was last seen). The setting takes an
 emptied one out of the lists, not out of the world: the exploration cursor resting on it, or
 the pad's target passing over it, says "Imp, corpses, empty" without a place in a list. Before
@@ -1499,7 +1501,7 @@ only by running the cursor over it. With the setting off they are in the lists a
 **Own marks.** Ctrl+Shift+B (free in the game's bindings and away from NVDA's Insert,
 CapsLock and numpad) places a mark where the exploration cursor stands, named after the
 object there or the room: "Mark placed: Mark 2, Room 4, corridor". Marks are the third
-scanner category, after Quest targets, at any distance; I or Backspace walk to one, and
+scanner category, after Quest targets, at any distance; I or Delete walk to one, and
 Ctrl+Shift+B with a mark selected removes it.
 
 Both lists are kept per level in the save's store (`objects` and `marks`), so they go back with
@@ -1855,7 +1857,7 @@ Enter on a waypoint travels by that waypoint's own row on the page (`GraphUI.act
 so the game's refusal and its greyed-out rows stay its own. Elsewhere, Enter puts the world
 cursor there, on the floor the game's sampler finds at that point whatever its height, and
 closes the map as Escape does (`GraphUI.back`, the page's Close button: its `CustomEvent` is
-the base widget's and out of reach by name). Backspace walks toward the map cursor, the map
+the base widget's and out of reach by name). Delete walks toward the map cursor, the map
 left open; in a fight it is the fight's own walk, with the game's movement and its cost, as in
 the world.
 
@@ -1883,6 +1885,6 @@ The map cursor runs on each device's own page only, and the player opens the map
 sighted player does.
 
 What is logged: the map's make-up when it changes (`map-markers`, counts by type), the pad's
-reading of the page (`map-pad`), opening and leaving (`map-mode`), what Enter and Backspace did
+reading of the page (`map-pad`), opening and leaving (`map-mode`), what Enter and Delete did
 or why not (`map-action`, `map-travel`, `map-close`), and the world cursor set from the map
 (`map-cursor-applied`).

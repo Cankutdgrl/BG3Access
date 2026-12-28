@@ -290,7 +290,7 @@ navigation (Ctrl+Maj+M, « Noms des lieux inexplorés »). Un lieu situé dans u
 inexploré n'est pas listé à part tant que vous n'avez pas visité le plus grand. Un lieu derrière
 une porte, une trappe ou une échelle, dans une autre partie du niveau, est atteint par cette
 entrée (« entrée », ou « entrée : trappe » une fois que vous avez vu ce qui s'y trouve) ; sans
-entrée connue, il est quand même listé, avec « aucune entrée connue ». Entrée ou Retour arrière vous y
+entrée connue, il est quand même listé, avec « aucune entrée connue ». Entrée ou Suppr vous y
 fait marcher, en passant par l'entrée jusqu'au lieu (voir « Emprunter les passages en chemin »
 plus bas).
 
@@ -309,23 +309,23 @@ Appuyez de nouveau pour le suivant ; ajoutez Maj pour le précédent.
 
 ## Le monde : agir et marcher
 
-Entrée, Retour arrière et I agissent sur ce que vous avez touché en dernier : l'objet sélectionné
+Entrée, I, Retour arrière et Suppr agissent sur ce que vous avez touché en dernier : l'objet sélectionné
 dans le scanner (Page suivante et Page précédente, les listes rapides) ou, dès que vous avez
 déplacé le curseur (W, A, S, D, Ctrl+Virgule et Ctrl+Point), l'objet sous le curseur, sinon le sol
 à cet endroit.
 
-- Entrée : y marcher et l'utiliser (parler, ouvrir, prendre, attaquer), comme un clic dessus. Une
+- Entrée ou I : y marcher et l'utiliser (parler, ouvrir, prendre, attaquer), comme un clic dessus. Une
   cible en vue et à 50 m au plus est le clic du jeu lui-même, et le jeu y marche ; pour tout le
   reste, le mod marche jusque-là en suivant l'itinéraire du jeu, même hors de vue, et l'utilise à
   l'arrivée. Si elle est hors de vue à l'arrivée, c'est annoncé et rien n'est utilisé. Sur une
   quête dans Cibles de quête, Entrée marche vers son objectif actuel ; pour un objectif dans une
   autre zone, le mod indique vers quel point de passage faire un voyage rapide.
-- Retour arrière : seulement y marcher, sans jamais l'utiliser : pour se tenir devant une porte
+- Suppr : seulement y marcher, sans jamais l'utiliser : pour se tenir devant une porte
   sans l'ouvrir, ou à côté de quelqu'un sans lui parler. Après un pas dans le scanner, la marche
   suit l'itinéraire du jeu lui-même, même hors de vue, étape par étape jusqu'à l'arrivée.
 - Maj+Retour arrière : arrêter de marcher.
-- I : ouvrir le menu du jeu pour cette cible, comme un clic droit.
-- Sauts en chemin, avec Entrée ou Retour arrière : quand le seul chemin est un saut
+- Retour arrière : ouvrir le menu du jeu pour cette cible, comme un clic droit.
+- Sauts en chemin, avec Entrée ou Suppr : quand le seul chemin est un saut
   par-dessus un vide, le mod marche jusqu'au bord et, avec « Sauter par-dessus les vides en chemin »
   activé (par défaut), saute lui-même avec le Saut du jeu quand le jeu le permet, puis continue
   à marcher. Si ce réglage est désactivé, ou si le jeu refuse, il place le curseur sur le point
@@ -335,7 +335,7 @@ déplacé le curseur (W, A, S, D, Ctrl+Virgule et Ctrl+Point), l'objet sous le c
   niveau) : quand l'itinéraire du jeu passe par l'un d'eux, la marche le traverse comme un clic
   à cet endroit, et l'itinéraire dit « par une trappe » une fois que vous l'avez vue (« par un
   passage » avant). Quand le jeu n'a pas d'itinéraire qui le traverse, mais que le mod sait que
-  le passage mène plus loin, Entrée et Retour arrière marchent jusqu'à lui,
+  le passage mène plus loin, Entrée et Suppr marchent jusqu'à lui,
   l'utilisent et reprennent la marche de l'autre côté, jusqu'à quatre passages par marche. Avec
   le réglage « Emprunter les passages en chemin » désactivé, la marche s'arrête là et le dit :
   le passage figure dans les sorties (V), Entrée le traverse. Un passage où seul un petit personnage
@@ -353,7 +353,7 @@ déplacé le curseur (W, A, S, D, Ctrl+Virgule et Ctrl+Point), l'objet sous le c
 
 ## Le monde : quêtes et repères
 
-- Entrée ou Retour arrière sur une quête dans Cibles de quête : marcher vers son objectif actuel
+- Entrée ou Suppr sur une quête dans Cibles de quête : marcher vers son objectif actuel
   (voir [agir et marcher](#le-monde--agir-et-marcher)).
 - Fin : la distance restante. Pendant la marche, jusqu'à la cible de la marche ; sinon,
   jusqu'à l'objet sélectionné dans le scanner : l'itinéraire du jeu depuis votre personnage,
@@ -397,8 +397,8 @@ Ctrl+M ouvre la carte sur son arrêt Curseur de carte. Tab va aux points de pass
 - Entrée : sur un point de passage, y voyager. Ailleurs, y placer le curseur du monde et fermer
   la carte.
   Avec « La caméra suit le curseur », un endroit à plus de 50 m du personnage est refusé :
-  Retour arrière y va à pied.
-- Retour arrière : y marcher ; la carte reste ouverte. En combat, le déplacement du combat.
+  Suppr y va à pied.
+- Suppr : y marcher ; la carte reste ouverte. En combat, le déplacement du combat.
 - Origine ou barre oblique : le curseur de carte sur ce que vous venez d'entendre. C : retour au
   personnage.
 - K : la position du curseur de carte. Z : où il est. X : décrire. Fin : à quelle distance.
@@ -442,6 +442,7 @@ La barre d'actions :
   classe, Objets, Passifs, Personnalisé).
 - Entrée : préparer l'action. Sur une action que vous ne pouvez pas utiliser, Entrée dit
   pourquoi.
+- Entrée active ou désactive un passif commutable. La barre reste ouverte et le mod annonce le nouvel état.
 - Retour arrière : afficher ou masquer les niveaux supérieurs d'un sort qui peut être lancé à un
   niveau supérieur.
 - Barre oblique inverse (la touche à gauche d'Entrée ; * sur un clavier AZERTY), puis une touche
@@ -461,20 +462,20 @@ Avec une action préparée (en visée) :
   créature sélectionnée.
 - Entrée après avoir déplacé le curseur : utiliser l'action à l'emplacement du curseur
   d'exploration.
-- Retour arrière : annuler l'action.
+- Retour arrière ou Suppr : annuler l'action.
 
 Se déplacer et attaquer :
 
 - Quand le curseur s'arrête, le chemin jusqu'à lui et son coût sont annoncés, et si le trajet
   provoque des attaques d'opportunité.
-- Entrée et Retour arrière demandent d'abord : le premier appui dit ce qui serait fait et ce que
+- Entrée et Suppr demandent d'abord : le premier appui dit ce qui serait fait et ce que
   coûte le chemin, le même appui une deuxième fois le fait, aussi juste à côté de la cible. Après
   un déplacement, à un autre tour ou sur une autre cible, la question est posée de nouveau. Le
   réglage « Les touches de déplacement demandent confirmation en combat » désactive cela.
-- Avec ce réglage désactivé, un seul appui sur Entrée agit, et un seul appui sur Retour arrière
+- Avec ce réglage désactivé, un seul appui sur Entrée agit, et un seul appui sur Suppr
   marche vers un endroit dont le chemin et le coût viennent d'être annoncés. Un endroit pas encore
   annoncé, l'objet sélectionné dans le scanner et un ennemi trop loin demandent toujours deux appuis.
-- Retour arrière sur un endroit accessible y fait marcher. Si l'endroit est trop loin, vous marchez aussi loin que ce tour le permet, et le
+- Suppr sur un endroit accessible y fait marcher. Si l'endroit est trop loin, vous marchez aussi loin que ce tour le permet, et le
   reste du chemin est gardé pour les tours suivants.
 - Entrée sur un ennemi sélectionné dans le scanner, sans rien de préparé : l'attaquer avec l'arme
   principale.
@@ -514,8 +515,8 @@ Navigation :
   à pas), Unités de distance (mètres ou pieds).
 - Portée du scanner, Masquer les conteneurs et cadavres vides déjà fouillés, Mémoriser les
   objets vus, Repères personnels.
-- Emprunter les passages en chemin (activé par défaut ; voir Retour arrière plus haut).
-- Sauter par-dessus les vides en chemin (activé par défaut ; voir Retour arrière plus haut).
+- Emprunter les passages en chemin (activé par défaut ; voir Suppr plus haut).
+- Sauter par-dessus les vides en chemin (activé par défaut ; voir Suppr plus haut).
 - Les touches de déplacement demandent confirmation en combat (activé par défaut ; voir le combat
   plus haut).
 - Aide aux quêtes : désactivée (seulement ce que montre la carte), indices (objets de l'histoire
@@ -569,8 +570,8 @@ celui du jeu.
 
 Maintenez B pour la navigation (un appui bref sur B seul reste le B du jeu) :
 
-- B + A : seulement y marcher (Retour arrière).
-- B + X : le menu du jeu pour cet objet (I).
+- B + A : seulement y marcher (Suppr).
+- B + X : le menu du jeu pour cet objet (Retour arrière).
 - B + Y : le décrire (X).
 - B + bouton RB et B + bouton LB : sous-catégorie suivante ou précédente.
 - B + R3 (clic du stick droit) : sorties (V).

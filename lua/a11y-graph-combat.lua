@@ -183,6 +183,15 @@ function M.new(ui)
         local id = read(content, "PrototypeID") or read(content, "PassiveName") or read(content, "EntityUUID")
         return id ~= nil and tostring(id) ~= "" and tostring(id) or nil
     end
+    -- DataTemplates.xaml draws ActiveSlotIndicatorPassive from the slot, not the
+    -- passive's content. A missing property gives no verdict, including on the pad.
+    local function passiveValue(slot)
+        if enum(read(slot, "SlotType")) == "Passive" then
+            local active = read(slot, "IsActive")
+            if type(active) == "boolean" then return active end
+        end
+        return nil
+    end
     local function slotLabel(slot, content, item)
         local parts = {}
         local usable = read(slot, "CanUse") == true
@@ -459,7 +468,7 @@ function M.new(ui)
             elseif content then
                 local item = enum(read(slot, "SlotType")) == "Item"
                 local label, usable = slotLabel(slot, content, item)
-                row.label = label
+                row.label, row.value = label, passiveValue(slot)
                 binding.usable = usable
                 if panel and isPointed(slot) then
                     binding.document, binding.documentControl = true, panel
@@ -626,7 +635,7 @@ function M.new(ui)
                 local row = { key = "variant/" .. g .. "/" .. i, role = "Button", stop = stop, enabled = true }
                 if content then
                     local label, usable = slotLabel(slot, content, enum(read(slot, "SlotType")) == "Item")
-                    row.label = label
+                    row.label, row.value = label, passiveValue(slot)
                     bindings[row.key] = { model = slot, passive = true, usable = usable, description = description(content) }
                 else
                     row.label = T("CombatEmptySlot", "empty")
@@ -875,7 +884,7 @@ function M.new(ui)
             custom = custom or read(pcp, "CustomHotBar")
             for _, slot in ipairs(custom and list(custom, "SlotList") or {}) do
                 local content, hotKey = read(slot, "Content"), keyName(plain(read(slot, "HotKey")))
-                local id = content and tostring(read(content, "PrototypeID") or read(content, "EntityUUID") or "")
+                local id = content and actionId(content)
                 if id and id ~= "" and hotKey and not numberKeys[id] then numberKeys[id] = hotKey end
             end
         end
@@ -908,7 +917,7 @@ function M.new(ui)
                     any = true
                     local item = enum(read(slot, "SlotType")) == "Item"
                     local label, usable = slotLabel(slot, content, item)
-                    local id = tostring(read(content, "PrototypeID") or read(content, "EntityUUID") or (b .. "/" .. s))
+                    local id = actionId(content) or (b .. "/" .. s)
                     if kind ~= "CustomHotBar" and numberKeys[id] then
                         label = label .. ", " .. F("CombatKey", "key %s", numberKeys[id])
                     end
@@ -919,6 +928,7 @@ function M.new(ui)
                     -- the one selected before (blindadventurer, review of #5, 2026-12-19).
                     local barIndex = M.BAR_INDEX[kind]
                     local key = add({ key = "slot/" .. kind .. "/" .. id, label = label, stop = "actions", region = region,
+                        value = passiveValue(slot),
                         activate = true, secondary = #upcasts > 1 or nil, assignKey = barIndex ~= nil or nil },
                         { slot = slot, usable = usable, findTooltip = slotTooltip(slot), description = description(content),
                           hotbar = barIndex and { bar = barIndex, slot = tonumber(read(slot, "SlotIndex")),
@@ -1147,7 +1157,11 @@ function M.new(ui)
         end
         local command = read(binding.model, "UseSlotCommand")
         if not command then return false end
+        local toggle = enum(read(binding.slot, "SlotType")) == "Passive"
         local ok = pcall(function() command:Execute(binding.slot) end)
+        -- Stay on a passive. The graph reads the game's answer on refresh and
+        -- speaks the change once, even when it arrives after the command returns.
+        if toggle then return ok end
         -- A spell with variants readies nothing: the game shows its variants on the bar, and the
         -- bar stays open on them (M.landing). Known by its own variants list alone (2026-12-09:
         -- Knowledge of the Ages lists 5, each variant none). The open deck is no sign: it is

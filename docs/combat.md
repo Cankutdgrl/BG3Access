@@ -108,6 +108,10 @@ Space opens the game tooltip in the existing tooltip reader. Enter readies the a
 unavailable slot it speaks the reason. Backspace opens and closes the level rows after a
 spell that can be cast at higher levels.
 
+Toggleable passives stay focused on Enter. The reader uses the game's slot IsActive
+value for the initial state and speaks changes on refresh. I is an alias for Enter
+in the world, including when aiming.
+
 A spell with variants (Knowledge of the Ages, Chromatic Orb) readies nothing when clicked: the
 game shows its variants on the bar where the actions were (HotBar.xaml
 `IsShowingAContainerWithVariants`, the `SingleHotBar`), the keyboard's half of the two-step deck
@@ -186,7 +190,7 @@ said first, before the hit chance, so a target that cannot be hit is known at th
   half is the same estimate.
 - The planned spot (Rogue Trader Access's "desired position"). In a fight, with an action
   readied or not (since 2026-12-06), where the cursor comes to rest within the movement left (the pad's stick, W, A, S, D) or where
-  the first Backspace plants a move is the planned spot. While it stands, a target's preview is
+  the first Delete plants a move is the planned spot. While it stands, a target's preview is
   the game's own answer from there, said as "From there": its targeting verdict (too far, out
   of sight, too high ...) and its hit chance with Advantage / Disadvantage, through the fork's
   `Ext.Navigation.ValidateFrom` and `GetHitChance`. It goes when the character moves, the turn
@@ -234,7 +238,7 @@ said first, before the hit chance, so a target that cannot be hit is known at th
   Fire Bolt and Wyll's Eldritch Blast on a spider up in its web).
 - Enter after a scanner step uses the action on the selected creature (the world passes it on
   as `interactReview`, what I was until 2026-12-19); Enter after a move of the cursor uses it at
-  the cursor; Backspace cancels. I is the game's menu for the target.
+  the cursor. Backspace cancels targeting and otherwise opens the target's menu.
 - An object with hit points that the game lets be targeted (the scanner item's `targetable`:
   `Health` and `CanBeTargeted`, a barrel that opens too) is aimed at like a creature while an
   action is readied, and the game's preview answers for it. Enter with the cursor on a creature
@@ -428,7 +432,7 @@ short (heard 2026-12-03).
 
 ## Movement
 
-First Backspace plans: "Reachable, costs 6 of 9 m, 3 left." Second Backspace on the same spot
+First Delete plans: "Reachable, costs 6 of 9 m, 3 left." Second Delete on the same spot
 walks (to be replaced by plain left/right clicks, see the world-click rework). No time limit between presses.
 
 That is the rule for Enter as well (`c.confirm`, the setting "Movement keys ask for confirmation
@@ -440,7 +444,7 @@ and readied action, and any other command lets it go. With the setting off one p
 attack whose way provokes says the game's warning first, since nothing said it before.
 
 A spot too far for this turn has the warning for this turn's part of the way (`c.watchWalk`), at
-the cursor's rest and at the first Backspace; until 2026-12-23 it had none.
+the cursor's rest and at the first Delete; until 2026-12-23 it had none.
 
 A planned walk that would provoke attacks of opportunity says so after the route, queued:
 "provokes attacks of opportunity". The answer is the game's own move preview, the
@@ -680,7 +684,7 @@ the running task is `MoveController`, and the camera's `SelectMode` is off. In a
 never runs `MoveController`. On our turn `SelectMode` is on, the stick moves the game's own
 selector over the ground, the preview task is `MoveTo` with its cost, and the character stays
 where it is until A, when `MoveTo` runs and it walks. On an enemy's turn `SelectMode` goes off
-again. So the stick is the pad's first Backspace, the plan, and A its second, the walk.
+again. So the stick is the pad's first Delete, the plan, and A its second, the walk.
 
 The pad's cursor follows that selector on our turn (the camera's look-at point), so the stick
 plays the wall tones and sonar as W, A, S, D do. The camera is read every 0.2 s, so the cursor
@@ -784,7 +788,7 @@ Installing the client Spell task does not attack: `ActAt` on the aimed imp chose
 imps' attacks. The task takes its target from the click. So use is the player's own click: the
 aim override keeps the hover on the target (or on the cursor point for Enter), and the game's
 `Action1` event, the one the left button and the pad's A are bound to, is fired through the
-game's own dispatch (`Ext.Input.FireInputEvent`, as Shift+I fires ContextMenu), pressed and a
+game's own dispatch (`Ext.Input.FireInputEvent`, as Backspace fires ContextMenu), pressed and a
 frame later released. The fork fires it with the raw input of the player's own binding of the
 event (`InputScheme.InputBindings`), so it arrives as the left click. Until 2026-12-08 it was
 `Ext.Input.InjectRawInput("left2", pressed, 1)` into the game's raw input injection queue
