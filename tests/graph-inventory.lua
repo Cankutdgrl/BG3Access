@@ -301,6 +301,99 @@ described = table.concat(described, " ")
 check(described:find("Drink to regain", 1, true) and described:find("50", 1, true) and described:find("0.1", 1, true),
     "Space reads the item's description, value and weight")
 
+-- An action drawn as an icon inside an item's card has a card the game never lays out there: it
+-- reads as open and stays empty. The dagger's card is lent to it, fills a frame later as the game
+-- fills it, still showing the last action at first, and holds the dagger again once read
+-- (2026-12-26: "Piercing Shot" on a light crossbow said "No tooltip").
+do
+    local function spell(name) return node("ls.VMTooltipBoost", { Name = name }) end
+    local function icon(name)
+        return node("Rectangle", { Name = "Icon", DataContext = spell(name), ToolTip = node("ls.LSTooltip", { Content = spell(name) }) })
+    end
+    local potionBase, daggerBase = cells[1], cells[3]
+    local icons = { icon("Hamstring Shot"), icon("Brace") }
+    potionBase.props.DataContext, daggerBase.props.DataContext = potion, dagger
+    potionBase.props.ToolTip = node("ls.LSTooltip", { Content = potion, IsOpen = true, PlacementTarget = potionBase },
+        { text("Potion of Healing"), node("StackPanel", { Name = "ActionsPanel" }, { text("Unlocks:"), icons[1], icons[2] }) })
+    local lent = node("ls.LSTooltip", { Content = dagger, PlacementTarget = daggerBase }, { text("Dagger") })
+    daggerBase.props.ToolTip = lent
+    local function draw(...) lent.children = { text(lent.props.Content.props.Name), ... } end
+    local item = assert(Host.tooltip(snapshot.context, "item/potion"))
+    local refs = item.lines[#item.lines].refs
+    check(#refs == 2 and refs[1].label == "Hamstring Shot", "the card's actions are links")
+    local got, why = Host.tooltip(snapshot.context, "item/potion", refs[1].target)
+    check(not got and why == "pending" and lent.props.IsOpen and lent.props.Content.props.Name == "Hamstring Shot",
+        "another row's card is lent to the action: " .. tostring(why))
+    draw(text("3-10 Damage"))
+    got = Host.tooltip(snapshot.context, "item/potion", refs[1].target)
+    check(not got, "a card still filling is read once more")
+    draw(text("3-10 Damage"), text("Shoot a foe in the thigh."))
+    check(not Host.tooltip(snapshot.context, "item/potion", refs[1].target), "until it reads the same twice")
+    got = Host.tooltip(snapshot.context, "item/potion", refs[1].target)
+    check(got and got.title == "Hamstring Shot" and #got.lines == 2 and got.lines[2].text == "Shoot a foe in the thigh.",
+        "the action's own card is read whole")
+    check(lent.props.Content == dagger and lent.props.IsOpen == false, "and the lent card holds its item again")
+    check(potionBase.props.ToolTip.props.IsOpen == true, "the item's card stays open behind it")
+    -- The second action at once, over the first one's card.
+    for _ = 1, 3 do got, why = Host.tooltip(snapshot.context, "item/potion", refs[2].target) end
+    check(not got and why == "pending", "the last action's text is not read for this one")
+    draw(text("Aim carefully."))
+    Host.tooltip(snapshot.context, "item/potion", refs[2].target)
+    got = Host.tooltip(snapshot.context, "item/potion", refs[2].target)
+    check(got and got.title == "Brace" and got.lines[1].text == "Aim carefully.", "the second action reads its own card")
+    -- Armour class: the tooltip hangs around the number and is the character's (ItemsTooltip,
+    -- armorDisplay); its card is titled by the game, not with that number (2026-12-26: "No tooltip").
+    local card = potionBase.props.ToolTip
+    local stat = node("ls.VMStat", { IDString = "ArmorClass", Value = 16 })
+    local unlocks = card.children[2]
+    card.children[2] = node("StackPanel", { Name = "armorDisplay" }, {
+        node("Grid", { ToolTip = node("ls.LSTooltip", { Content = stat }) }, { text("13") }), text("Armour Class") })
+    local armour = Host.tooltip(snapshot.context, "item/potion")
+    local ref = armour.lines[#armour.lines].refs[1]
+    check(ref and ref.label == "13 Armour Class", "the tooltip around a line's number is the line's: " .. tostring(ref and ref.label))
+    for _ = 1, 3 do got, why = Host.tooltip(snapshot.context, "item/potion", ref.target) end
+    check(not got and why == "pending" and lent.props.Content == stat, "the last card's text is not read for armour class")
+    local title = tr("h6d1b6256g3ea8g4e82gaa0agc7fbeb252fdf")
+    lent.children = { text(title .. " (AC)"), node("Grid", { Name = "AC" }, { text("16") }), text("How hard you are to hit."),
+        node("StackPanel", {}, { node("TextBlock", { Name = "Value", Text = "13" }), node("TextBlock", { Name = "Description", Text = "Armour" }) }),
+        node("StackPanel", {}, { node("TextBlock", { Name = "Value", Text = "+3" }), node("TextBlock", { Name = "Description", Text = "Dexterity" }) }) }
+    Host.tooltip(snapshot.context, "item/potion", ref.target)
+    got = Host.tooltip(snapshot.context, "item/potion", ref.target)
+    local sum = {}
+    for _, line in ipairs(got and got.lines or {}) do sum[#sum + 1] = line.text end
+    sum = table.concat(sum, "|")
+    check(sum:find(title .. ": 16|How hard you are to hit.|13 Armour|+3 Dexterity", 1, true),
+        "armour class says how it adds up, each part on one row: " .. sum)
+    check(lent.props.Content == dagger and lent.props.IsOpen == false, "and that card is given back too")
+    card.children[2] = unlocks
+    -- The reader closed while it waits.
+    Host.tooltip(snapshot.context, "item/potion", refs[1].target)
+    Host.clearTooltips()
+    check(lent.props.Content == dagger and lent.props.IsOpen == false, "closing the reader gives a lent card back")
+    -- Another screen over the bag while it waits: the card goes back when the bag is read again,
+    -- and one whose bag was closed is forgotten.
+    Host.tooltip(snapshot.context, "item/potion", refs[1].target)
+    local shown = canvas.children
+    canvas.children = { shown[1], shown[2], node("ls.UIWidget", { Name = "MessageBox", ContextName = "MessageBox" },
+        { text("Sure?"), node("ls.LSButton", { Name = "OK" }, { text("OK") }) }) }
+    Host.clearTooltips()
+    canvas.children = shown
+    Host.clearTooltips()
+    check(lent.props.Content == dagger and lent.props.IsOpen == false, "a card lent under another screen goes back after it")
+    Host.tooltip(snapshot.context, "item/potion", refs[1].target)
+    canvas.children = { shown[1] }
+    Host.clearTooltips()
+    canvas.children = shown
+    Host.clearTooltips()
+    check(lent.props.IsOpen == true, "a closed bag's card is no longer looked for")
+    lent.props.Content, lent.props.IsOpen = dagger, false
+    -- No other item on the screen.
+    daggerBase.props.ToolTip = nil
+    got, why = Host.tooltip(snapshot.context, "item/potion", refs[1].target)
+    check(not got and why == "no card to borrow", "with no other card there is none to read: " .. tostring(why))
+    potionBase.props.ToolTip, potionBase.props.DataContext, daggerBase.props.DataContext = nil, nil, nil
+end
+
 local nav = Nav.new(Host, K)
 nav.start(); tick(nav)
 check(last():find("Potion of Healing", 1, true), "opening announces the first item")

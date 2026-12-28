@@ -1,6 +1,6 @@
 # BG3 Access: all keys
 
-[Русская версия](keys.ru.md) · [Wersja polska](keys.pl.md) · [Version française](keys.fr.md) · [Back to the README](../README.md)
+[Русская версия](keys.ru.md) · [Wersja polska](keys.pl.md) · [Version française](keys.fr.md) · [한국어판](keys.ko.md) · [Back to the README](../README.md)
 
 Every key the mod uses, grouped by where you are in the game. Each section is a heading, so
 with NVDA you can jump between them with H; each key is one list item.
@@ -11,6 +11,7 @@ CapsLock or the numpad, so your screen reader keys stay yours.
 
 ## Contents
 
+- [Turning the whole mod off and on](#turning-the-whole-mod-off-and-on)
 - [The game's own keys that move to Ctrl](#the-games-own-keys-that-move-to-ctrl)
 - [Menus and game screens](#menus-and-game-screens)
 - [Reading tooltips](#reading-tooltips)
@@ -29,6 +30,16 @@ CapsLock or the numpad, so your screen reader keys stay yours.
 - [Game keys you will still use](#game-keys-you-will-still-use)
 - [Mod settings](#mod-settings)
 - [Controller](#controller)
+
+## Turning the whole mod off and on
+
+- Ctrl+Shift+F11: turn the whole mod off, or on again. Off, every key and controller button is the
+  game's own, nothing is spoken and no sound plays; only this key stays. The game's actions the
+  installer moved to Ctrl answer their plain key again while the mod is off, without a restart. This is for a sighted
+  player in a multiplayer game, where every player has to have the mod: press it once, and the
+  mod stays off on that computer at every start, until it is pressed again. The mod starts on by
+  default, also when speech falls back to the voices of Windows. While it is off, one short line
+  at each start says how to turn it on.
 
 ## The game's own keys that move to Ctrl
 
@@ -96,6 +107,8 @@ map, the inventory, camp, rewards, reactions and every other screen the mod read
   mods' windows.
 - Ctrl+F1: name the keys that matter here: a window's own, or the world's short list, with the
   fight's keys added in a fight.
+- Ctrl+F2: explain the minigame that waits for you or runs, such as the goblins' chicken chase:
+  how it begins, what to do and what its sounds mean. It is said once by itself when a game waits.
 
 Inside a screen every key that types a letter in your layout searches, so the game's own
 letter keys do nothing there. The other way to each:
@@ -144,6 +157,8 @@ the final confirmation. Level-up, respec and the spellbook use the same keys.
 - Enter: choose.
 - Space: tooltip of the current choice. On a race, class, background, deity or origin it reads
   that one's own description, chosen or not; a background also names the skills it gives.
+- At a level that gives a feat, the list's heading says how many to choose. Tab from the feats
+  goes to what the chosen feat gives: ability points (Left and Right), skills or spells (Enter).
 - In the name field: type the name, then Tab to leave the field.
 
 The mod says what is still unchosen when a page cannot be confirmed yet.
@@ -304,8 +319,10 @@ Ctrl+Period), the object under the cursor, else the ground there.
   was, and C brings it back to your character.)
 - Ctrl+Shift+F: follow the selected quest, or stop following it. A followed quest comes first
   in Quest targets.
+- Ctrl+Shift+L: in a multiplayer game, listen in on another player's conversation. When one
+  begins the mod says who is talking and this key.
 - Ctrl+Shift+B: put a mark where the cursor is. With a mark selected in the scanner, remove it.
-  Marks stay for each area across saves and restarts.
+  Marks are kept for each area in the save: an earlier save has the marks it had then.
 
 How much the quest helper tells you is a setting (Quest helper), from only what a sighted
 player sees on the map to a full guide. It never names what is to come.
@@ -442,6 +459,7 @@ On menus and game screens:
 - Back + X: read the button prompts on the screen.
 - LT + RT together: name the keys that matter here, as Ctrl+F1 does. B + LT + RT:
   name every B and Back chord.
+- Back + d-pad up: explain the minigame that waits or runs, as Ctrl+F2 does.
 - Back + Y: the game's own Back.
 - The party line (LT): d-pad up and down walk the characters, summons and familiars among
   them. Left and right walk the character's row: its resources and spell slots, then its

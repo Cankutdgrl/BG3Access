@@ -1,6 +1,6 @@
 # BG3 Access: wszystkie klawisze
 
-[English version](keys.md) · [Русская версия](keys.ru.md) · [Version française](keys.fr.md) · [Powrót do opisu moda](../README.md)
+[English version](keys.md) · [Русская версия](keys.ru.md) · [Version française](keys.fr.md) · [한국어판](keys.ko.md) · [Powrót do opisu moda](../README.md)
 
 Wszystkie klawisze moda, pogrupowane według miejsca w grze. Każdy dział jest nagłówkiem, więc
 w NVDA można między nimi przechodzić klawiszem H; każdy klawisz to osobny punkt listy.
@@ -11,6 +11,7 @@ używa Insert, CapsLock ani klawiatury numerycznej, więc klawisze czytnika ekra
 
 ## Spis treści
 
+- [Wyłączanie i włączanie całego moda](#wyłączanie-i-włączanie-całego-moda)
 - [Klawisze gry przeniesione na Ctrl](#klawisze-gry-przeniesione-na-ctrl)
 - [Menu i ekrany gry](#menu-i-ekrany-gry)
 - [Czytanie podpowiedzi](#czytanie-podpowiedzi)
@@ -29,6 +30,17 @@ używa Insert, CapsLock ani klawiatury numerycznej, więc klawisze czytnika ekra
 - [Klawisze gry, których nadal używasz](#klawisze-gry-których-nadal-używasz)
 - [Ustawienia moda](#ustawienia-moda)
 - [Kontroler](#kontroler)
+
+## Wyłączanie i włączanie całego moda
+
+- Ctrl+Shift+F11: wyłącza cały mod albo włącza go z powrotem. Wyłączony mod oddaje grze wszystkie
+  klawisze i przyciski kontrolera, nic nie mówi i nie odtwarza dźwięków; działa tylko ten
+  klawisz. Akcje gry przeniesione przez instalator na Ctrl znów działają pod zwykłym klawiszem,
+  dopóki mod jest wyłączony, bez ponownego uruchamiania gry. Jest dla widzącego gracza w grze wieloosobowej, w której mod musi mieć każdy: jedno
+  naciśnięcie i mod pozostaje wyłączony na tym komputerze przy każdym uruchomieniu, dopóki
+  klawisz nie zostanie naciśnięty ponownie. Domyślnie mod jest włączony, także gdy mowa korzysta
+  z głosów Windows. Gdy jest wyłączony, przy każdym uruchomieniu jedno krótkie zdanie mówi, jak
+  go włączyć.
 
 ## Klawisze gry przeniesione na Ctrl
 
@@ -100,6 +112,8 @@ który mod czyta.
   pytaniach, wyborze reakcji, samouczkach, polu nazwy zapisu i oknach innych modów.
 - Ctrl+F1: wymienia klawisze, które są tu ważne: klawisze danego okna albo krótką listę
   klawiszy świata, a w walce także klawisze walki.
+- Ctrl+F2: objaśnia minigrę, która na ciebie czeka albo trwa, na przykład pogoń goblinów za
+  kurczakiem: jak się zaczyna, co robić i co znaczą jej dźwięki. Gdy gra czeka, mod raz mówi to sam.
 
 Na ekranie wyszukuje każdy klawisz, który w twoim układzie wpisuje literę, więc literowe
 klawisze samej gry nic tam nie robią. Inna droga do każdego z nich:
@@ -151,6 +165,9 @@ klawiszy.
 - Spacja: podpowiedź bieżącego wyboru. Na rasie, klasie, pochodzeniu, bóstwie lub postaci
   imiennej czyta opis właśnie tego wyboru, wybranego lub nie; przy pochodzeniu także
   umiejętności, które ono daje.
+- Na poziomie, który daje atut, nagłówek listy mówi, ile atutów wybrać. Tab z listy atutów
+  prowadzi do tego, co daje wybrany atut: punkty cech (strzałki w lewo i w prawo),
+  umiejętności lub czary (Enter).
 - W polu imienia: wpisz imię, a potem wyjdź z pola Tabem.
 
 Gdy strony nie da się jeszcze zatwierdzić, mod mówi, czego jeszcze nie wybrano.
@@ -320,8 +337,11 @@ i Ctrl+kropka), na obiekcie pod kursorem, a bez obiektu na ziemi w tym miejscu.
   Twojej postaci.)
 - Ctrl+Shift+F: śledzenie wybranego zadania albo jego wyłączenie. Śledzone zadanie jest
   pierwsze w Celach zadań.
+- Ctrl+Shift+L: w grze wieloosobowej przysłuchiwanie się rozmowie innego gracza. Gdy rozmowa
+  się zaczyna, mod mówi, kto rozmawia, i podaje ten klawisz.
 - Ctrl+Shift+B: postawienie znacznika w miejscu kursora. Gdy w skanerze wybrany jest znacznik,
-  usuwa go. Znaczniki zostają dla każdego obszaru między zapisami i ponownymi uruchomieniami.
+  usuwa go. Znaczniki są przechowywane dla każdego obszaru w zapisie: wcześniejszy zapis ma te
+  znaczniki, które miał wtedy.
 
 To, ile mówi pomocnik zadań, jest ustawieniem (Pomocnik zadań): od tego, co widzący gracz widzi
 na mapie, po pełnego przewodnika. Nigdy nie zdradza tego, co dopiero nadejdzie.
@@ -459,6 +479,7 @@ W menu i na ekranach gry:
 - Back + X: odczytanie podpowiedzi przycisków na ekranie.
 - LT + RT razem: wymienia klawisze, które są tu ważne, jak Ctrl+F1. B + LT + RT: wymienia
   każdą kombinację z B i z Back.
+- Back + krzyżak w górę: objaśnia minigrę, która czeka albo trwa, jak Ctrl+F2.
 - Back + Y: Wstecz z samej gry.
 - Pasek drużyny (LT): krzyżak w górę i w dół przechodzi po postaciach, przywołane istoty i
   chowańce są wśród nich. W lewo i w prawo idzie po wierszu postaci: jej zasoby i komórki

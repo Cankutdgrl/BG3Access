@@ -40,6 +40,22 @@ installation and restart. Changed localization resources are applied live by
 repository with `Ext.Loca.UpdateTranslatedString`) for the current session only;
 `just push` reminds you until a closed-game `just install` makes them permanent.
 
+## Writing a test
+
+The tests fake the game, and a fake made of plain Lua tables is kinder than the game: a table can be
+counted, compared with a text, kept for the next tick and asked for any name. Code that leans on one
+of these passes its test and goes silent in the game. The action bar was dead for a day that way,
+with every test green, because it kept its buttons from one tick to the next.
+
+`tests/game-fixture.lua` makes objects that behave as the extender's do. They are the extender's own
+kind of value (`lua-check` is built from its Lua sources), they answer only what a real one answers,
+they raise the same errors, and they are dead when the update that read them is over. Its head says
+how to use it, and `tests/graph-loot.lua` is a whole screen tested with it. New tests should start
+from it; an older one can move over when it is being changed anyway.
+
+It cannot know whether a faked window has the shape of the real one. Take names, empty fields and the
+order of a list from a log, the XAML or the extender's headers, and say in the test which one it was.
+
 ## Making a release
 
 Players install with `BG3Access-Setup.exe` (see the [README](../README.md)).
@@ -79,7 +95,7 @@ The players' pages exist in English and Russian: `README.md` / `README.ru.md` an
 all four.
 
 
-BG3 loads the layer's English, Russian, German, Polish and French translations into its native localization
+BG3 loads the layer's English, Russian, German, Polish, French and Korean translations into its native localization
 repository from `BG3Access/Mods/BG3Access/Localization/<Language>/bg3access.xml`.
 Lua requests stable handles, for example `T("NoTooltip", "No tooltip")` resolves
 `BG3AccessNoTooltip` through `Ext.Loca.GetTranslatedString`. The second argument is
@@ -88,7 +104,7 @@ Lua translation dictionaries, `Lang.set`, and `A11y/lang.txt` override are retir
 
 | Path | What it is |
 | --- | --- |
-| `BG3Access/Mods/BG3Access/Localization/` | Native English, Russian, German, Polish and French resources; add another supported language directory here |
+| `BG3Access/Mods/BG3Access/Localization/` | Native English, Russian, German, Polish, French and Korean resources; add another supported language directory here |
 | `lua/a11y-lang.lua` | Native lookup, numbered argument substitution, grammatical form selection, and game-caption recognition |
 | `tools/check-lang.ps1` | Handle coverage, duplicate/empty entries, count forms, and matching numbered arguments |
 

@@ -170,8 +170,13 @@ check(s2.switchKey == "imgui/switch", "with two windows open, Ctrl+Tab is offere
 local first = two.window(0)
 local _, b2 = two.inspect(first)
 check(two.perform(b2["imgui/switch"], "activate") and two.window(0) ~= first, "Ctrl+Tab goes to the other window")
+local left = two.inspect(first).widgetId
+check(left and left ~= two.inspect(two.window(0)).widgetId and two.isOpen(left), "the window left is still open, for its cursor's place")
 two.perform(b2["imgui/switch"], "activate")
 check(two.window(0) == first, "and round again")
+first.Open = false; two.window(0)
+check(not two.isOpen(left), "until it is closed")
+first.Open = true
 
 -- The extender's own list, when it has one.
 window.Open = true
