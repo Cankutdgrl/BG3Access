@@ -795,6 +795,8 @@
   <content contentuid="BG3AccessLootItemCount" version="1">[1], количество [2]</content>
   <content contentuid="BG3AccessLootValue" version="1">Стоимость в золоте: [1]</content>
   <content contentuid="BG3AccessLootWeight" version="1">Вес: [1] кг</content>
+  <content contentuid="BG3AccessItemHolds" version="1">внутри [1]</content>
+  <content contentuid="BG3AccessItemHoldsNew" version="1">внутри [1], есть новое</content>
   <content contentuid="BG3AccessLootEmpty" version="1">Пусто</content>
   <content contentuid="BG3AccessLootActions" version="1">Действия</content>
   <content contentuid="BG3AccessLootContainerOf" version="1">[1], [2]</content>

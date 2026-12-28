@@ -242,6 +242,10 @@ dagger.props.Equipped, dagger.props.EquippedBy = "gui::VMItem::EPartyEquippedTyp
 check(entry(assert(Host.snapshot()), "party/1/dagger").reason == "Equipped by Tav" and not entry(snapshot, "trader/potion").reason,
     "a worn item is marked as its cell is (EquippedItemIconIndicator, Trade_c.xaml)")
 dagger.props.Equipped = nil
+potion.props.IsWare = true
+now = now + 1000
+check(entry(assert(Host.snapshot()), "trader/potion").reason == "Wares", "and a ware is marked as its picture is")
+potion.props.IsWare = nil
 local emptyRow
 for _, row in ipairs(snapshot.entries) do if row.label == "Empty" and row.stop == "party/1" then emptyRow = row break end end
 check(emptyRow and emptyRow.parent == "party/1/header",

@@ -355,7 +355,8 @@ function M.new(ui)
                     if item ~= nil and type(item) ~= "string" then
                         local label, description = priced(item)
                         add({ key = area.stop .. "/" .. tostring(read(item, "EntityUUID") or area.cells), label = label,
-                            stop = area.stop, parent = area.header, reason = _G.InventoryGraph.worn(ui, item) },
+                            stop = area.stop, parent = area.header, marks = true,
+                            reason = _G.InventoryGraph.marks(ui, item, _G.InventoryGraph.worn(ui, item)) },
                             { passive = true, control = o, model = item, description = description })
                     else
                         -- Keyed by the cell itself: the grid lists its focused cell last, so a count
@@ -399,7 +400,8 @@ function M.new(ui)
                     local bag = #list(item, "Inventories") > 0
                     local command = bag and "UseGameObject" or (barter and "MoveTradeItem" or "TradeItemCommand")
                     local key = prefix .. "/" .. tostring(read(item, "EntityUUID") or read(slot, "Index") or s)
-                    add({ key = key, label = label, stop = stop, activate = true },
+                    add({ key = key, label = label, stop = stop, activate = true,
+                        reason = _G.InventoryGraph.marks(ui, item), marks = true },
                         { run = run(model, command, item), description = description, findTooltip = modelTipFinder(root, slot) })
                 end
             end end

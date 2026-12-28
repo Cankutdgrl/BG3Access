@@ -203,7 +203,8 @@ function M.new(ui)
                 if item then
                     local key = "item/" .. side.side .. "/" .. tostring(read(item, "EntityUUID") or i)
                     if bindings[key] then key = key .. "/" .. i end
-                    add({ key = key, label = (itemLabel(item)), stop = side.side, selected = selected },
+                    add({ key = key, label = (itemLabel(item)), stop = side.side, selected = selected,
+                        reason = _G.InventoryGraph.marks(ui, item), marks = true },
                         { passive = true, container = cell, model = item, description = itemDetails(item),
                           findTooltip = function() return cardIn(cell) end })
                 else
@@ -302,7 +303,8 @@ function M.new(ui)
                 local label, count, itemName = itemLabel(item, true)
                 local key = "item/" .. tostring(read(item, "EntityUUID") or item)
                 if bindings[key] then key = key .. "/" .. s end
-                add({ key = key, label = label, stop = "items", activate = true },
+                add({ key = key, label = label, stop = "items", activate = true,
+                    reason = _G.InventoryGraph.marks(ui, item), marks = true },
                     { layer = function(action) return itemAction(slot, key, label, action) end, description = itemDetails(item),
                       findTooltip = card(slot) })
                 signature[#signature + 1] = token(item) .. token(count)
@@ -407,7 +409,8 @@ function M.new(ui)
                     local id = read(item, "EntityUUID")
                     local key = "item/" .. c .. "/" .. tostring(id or read(slot, "Index") or s)
                     if bindings[key] then key = key .. "/" .. s end
-                    add({ key = key, label = label, stop = stop, activate = true },
+                    add({ key = key, label = label, stop = stop, activate = true,
+                        reason = _G.InventoryGraph.marks(ui, item), marks = true },
                         { command = "TakeItemCommand", owner = model, parameter = item, description = description,
                           findTooltip = card(slot) })
                     signature[#signature + 1] = token(item) .. token(count)

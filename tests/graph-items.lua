@@ -121,6 +121,29 @@ check(row("slot/RangedOffHand").label == "RangedOffHand: Two-Handed" and row("sl
 check(row("slot/MeleeMainHand").label == "MeleeMainHand: Mace" and row("slot/MeleeOffHand").label == "MeleeOffHand: Empty",
     "a one-handed weapon leaves the other hand free")
 
+-- What the picture tells of a thing in the bag: wares, a rarity above common, and on a container the
+-- number of things in it and whether some are new (ContainerInfoStyle: Inventories, NewItemsInside).
+local function holding(...)
+    local slots = {}
+    for i, it in ipairs({ ... }) do slots[i] = node("ls.VMInventorySlot", { Index = i - 1, Object = it }) end
+    return items({ node("ls.VMInventory", { Slots = items(slots) }) })
+end
+local rarity = function(label) return game.enum("ItemDataRarity", label, 1) end
+dagger.props.IsWare, dagger.props.Rarity, dagger.props.IsNew, dagger.props.IsContainer = true, rarity("Rare"), true, false
+rope.props.IsContainer, rope.props.Inventories, rope.props.NewItemsInside, rope.props.Rarity =
+    true, holding(item("Gem"), game.none, item("Key")), false, rarity("Common")
+now = now + 5000
+check(row("item/dagger").reason == "new, Wares, Rare", "wares and rarity follow new: " .. tostring(row("item/dagger").reason))
+check(row("item/rope").reason == "contains 2", "a container says how much it holds, without its empty slots: " .. tostring(row("item/rope").reason))
+rope.props.NewItemsInside = true
+now = now + 1000 -- past the host's one-second reread
+check(row("item/rope").reason == "contains 2, some new", "and that new things are among it")
+rope.props.Inventories, rope.props.NewItemsInside = holding(game.none), false
+now = now + 1000
+check(row("item/rope").reason == nil, "an empty one shows no number and says none")
+dagger.props.IsWare, dagger.props.Rarity, dagger.props.IsNew = false, rarity("Common"), false
+now = now + 1000
+
 -- Landing on something new takes the mark away, as the pointer does (ClearItemNewFlag(item);
 -- UpdateEquipmentSlotNewFlagCommand(slot) on the paperdoll), after the row was said.
 local ran = {}
@@ -220,6 +243,7 @@ check(#spoken == said, "and has no such answer")
 
 -- In the slot's list the item stays, and its mark is the answer.
 local dress
+violin.props.Rarity = rarity("Rare") -- a mark that stays is not said again with the one that changes
 function pressed() if dress then dress() end end
 popup.props.Visibility = "Visible"
 tick(nav)

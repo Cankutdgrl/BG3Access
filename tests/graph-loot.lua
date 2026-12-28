@@ -2,6 +2,7 @@ local root = assert(arg[1])
 local K = assert(loadfile(root .. "/lua/a11y-graph.lua"))()
 Tooltips = assert(loadfile(root .. "/lua/a11y-tooltips.lua"))()
 TooltipSource = assert(loadfile(root .. "/lua/a11y-tooltip-source.lua"))()
+InventoryGraph = assert(loadfile(root .. "/lua/a11y-graph-inventory.lua"))()
 LootGraph = assert(loadfile(root .. "/lua/a11y-graph-loot.lua"))()
 local Host = assert(loadfile(root .. "/lua/a11y-graph-host.lua"))()
 local Nav = assert(loadfile(root .. "/lua/a11y-graph-nav.lua"))()
@@ -16,7 +17,8 @@ local node = game.view
 local function items(list) return game.list("Noesis::BaseCollection", list) end
 local now, published, queue, spoken, interrupts = 0, nil, {}, {}, {}
 local canvas = node("Canvas")
-Ext = { Graph = game.graph(function() return canvas end), Loca = { GetTranslatedString = function(handle) return handle end } }
+Ext = { Graph = game.graph(function() return canvas end), Loca = { GetTranslatedString = function(handle)
+    return handle == "ha342f3ebg0f8fg40d7g821agd05c5cc7673c" and "[Sehr selten]" or handle end } }
 Pad = { HUD_WIDGETS = { HotBar = true } }
 function Ext.Graph.IsKeyboardMode() return true end
 function Ext.Graph.CanOwnInput() return true end
@@ -101,6 +103,14 @@ local described = table.concat(lines, " ")
 check(described:find("Drink to heal.", 1, true) and described:find("50", 1, true) and described:find("0.5", 1, true),
     "Space reads description, value and weight")
 
+-- What the cell's picture tells: wares and the frame's colour (DataTemplates.xaml, Template.GameObject).
+check(entry(snapshot, "item/1/d-1").reason == nil, "a common thing that is no ware has no more to say")
+local function reread() now = now + 1000; return assert(snap()) end -- past the host's one-second reread
+dagger.props.IsWare, dagger.props.Rarity = true, game.enum("ItemDataRarity", "VeryRare", 3)
+check(entry(reread(), "item/1/d-1").reason == "Wares, Sehr selten",
+    "wares and a rarity are said, without the brackets the German word has: " .. tostring(entry(reread(), "item/1/d-1").reason))
+dagger.props.IsWare, dagger.props.Rarity = false, game.enum("ItemDataRarity", "Common", 0)
+check(entry(reread(), "item/1/d-1").reason == nil, "common is not")
 -- The slot's drawn cell carries the item's card: ListBoxItem (DataContext the slot), CellRoot (the
 -- item), ToolTip an LSTooltip (DataTemplates.xaml, BaseInvContainerItemStyle), in the list
 -- ContainerListBox inside the container's own row of MainList (Container.xaml).

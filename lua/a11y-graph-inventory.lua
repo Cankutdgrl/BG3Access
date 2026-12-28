@@ -127,6 +127,10 @@ for i, slot in ipairs({ "Helmet", "Cloak", "Breast", "Gloves", "Boots", "Max", "
     "RangedMainHand", "RangedOffHand" }) do SLOT_ORDER[slot] = i end
 local TWO_HANDED = "h71bfc5dcg7f7dg4f57gbae4g047a4a7f6fc2"
 local EQUIPPED, EQUIPPED_BY = "ha1ff7c28g1ddcg41d2g92e4g3b15371c596d", "h7660812bg5518g4b67g8fbdg835faf6ef636"
+local WARES = "h312452fbg64ddg44d0gaab4g5e3ed03689be"
+-- The rarities a cell's frame is coloured for, by their words (Tooltips.xaml, RarityNameStyle).
+local RARITIES = { Uncommon = "h7682e16bg7c69g4a72g8f1fg1b32519665f3", Rare = "heb7ba0d5g7f4cg49e9g9ce2g86cf5e5bd277",
+    VeryRare = "ha342f3ebg0f8fg40d7g821agd05c5cc7673c", Legendary = "h97227897g1345g4046gbb62g842dcc292db1" }
 local INVENTORY = "h283ce3cbg6733g4d4fgb15ag88eaac9d99fa"
 local EQUIPMENT = "h091222a8ga54fg4ac6g862dg4b260b2c37f0"
 local PARTY_GOLD = "ha6564037g4678g44cdga274gadc09cbef56f"
@@ -301,6 +305,38 @@ function M.worn(host, item, character)
     local wearer = host.read(item, "EquippedBy")
     local name = wearer ~= nil and tostring(wearer) ~= tostring(character) and host.characterName(wearer)
     return name and host.format(EQUIPPED_BY, "Equipped by %s", name) or host.translate(EQUIPPED, "Equipped")
+end
+
+-- What the picture in an item's cell tells besides new and stolen (DataTemplates.xaml,
+-- Template.GameObject): the mark of wares, the frame's colour for a rarity above common, and on a
+-- container how many things it holds and whether new ones are among them. first: what is said
+-- before it. The bag, loot and trade say it, on trial (2026-12-28).
+function M.marks(host, item, first)
+    local read, parts = host.read, { first }
+    if read(item, "IsWare") == true then parts[#parts + 1] = host.translate(WARES, "Wares") end
+    local rarity = read(item, "Rarity")
+    rarity = rarity ~= nil and RARITIES[tostring(rarity):match("([%w_]+)$")]
+    local word = rarity and host.text(rarity)
+    -- Some languages write the word in brackets, "[Selten]".
+    if word then parts[#parts + 1] = word:match("^%[(.*)%]$") or word end
+    if read(item, "IsContainer") == true then
+        local function collection(object, name)
+            local found = read(object, name)
+            local ok, count = pcall(function() return #found end)
+            return found, ok and type(count) == "number" and count <= 2048 and count or 0
+        end
+        local held = 0
+        local inventories, bags = collection(item, "Inventories")
+        for i = 1, bags do
+            local slots, count = collection(inventories[i], "Slots")
+            for s = 1, count do if read(slots[s], "Object") ~= nil then held = held + 1 end end
+        end
+        if held > 0 then
+            parts[#parts + 1] = read(item, "NewItemsInside") == true and host.format("ItemHoldsNew", "contains %s, some new", held)
+                or host.format("ItemHolds", "contains %s", held)
+        end
+    end
+    return #parts > 0 and table.concat(parts, ", ") or nil
 end
 
 -- The thing to wear Enter was last pressed on: { item, name, list, mark, deadline }, then on, what
@@ -622,7 +658,7 @@ function M.new(host)
     local function cellRow(cell, item, multi, character)
         local selected = multi and read(cell, "IsSelected") == true or nil
         if item then
-            return { label = itemLabel(item), reason = itemStates(item, character), marks = true, selected = selected },
+            return { label = itemLabel(item), reason = M.marks(host, item, itemStates(item, character)), marks = true, selected = selected },
                 { container = cell, model = item, description = detailsOnDemand(item), findTooltip = tooltipFinder(cell) }
         end
         return { label = text(EMPTY) or "Empty", role = "Text", selected = selected }, { container = cell }
@@ -1321,7 +1357,8 @@ function M.new(host)
                         if menu then return menu, menuBindings end
                         available.entries[#available.entries + 1] = { key = key, label = itemLabel(item),
                             stop = "available", role = "Button", speechRole = false, enabled = button ~= nil,
-                            reason = itemStates(item, character), marks = true, activate = true, secondary = true }
+                            reason = M.marks(host, item, itemStates(item, character)), marks = true, activate = true,
+                            secondary = true }
                         availableBindings[key] = { inventory = true, control = button, container = row.container,
                             list = popup.list, model = row.slot, description = itemDetails(item),
                             findTooltip = tooltipFinder(row.container), visited = visited(model, "ClearItemNewFlag", item),
@@ -1394,7 +1431,7 @@ function M.new(host)
                     local key = "item/" .. uuid
                     local menu, menuBindings = menuFor(widget, key, row.container, itemName(item))
                     if menu then return menu, menuBindings end
-                    key = add({ key = key, label = itemLabel(item), stop = "items", reason = itemStates(item),
+                    key = add({ key = key, label = itemLabel(item), stop = "items", reason = M.marks(host, item, itemStates(item)),
                         marks = true, activate = true, secondary = true },
                         { item = item, owner = model, container = row.container, list = inventory.list,
                           model = row.slot, description = itemDetails(item),

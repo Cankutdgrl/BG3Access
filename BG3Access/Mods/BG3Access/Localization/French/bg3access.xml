@@ -795,6 +795,8 @@
   <content contentuid="BG3AccessLootItemCount" version="1">[1], quantité [2]</content>
   <content contentuid="BG3AccessLootValue" version="1">Valeur en or : [1]</content>
   <content contentuid="BG3AccessLootWeight" version="1">Poids : [1] kg</content>
+  <content contentuid="BG3AccessItemHolds" version="1">contient [1]</content>
+  <content contentuid="BG3AccessItemHoldsNew" version="1">contient [1], dont du nouveau</content>
   <content contentuid="BG3AccessLootEmpty" version="1">Vide</content>
   <content contentuid="BG3AccessLootActions" version="1">Actions</content>
   <content contentuid="BG3AccessLootContainerOf" version="1">[1], [2]</content>

@@ -156,6 +156,11 @@ canvas.children = { hotbar, tradeWidget }
 s = assert(Host.snapshot())
 check(s.key == "Trade" and s.initialKey == "trader/sw", "trade opens on the trader's goods")
 check(entry(s, "trader/sw").label == "Longsword, 30 gold", "a trader's item says its price")
+loca.h7682e16bg7c69g4a72g8f1fg1b32519665f3 = "Uncommon"
+sword.props.IsWare, sword.props.Rarity = true, "ItemDataRarity::Uncommon"
+check(entry(assert(Host.snapshot()), "trader/sw").reason == "Wares, Uncommon" and entry(s, "trader/sw").reason == nil,
+    "and wares and a rarity above common, as its picture does (DataTemplates.xaml, Template.GameObject)")
+sword.props.IsWare, sword.props.Rarity = nil, nil
 check(s.title:find("Party gold: 120", 1, true) and s.title:find("Prices: 110%", 1, true)
     and not entry(s, "gold/party") and not entry(s, "prices") and not entry(s, "mode"),
     "gold and the price modifier are said as the window opens, and are no stop of text: " .. tostring(s.title))

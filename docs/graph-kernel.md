@@ -1150,7 +1150,9 @@ ContextName `ContainerInventory`, `gui::DCContainerInventory`). Its slots are ic
 models: `CurrentPlayer.ContainerInventoryList[]` gives each open container's name,
 and `LootInventory.Slots[].Object` gives the item (`Name`, `Count`, `IsStolen`,
 `Description`, `Gold`, `Stats.Weight.Value`). Each container is one group; empty
-slots are skipped and an empty container says so. Enter runs
+slots are skipped and an empty container says so. A row also says what the cell's picture tells
+(`InventoryGraph.marks`, as in the bag and in trade): wares (`IsWare`), a rarity above common
+(`Rarity`), and how many things a bag holds (`Inventories[].Slots[]`, `NewItemsInside`). Enter runs
 `TakeItemCommand.ActionCommand(item)`, the slot's double-click action; the Take all
 entry runs `TakeAllAndCloseCommand`. Space opens the item's own card, which the slot's cell
 carries (`CellRoot`, `LSTooltip`) as the bag's does; its description, value and weight stand in
@@ -1436,7 +1438,7 @@ ignored `build/native/ui-reference`.
 | tabs | Equipment, Spellbook, Alchemy and Illithid Powers (`CustomEvent Toggle*`), under the game's tooltip names. Only the inventory page is adapted; another page shows its tabs and a "not available yet" line, and Escape closes it. |
 | (no stop) | The rendered `Level N`, party gold (`CurrentPlayer.PartyGold`) and the weight bar's rendered `currentWeightText` / `maxWeightText` are said with the character's name as the panel opens and head the items stop. They were a stop, `summary`, until 2026-12-18. |
 | equipment | One entry per slot button (DataContext the slot VM: `SlotType`, `Item`, `IsEnabled`), named by `SelectedEquipmentSlotTextBlockStyle`, with the worn item or Empty; the second hand of a two-handed weapon (`EquippedType` `FromTwoHanded`) says "Two-Handed", not the weapon again. Enter presses the slot (`ShowAvailableEquipmentDelayedCommand`). |
-| items | The realized `InventoryHolder` rows (the `LSGrid` panel does not virtualize), so the game's filter and sort apply. Name, quantity, new, stolen. Enter runs `UseGameObject(item)`, the double click. |
+| items | The realized `InventoryHolder` rows (the `LSGrid` panel does not virtualize), so the game's filter and sort apply. Name, quantity, new, stolen, then what else the picture tells (`M.marks`): wares, a rarity above common, and what a container holds. Enter runs `UseGameObject(item)`, the double click. |
 | actions | Lock Inventory (checkbox). Close is no entry: Escape presses it. |
 
 While the available-equipment popup (`EquipmentInvHolder`) is shown it is the screen: its
