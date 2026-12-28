@@ -667,8 +667,9 @@ function M.new(host,keys,audio,combat,field)
     local MAX_PASSAGES,PASSAGE_AT,PASSAGE_JUMP,PASSAGE_WAIT,PASSAGE_SETTLE=4,2.5,8,15,1.5
     -- A walk to a passage that stopped within this many metres of it has got there.
     local PASSAGE_NEAR=6
-    -- A passage not yet in the scan when the walk reaches it is asked again this much later.
-    local PASSAGE_RETRY=1.5
+    -- A passage not yet in the world when the walk reaches it is looked for every PASSAGE_LOOK s,
+    -- PASSAGE_FIND s at most.
+    local PASSAGE_LOOK,PASSAGE_FIND=0.4,5
     -- The walk's own jumps (autoJump): the game's Jump, at most MAX_JUMPS in one walk; landed
     -- within JUMP_LANDED m of the landing, standing JUMP_STILL s; JUMP_WAIT s without that is a
     -- jump that was not made; the walk goes on JUMP_SETTLE s after, once a scan has run there.
@@ -1000,9 +1001,11 @@ function M.new(host,keys,audio,combat,field)
         local use=n.config.usePassages or p.final
         -- Right after a reload or an arrival the scan may not have the passage yet, nor its lock
         -- (live 2026-12-13: at the first tick the doors beside Tav were not resolved, a few
-        -- seconds later resolved and locked): asked again once, PASSAGE_RETRY s later.
-        if use and not (thing and thing.entity) and not p.retried then
-            p.retried=true; n.passageRetry={passage=p,due=host.time()+PASSAGE_RETRY}; return
+        -- seconds later resolved and locked): looked for until it is there.
+        if use and not (thing and thing.entity) then
+            local now=host.time()
+            p.lookUntil=p.lookUntil or now+PASSAGE_FIND
+            if now<p.lookUntil then n.passageRetry={passage=p,due=now+PASSAGE_LOOK}; return end
         end
         -- The exit itself not found in the world: Enter on it again would only say this again.
         if p.final and not (thing and thing.entity) then speak(T("InteractionUnavailable", "Interaction unavailable")); return end
@@ -1130,8 +1133,12 @@ function M.new(host,keys,audio,combat,field)
         walk(item,jw.guide)
         n.jumpChain=nil
     end
-    -- How a watched walk ended: within 2 m of where it was going (arrived), standing still for
-    -- 4 s anywhere else (stopped), or 90 s without either (timeout).
+    -- How a watched walk ended: within 2 m of where it was going (arrived), or standing still
+    -- anywhere else (stopped): WALK_OVER s once the game runs no walk any more (host.walkEnded),
+    -- WALK_UNKNOWN s for a leg the server walks, which nothing here tells the end of, and
+    -- WALK_STUCK s while the game still says it walks (a door opening, an autosave). A walk that
+    -- gets on has no time limit.
+    local WALK_OVER,WALK_UNKNOWN,WALK_STUCK=1,4,10
     local function watchWalk(now)
         local w=n.walkWatch
         if not w or not n.actor then return end
@@ -1160,8 +1167,10 @@ function M.new(host,keys,audio,combat,field)
         if left<=2 then result="arrived"
         else
             if distance(here,w.last)>0.2 then w.still=now; w.last=copy(here)
-            elseif now-w.still>=4 then result="stopped" end
-            if not result and now-w.started>=90 then result="timeout" end
+            else
+                local over; if n.lastOrder~="server" and host.walkEnded then over=host.walkEnded(n.actor) end
+                if now-w.still>=(over and WALK_OVER or over==false and WALK_STUCK or WALK_UNKNOWN) then result="stopped" end
+            end
         end
         -- The next leg: a fresh route from here to the end, ordered the same way. Not in a fight
         -- (the fight's own moves take over) and not past 60 legs.
@@ -1200,7 +1209,7 @@ function M.new(host,keys,audio,combat,field)
             walk(w.hop.item,w.hop.guide)
             n.hopChain=nil
             return
-        elseif w.passage and result and result~="timeout" then
+        elseif w.passage and result then
             -- The game's approach to the passage item stops a few metres from it (live
             -- 2026-12-13: 3.9 m from the crevice's portal end, and the walk ended silently), so
             -- anywhere within PASSAGE_NEAR is there: its use walks the rest itself.
@@ -1218,6 +1227,11 @@ function M.new(host,keys,audio,combat,field)
             result="notStarted"; n.useOnArrival=nil
             speak(T("WalkNotStarted", "The walk did not start"))
         end
+        -- Stopped on the way, it says so and how far is left; the use at its end, if one waits,
+        -- is still tried and speaks for itself. In a fight the plan has said what is left.
+        local short=result=="stopped" and not n.actor.combat
+            and F("WalkStoppedShort", "The walk stopped, %s to go", length(distance(here,w.final or w.position))) or nil
+        if short and not n.useOnArrival then speak(short) end
         if result then
             n.walkWatch=nil
             if result=="arrived" and w.place and host.placeVisited then host.placeVisited(w.place); n.lastScan=-math.huge end
@@ -1225,7 +1239,7 @@ function M.new(host,keys,audio,combat,field)
             -- Enter's walk ends in the use (useOnArrival), unless the walk goes on by a jump or
             -- a passage, which keep it for their own end.
             if not (n.jumpWatch or n.passageWatch or n.passageRetry) then
-                if result=="arrived" or result=="stopped" then useOnArrival() else n.useOnArrival=nil end
+                if result=="arrived" or result=="stopped" then useOnArrival(short) else n.useOnArrival=nil end
             end
         end
     end
@@ -1394,7 +1408,8 @@ function M.new(host,keys,audio,combat,field)
     -- The use at the end of Enter's walk. Its refusals first: the target gone, out of sight
     -- where the walk ended (said so, nothing done), a fight begun (the fight's keys take over,
     -- nothing said); the game's own refusal is interact's to say.
-    function useOnArrival()
+    -- short: what to say in place of "Arrived" when the walk stopped on the way.
+    function useOnArrival(short)
         local u=n.useOnArrival; n.useOnArrival=nil
         if not u or not n.actor or n.actor.combat then return end
         local item
@@ -1404,7 +1419,7 @@ function M.new(host,keys,audio,combat,field)
         local fresh=host.resolve(u.id,n.actor)
         diagnose("use-on-arrival",{target=u.name,found=fresh~=nil,visible=fresh and fresh.visible==true or false})
         if not fresh then speak(T("TargetNoLongerAvailable", "Target no longer available")); return end
-        if fresh.visible~=true then speak(F("ArrivedNotInSight", "Arrived; %s is not in sight", u.name)); return end
+        if fresh.visible~=true then speak(short or F("ArrivedNotInSight", "Arrived; %s is not in sight", u.name)); return end
         interact(item or {id=u.id,name=u.name})
     end
     -- Walk and use. The game's own action when the target is in sight and within the camera's

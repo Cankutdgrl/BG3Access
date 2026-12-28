@@ -252,7 +252,9 @@ Installed still is not done, and the player heard no difference: on 2026-12-10 l
 for four objects, three cocoons 2 to 4 m up and a backpack, each said as "Interacting with", and
 nothing told why. So an interaction with an object on the keyboard now has the game's own answer
 around this route, as I has in a fight (`h.actChecked`). The object is hovered first, as a click
-would (the combat host's aim override), and the game's preview read: a refusal (`CanExecute`
+would (the combat host's aim override), and the game's preview read, once its preview task names
+this very object and its answer has stopped changing (`h.hoverAnswer`, a second at most; a fixed
+0.15 s until 2026-12-28, which could still read the last object's): a refusal (`CanExecute`
 false, with the game's reason lines) is said, and nothing installed, when the preview is one of
 the object's own tasks (use, loot, pick up, talk and the like). On an object the character could
 attack, the hover's preview is the default attack (`DefaultTargetAction`), and its "no" is the
@@ -1182,12 +1184,20 @@ locked passage (`h.passageLocked`, the server's object states, as for doors on t
 tried: the walk says it is locked and that a key or picking the lock opens it (the old wooden
 doors c899d16c: the walk got there, used them, and the game showed that a key or lockpicking was
 needed). A passage not yet resolved when the walk gets there (the first tick after a reload) is
-asked again 1.5 s later; a walk stopped within 6 m of the passage has got there (the game's
+looked for until it is, five seconds at most; a walk stopped within 6 m of the passage has got there (the game's
 approach to the crevice stopped 3.9 m off its portal end).
 
 Heard in play 2026-12-13: the walk to the old wooden doors and their use ("Иду к проходу на
 пути: Ветхие деревянные двери, 71 м", "Прохожу: …"), and the locked answer at them. Not yet
 heard: a passage actually crossed by the walk and the walk on from the far side.
+
+**When a walk is over.** The game says so itself: the character's controller runs no task any more
+(`InputController.RunningTask`, `h.walkEnded`). A watched walk standing still short of its goal ends a
+second after that, and says "The walk stopped, 12 metres to go" (outside a fight, where the plan has
+said what is left). While the task still runs, a character held up by a door or an autosave is waited
+for, 10 s at most; a leg the server walks has no task on the client and counts as over after 4 s of
+standing. A walk that gets on has no time limit. Until 2026-12-28 any walk ended after 4 s of
+standing or 90 s in all, and said nothing: one stood still with 43 m of 49 to go.
 
 ## The way to a target on another level (2026-11-30, goal 4)
 

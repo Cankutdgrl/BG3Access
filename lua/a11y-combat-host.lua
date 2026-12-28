@@ -1560,6 +1560,32 @@ function M.new()
     end
     -- A short hover with nothing readied, so the game previews its default attack.
     function h.hover(entity) if entity and not padMode() then setAim(entity, false, h.time() + CLICK_HOLD + 0.5) end end
+    -- The game's own answer for using what stands under that hover, for the world's Enter:
+    -- done(preview) once the preview task names this very thing (each task under its own field)
+    -- and neither its answer nor the HUD's copy changes any more; done(nil) when the game gives
+    -- none within ANSWER_WAIT. Read a fixed 0.15 s after the hover until 2026-12-28, it could
+    -- still be the last thing's.
+    local ANSWER_WAIT = 1
+    local NAMED_BY = { "Target", "Item", "HoverTarget", "TargetCharacter", "HoverCharacter", "PreviewListenTo", "HighlightTarget" }
+    function h.hoverAnswer(entity, done)
+        local want, from, last = uuidOf(entity), h.time(), nil
+        h.hover(entity)
+        local function look()
+            if h.time() - from >= ANSWER_WAIT then done(nil); return end
+            local _, _, me = selected()
+            local task = me and soft(function() return me.ClientCharacter.InputController.PreviewTask end)
+            local named = false
+            for _, field in ipairs(task and want and NAMED_BY or {}) do
+                if uuidOf(soft(function() return task[field] end)) == want then named = true; break end
+            end
+            local p = named and h.answerSettled() and h.preview() or nil
+            local seen = p and tostring(p.canExecute) .. "|" .. table.concat(p.info or {}, "|") or nil
+            if seen and seen == last then done(p); return end
+            last = seen
+            Ext.OnNextTick(look)
+        end
+        Ext.OnNextTick(look)
+    end
     function h.useOn(entity, settled)
         if not entity then return false end
         return click(entity, false, settled)

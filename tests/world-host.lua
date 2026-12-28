@@ -2060,7 +2060,8 @@ do
     _G.WorldUI=_G.WorldUI or {}
     local realCombat=_G.WorldUI.combatHost
     local preview,hovered={canExecute=false,info={"Target point is unreachable"}},nil
-    _G.WorldUI.combatHost={hover=function(e) hovered=e end,preview=function() return preview end,padMode=function() return false end}
+    _G.WorldUI.combatHost={hoverAnswer=function(e,done) hovered=e; Ext.OnNextTick(function() done(preview) end) end,
+        padMode=function() return false end}
     local acted,said,result=0,nil,nil
     ih.act=function() acted=acted+1; return true end
     ih.speak=function(text) said=text end
@@ -2110,6 +2111,12 @@ do
     said=nil; now=now+1600; ih.followAct(false,false); frames()
     check(said=="Nothing happened","with a route and no reason, that nothing happened: "..tostring(said))
     _G.WorldUI.combatHost=realCombat; Ext.OnNextTick=onNext
+    -- The walk is over once the controller runs no task; a controller that cannot be read says nothing.
+    local controller={RunningTask={TaskType="MoveTo"}}
+    local walker={entity={ClientCharacter={InputController=controller}}}
+    check(ih.walkEnded(walker)==false,"a running task is a walk under way")
+    controller.RunningTask=nil
+    check(ih.walkEnded(walker)==true and ih.walkEnded({entity={}})==nil,"none is its end, no controller no answer")
 end
 -- The room map is one layer, sampled at the height it was built at: a character who climbs and
 -- drops between two heights it holds starts no build (2026-12-08, a fight on the spider ledges

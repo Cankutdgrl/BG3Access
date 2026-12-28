@@ -1000,6 +1000,7 @@
   <content contentuid="BG3AccessJumpingAcross" version="1">Springe, [1]</content>
   <content contentuid="BG3AccessJumpRefused" version="1">Kein Sprung: [1]. [2]</content>
   <content contentuid="BG3AccessJumpNotMade" version="1">Der Sprung kam nicht zustande; der Landepunkt ist unter dem Cursor. Strg+Z bereitet den Sprung vor, Eingabe springt</content>
+  <content contentuid="BG3AccessWalkStoppedShort" version="1">Stehen geblieben, noch [1]</content>
   <content contentuid="BG3AccessCountLadderOne" version="1">[1] Leiter</content>
   <content contentuid="BG3AccessCountLadderFew" version="1">[1] Leitern</content>
   <content contentuid="BG3AccessCountLadderMany" version="1">[1] Leitern</content>

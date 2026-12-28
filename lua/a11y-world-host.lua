@@ -4032,25 +4032,26 @@ function M.new()
     -- (this file's own words above): on 2026-12-10 lenar stood still for four objects, three
     -- cocoons 2 to 4 m up and a backpack, each said as "Interacting with", and nothing told why.
     -- First the object is hovered as a click would (the combat host's aim override) and the
-    -- game's preview read: a refusal with the game's reason is said and nothing installed.
+    -- game's preview read once it is that object's (hoverAnswer): a refusal with the game's
+    -- reason is said and nothing installed.
     -- Then, for an object out of reach, h.followAct watches: the character moving or a screen
     -- opening (loot, dialogue, a menu) is the interaction under way; neither within
     -- ACT_WATCH seconds and the game's reason is read again and said, or that nothing happened.
     -- An object within reach changes nothing that can be watched (a lever, a door beside the
     -- character), so it is not followed. The pad keeps the plain way: the game's own target
     -- and preview are the pad's there.
-    local ACT_LOOK,ACT_WATCH,ACT_REACH,ACT_MOVED=0.15,1.5,2.5,0.3
+    local ACT_WATCH,ACT_REACH,ACT_MOVED=1.5,2.5,0.3
     local function gameAnswer(entity,done)
         local combat=_G.WorldUI and _G.WorldUI.combatHost
-        if not (entity and combat and combat.hover and combat.preview) or (combat.padMode and combat.padMode()) then done(nil); return end
-        combat.hover(entity)
-        local at=h.time()
-        local function look()
-            if h.time()-at<ACT_LOOK then Ext.OnNextTick(look); return end
-            local ok,p=pcall(combat.preview)
-            done(ok and p or nil)
-        end
-        Ext.OnNextTick(look)
+        if not (entity and combat and combat.hoverAnswer) or (combat.padMode and combat.padMode()) then done(nil); return end
+        combat.hoverAnswer(entity,done)
+    end
+    -- Whether the game has ended the walk its controller was given: no task of its runs any more.
+    -- nil when the controller cannot be read. A leg the server walks has no task here.
+    function h.walkEnded(actor)
+        local controller=soft(function() return actor.entity.ClientCharacter.InputController end)
+        if not controller then return nil end
+        return soft(function() return controller.RunningTask end)==nil
     end
     local function reasonOf(p)
         return p and type(p.info)=="table" and #p.info>0 and table.concat(p.info,", ") or nil

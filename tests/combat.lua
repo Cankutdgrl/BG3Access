@@ -1475,6 +1475,37 @@ do
     p = h.preview()
     check(#p.info == 2 and p.info[1] == "Target cannot be healed" and p.info[2] == "Undead",
         "a target that cannot be healed says so, with the game's cause: " .. table.concat(p.info, " | "))
+    -- The answer for using what is hovered (h.hoverAnswer): taken once the preview task names that
+    -- very thing, whichever field it names it in, and nothing changes any more; the last thing's
+    -- refusal, still shown for longer than the old 0.15 s, is not this one's (2026-12-28).
+    do
+        local kept = { h.hover, h.time, _G.Ext.OnNextTick, me.ClientCharacter, me.SpellCastIsCasting }
+        me.SpellCastIsCasting = nil
+        local clock, ticks, got, times = 10, {}, nil, 0
+        _G.Ext.OnNextTick = function(fn) ticks[#ticks + 1] = fn end
+        h.hover = function() end; h.time = function() return clock end
+        local function look(count)
+            for _ = 1, count do
+                clock = clock + 0.02; h.frame(true); h.frame(false)
+                local q = ticks; ticks = {}; for _, fn in ipairs(q) do fn() end
+            end
+        end
+        local chest, lever = { Uuid = { EntityUuid = "chest" } }, { Uuid = { EntityUuid = "lever" } }
+        local use = { TaskType = "Loot", Target = chest, TaskInfo = { Texts = {} } }
+        me.ClientCharacter = { InputController = { PreviewTask = use } }
+        task.TargetCanBeHealed, task.TargetHealBlockCause = nil, nil
+        task.CanExecute, task.Info = false, { vm({ Text = "Too far" }) }
+        local function ask(what) got, times = nil, 0; h.hoverAnswer(what, function(answer) got, times = answer, times + 1 end) end
+        ask(lever); look(20)
+        check(times == 0, "the last thing's refusal is not this one's")
+        me.ClientCharacter.InputController.PreviewTask = { TaskType = "ItemUse", Item = lever, TaskInfo = { Texts = {} } }
+        task.CanExecute, task.Info = true, {}
+        look(6)
+        check(times == 1 and got and got.canExecute == true, "its own answer is, named under its own field")
+        ask(chest); look(60)
+        check(times == 1 and got == nil, "none within a second is no answer, given once")
+        h.hover, h.time, _G.Ext.OnNextTick, me.ClientCharacter, me.SpellCastIsCasting = kept[1], kept[2], kept[3], kept[4], kept[5]
+    end
     _G.Ext, _G.Nav, _G.WorldUI = saved.Ext, saved.Nav, nil
 end
 

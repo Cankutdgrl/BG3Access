@@ -1108,7 +1108,7 @@ for _,case in ipairs({{"RETURN",true},{"RETURN",false},{"BACKSPACE",true},{"BACK
         check(#g.acted==orders,"Backspace only walks to the exit: "..(g.spoken[#g.spoken] or ""))
     end
 end
--- Enter on an exit the world does not give (no entity, asked again once): refused once, not
+-- Enter on an exit the world does not give (no entity, looked for five seconds): refused once, not
 -- "Enter goes through", which only sent the player round again.
 do
     local g=fixture()
@@ -1123,10 +1123,17 @@ do
     g.key("PAGEUP",2)
     while g.nav.status().selected~=exit.id and #g.spoken<40 do g.key("PAGEDOWN") end
     local orders=#g.acted
-    g.key("RETURN"); g.tick(2)
+    g.key("RETURN"); local before=#g.spoken
+    for _=1,8 do g.tick(0.5) end
+    check(#g.acted==orders and #g.spoken==before,"four seconds on it is still looked for: "..(g.spoken[#g.spoken] or ""))
+    for _=1,4 do g.tick(0.5) end
     local said=g.spoken[#g.spoken] or ""
     check(#g.acted==orders and said=="Interaction unavailable",
         "an exit not found in the world is refused, not sent round again: "..said)
+    -- There after three seconds, as the doors after a reload were (2026-12-13): it is gone through.
+    g.key("RETURN"); for _=1,6 do g.tick(0.5) end
+    exit.entity="cave entity"; g.tick(0.5); g.tick(0.5)
+    check(#g.acted==orders+1 and g.acted[#g.acted].target=="cave entity","one that comes late is still used: "..(g.spoken[#g.spoken] or ""))
 end
 -- Unexplored places behind a door are one row under the door's id (host.unexploredPlaces); once
 -- through, each place has its own row under its own id, and the walk goes on to the place it set
@@ -1554,12 +1561,29 @@ do
     for _=1,10 do trip.tick(0.5) end
     ended=nil; for _,e in ipairs(journal) do if e.kind=="arrive" then ended=e.detail end end
     check(ended and ended.result=="stopped" and ended.left>=1,"standing still short of it ends the walk as stopped")
+    check(trip.spoken[#trip.spoken]=="The walk stopped, 4.0 metres to go","and says how far is left: "..tostring(trip.spoken[#trip.spoken]))
     -- A walk the game took but never began is said (the movement trial, 2026-12-19).
     trip.key("BACKSPACE")
     for _=1,10 do trip.tick(0.5) end
     ended=nil; for _,e in ipairs(journal) do if e.kind=="arrive" then ended=e.detail end end
     check(ended and ended.result=="notStarted" and trip.spoken[#trip.spoken]=="The walk did not start",
         "a walk that never moved says so: "..tostring(trip.spoken[#trip.spoken]))
+    -- The game's own word on the walk (2026-12-28): over, it is said after a second; still walking,
+    -- a character held up (a door, an autosave) is waited for; and a walk that gets on is never
+    -- ended by the clock.
+    local over=false
+    trip.host.walkEnded=function() return over end
+    local function arrives() local k=0; for _,e in ipairs(journal) do if e.kind=="arrive" then k=k+1 end end return k end
+    trip.host.path=function() return {reached=true,cost=400,destination={0,0,400}} end
+    trip.key("BACKSPACE"); trip.tick(0.1)
+    local count=arrives()
+    for k=1,200 do trip.actor({context="A/player",position={0,0,5+k},entity="player",name="Player",combat=false}); trip.tick(1) end
+    check(arrives()==count,"a walk of 200 s that gets on goes on being watched")
+    for _=1,12 do trip.tick(0.5) end
+    check(arrives()==count,"six seconds held up, with the game still walking, end nothing")
+    over=true; trip.tick(0.1)
+    check(arrives()==count+1 and trip.spoken[#trip.spoken]:find("The walk stopped, 195",1,true),
+        "over for the game, it is over here: "..tostring(trip.spoken[#trip.spoken]))
 end
 -- A route that ends in a hazard says that, not what it crosses (WH40KRTAccess's path preview).
 do
