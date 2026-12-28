@@ -5,6 +5,7 @@ local K = assert(loadfile(root .. "/lua/a11y-graph.lua"))()
 Tooltips = assert(loadfile(root .. "/lua/a11y-tooltips.lua"))()
 TooltipSource = assert(loadfile(root .. "/lua/a11y-tooltip-source.lua"))()
 ReactionGraph = assert(loadfile(root .. "/lua/a11y-graph-reaction.lua"))()
+InventoryGraph = assert(loadfile(root .. "/lua/a11y-graph-inventory.lua"))()
 PanelsGraph = assert(loadfile(root .. "/lua/a11y-graph-panels.lua"))()
 local Host = assert(loadfile(root .. "/lua/a11y-graph-host.lua"))()
 local checks, serial = 0, 0
@@ -517,6 +518,48 @@ s = assert(Host.snapshot())
 check(not entry(s, "button/CloseButton") and entry(s, "text/1") and entry(s, "text/1").stop == "content",
     "the line before Close stays in the description: " .. tostring(entry(s, "text/1") and entry(s, "text/1").stop))
 canvas.children = {}
+
+-- Examine.xaml: a creature's stats column is the character sheet's template, one row for each
+-- thing it says (heard 2026-12-20: "STR", then "12"); an item's card has its values named.
+do
+    loca.hc410bc67g130dg4ccdgbb36g42bb0a72c08e, loca.hd4969285gc8d8g41afg8e2cg12d5444acbe2 = "Hit Points", "Item Weight"
+    loca.h98a4ccfbg20f4g4294g9bf7g624c95711539 = "Resistances"
+    local function tip() return node("ls.LSTooltip") end
+    local function resistances() return node("Control", { Name = "ResistanceContainer" }, {
+        node("Grid", { Name = "Object", ToolTip = tip(), DataContext = node("ls.VMResistance",
+            { DamageType = "Fire", Full = "Immune", NonMagical = "None", Magical = "None" }) }) }) end
+    local function action(name, says) return node("Rectangle", { Name = "Icon", DataContext = node("ls.VMTooltipBoost", { Name = name }),
+        ToolTip = node("ls.LSTooltip", { Content = says }) }) end
+    local creature = node("Control", { Name = "CharacterInfoPanel" }, {
+        node("TabItem", { Name = "SummaryTab", IsSelected = true }), textBlock("Level 1 Beast"),
+        node("Control", { Name = "HealthText" }, { textBlock("2/2") }),
+        node("Grid", { Name = "root", ToolTip = tip() }, { textBlock("AC"), textBlock("12") }), textBlock("Cat"),
+        node("StackPanel", { Name = "AbilityBlock", ToolTip = tip(), DataContext = node("ls.VMAbility") }, { textBlock("STR"), textBlock("3") }),
+        node("StackPanel", { Name = "AbilityBlock", ToolTip = tip(), DataContext = node("ls.VMAbility") }, { textBlock("DEX"), textBlock("15") }),
+        textBlock("Resistances"), resistances() })
+    local card = node("Grid", { Name = "ItemInfoPanel", Visibility = "Collapsed" }, {
+        node("StackPanel", { Name = "HealthTextStack" }, { textBlock("26", "HealthText"), textBlock("/26", "HealthMaxText") }),
+        textBlock("Iron Gate"), node("StackPanel", { Name = "armorDisplay" }, {
+            node("Grid", { ToolTip = node("ls.LSTooltip", { Content = "Hard to hit." }) }, { textBlock("14") }), textBlock("Armour Class") }),
+        node("StackPanel", { Name = "ActionsPanel" }, { textBlock("Unlocks:"), action("Brace", "Aim."), action("Slash", "Cut.") }),
+        node("StackPanel", { Name = "WeightContainer", ToolTip = tip() }, { textBlock("2.25") }),
+        textBlock("Resistances"), resistances() })
+    canvas.children = { node("ls.UIWidget", { Name = "Examine", ContextName = "Examine" }, { card, button("CloseExamine", nil), creature }) }
+    s = assert(Host.snapshot())
+    check(labels(s) == "Level 1 Beast|Hit Points: 2/2|AC, 12|Cat|STR, 3|DEX, 15|Resistances|Fire, immune",
+        "a creature's sheet names each value on one row: " .. labels(s))
+    creature.props.Visibility, card.props.Visibility = "Collapsed", nil
+    s = assert(Host.snapshot())
+    check(labels(s) == "Hit Points: 26/26|Iron Gate|14 Armour Class|Unlocks: Brace, Slash|Item Weight: 2.25|Resistances|Fire, immune",
+        "an item's sheet names its hit points and weight, and says its resistances: " .. labels(s))
+    local class = Host.tooltip(s.context, "text/3")
+    check(class and class.lines[1].text == "Hard to hit.", "Space on a joined line opens the tooltip that hangs on a piece of it")
+    local unlocks = Host.tooltip(s.context, "text/4")
+    local refs = unlocks and unlocks.lines[1].refs or {}
+    local slash = refs[2] and Host.tooltip(s.context, "text/4", refs[2].target)
+    check(#refs == 2 and slash and slash.lines[1].text == "Cut.", "Space on the actions a weapon unlocks opens each one's card")
+    canvas.children = {}
+end
 
 -- The in-game mod manager: the installed list with its page tabs lent by Home.
 local toggleMod = button("modEnableToggle", nil, { IsChecked = false }, "ls.LSToggleButton")

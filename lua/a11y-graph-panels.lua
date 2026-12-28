@@ -1434,6 +1434,9 @@ function M.new(ui)
         -- focus lands on them, heard live 2026-12-02), or the item card read whole.
         { name = "Examine", title = { "Examine", "Examine" }, rank = 5, pad = "Examine_c",
             subject = { "CurrentPlayer", "UIData", "ExamineTarget", "Name" }, start = "content",
+            -- The keyboard's page: a creature's stats column and an item's resistances are the
+            -- character sheet's templates; an item's card has its values named (TooltipSource).
+            sheet = { CharacterInfoPanel = true, ResistanceContainer = true }, values = { PortraitHP = true },
             rows = { PortraitHP = true, ACInfo = true, RaceTypeInfo = true, NPCRaceInfo = true, PlayerRaceInfo = true,
                 InitiativeStat = true, MovementStat = true, DarkVisionStat = true, SizeStat = true, weightStat = true,
                 ResistanceRow = true, ConditionsListTemplate = true, ItemHealth = true },
@@ -1553,9 +1556,32 @@ function M.new(ui)
                 if n >= 400 then return true end
                 local id, kind = read(o, "Name"), class(o)
                 if spec.skip and id and spec.skip[id] then return true end
+                if spec.sheet and not follow then
+                    local lines
+                    if id and spec.sheet[id] then lines = _G.InventoryGraph.sheetLines(ui, o)
+                    elseif _G.TooltipSource.valueRow(ui, o) then
+                        lines = {}
+                        -- The tooltip may hang on a piece of the line: armour class, on its number.
+                        for _, line in ipairs(ui.documentLines(o)) do
+                            lines[#lines + 1] = { object = o, label = line, findTooltip = tipFinder(o) }
+                        end
+                        -- Each action a weapon unlocks has a card: Space opens the line with its links.
+                        if id == "ActionsPanel" and lines[1] then lines[1].findTooltip, lines[1].document = nil, true end
+                    end
+                    for _, line in ipairs(lines or {}) do
+                        if not line.tab then
+                            n = n + 1
+                            lastText = line.label
+                            add({ key = "text/" .. n, label = line.label, stop = "content", role = "Text" },
+                                { passive = true, control = line.object, findTooltip = line.findTooltip,
+                                  document = line.document })
+                        end
+                    end
+                    if lines then return true end
+                end
                 -- A twin's card the focus stays on (Examine_c's ItemTooltip): read whole, one row.
                 if follow and spec.card and id == spec.card then
-                    local parts = words(o, true, 2000)
+                    local parts = ui.documentLines(o)
                     if #parts > 0 then
                         n = n + 1
                         add({ key = "card", label = table.concat(parts, ". "), stop = "rows", speechPosition = false },
@@ -1584,7 +1610,7 @@ function M.new(ui)
                 -- true takes the named element whatever its class.
                 local rowClass = follow and spec.rows and id and spec.rows[id]
                 if rowClass and (rowClass == true or kind:find(rowClass, 1, true)) then
-                    local parts = words(o, true)
+                    local parts = spec.values and spec.values[id] and ui.documentLines(o) or words(o, true)
                     local label = #parts > 0 and table.concat(parts, ", ") or modelLabel(read(o, "DataContext"))
                     if label then
                         n = n + 1

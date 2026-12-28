@@ -472,7 +472,9 @@ end
 -- A rendered card's lines, as the reader opens them (TooltipSource.capture): what a row says
 -- and what Back opens are then one text, never a second walk that splits it otherwise.
 local function documentLines(object)
-    local source = _G.TooltipSource.new({ read = read, text = text, visible = visible, children = children }, _G.Tooltips)
+    local source = _G.TooltipSource.new({ read = read, text = text, visible = visible, children = children,
+        format = function(key, fallback, ...) return H.format(key, fallback, ...) end,
+        recordGap = function(what, example) pcall(H.recordGap, what, example) end }, _G.Tooltips)
     local page = object and source.capture(object, "", nil, true)
     local out = {}
     for _, line in ipairs(page and page.lines or {}) do out[#out + 1] = line.text end
@@ -1888,14 +1890,66 @@ local function tooltipOrigin(binding, kind, preview)
     if kind == "control" then return binding.tooltipControl or binding.control end
     return preview
 end
+-- The item card lent to an action drawn inside another card (TooltipSource, lentPage): its row and
+-- its identity, never the card itself. A row's card is bound to the row's item (invCellBase,
+-- CharacterSheetTemplates_k.xaml), so that is what it is given back.
+local lentCard
+local function cardOf(binding)
+    if not binding then return nil end
+    local owner = binding.tooltipControl
+    if not owner and binding.findTooltip then
+        local ok, found = pcall(binding.findTooltip)
+        owner = ok and found or nil
+    end
+    local tip = owner and read(owner, "ToolTip")
+    if tip and type(tip) ~= "string" then return tip, owner end
+end
+local function giveCardBack(bindings)
+    if not lentCard or not bindings[lentCard.key] then return end
+    local tip, owner = cardOf(bindings[lentCard.key])
+    if tip and tostring(tip) == lentCard.tip then
+        api().SetControlValue(tip, "IsOpen", false)
+        api().SetControlValue(tip, "Content", read(owner, "DataContext"))
+    end
+    lentCard = nil
+end
+-- Lends another row's closed item card to this model, or hands out the one already lent to it.
+local function lendCard(widgetId, snapshot, bindings, key, model)
+    if lentCard and lentCard.context == snapshot.context and lentCard.model == tostring(model) then
+        local tip = cardOf(bindings[lentCard.key])
+        if tip and tostring(tip) == lentCard.tip then return tip end
+    end
+    giveCardBack(bindings)
+    for _, entry in ipairs(snapshot.entries) do
+        local tip, owner
+        if entry.key ~= key then tip, owner = cardOf(bindings[entry.key]) end
+        local content = tip and read(tip, "Content")
+        if content and type(content) ~= "string" and class(content):find("VMItem$") and read(tip, "IsOpen") ~= true
+            and tostring(content) == tostring(read(owner, "DataContext")) and api().SetControlValue(tip, "Content", model) then
+            lentCard = { key = entry.key, tip = tostring(tip), model = tostring(model), context = snapshot.context,
+                widget = widgetId }
+            if openNativeTooltip(owner, tip) then return tip end
+            giveCardBack(bindings)
+            return nil
+        end
+    end
+end
 function H.clearTooltips()
     local sessions = openedTooltips
     openedTooltips = {}
-    if #sessions == 0 then return end
+    if #sessions == 0 and not lentCard then return end
     local widget = current()
-    if not widget then return end
-    local snapshot, bindings = inspect(widget)
+    local snapshot, bindings
+    if widget then snapshot, bindings = inspect(widget) end
+    -- A lent card under another screen (a message box, the item's menu) goes back once its row is
+    -- read again; its own screen closed, it is gone.
+    if lentCard then
+        local shown = false
+        for _, one in ipairs(scanned) do shown = shown or tostring(one.object) == lentCard.widget end
+        if not shown then lentCard = nil end
+    end
     if not snapshot then return end
+    giveCardBack(bindings)
     for i = #sessions, 1, -1 do
         local item = sessions[i]
         local binding = bindings[item.key]
@@ -1972,6 +2026,10 @@ function H.tooltip(context, key, target)
     end
     local source = _G.TooltipSource.new({ read = read, text = text, visible = visible, children = children,
         label = binding.tooltipLabel, openTooltip = openTooltip, glossary = glossaryTerm,
+        lend = function(model) return lendCard(tostring(widget.object), snapshot, bindings, key, model) end,
+        giveBack = function() giveCardBack(bindings) end,
+        recordGap = function(what, example) pcall(H.recordGap, what, example) end,
+        format = function(key, fallback, ...) return H.format(key, fallback, ...) end,
         opened = function(path, tip)
             for i = #openedTooltips, 1, -1 do
                 if openedTooltips[i].tip == tip then table.remove(openedTooltips, i) end

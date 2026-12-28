@@ -309,7 +309,7 @@ function M.new(host, K, T, P)
         end
         if page then
             n.tooltipContext, n.tooltipKey = n.snapshot.context, key
-            if n.reader.push(page) then renewContext(); trace("tooltip open key=" .. key) end
+            if n.reader.push(page) then renewContext(); trace("tooltip open key=" .. key .. (reason and " last=" .. tostring(reason) or "")) end
         else
             -- Which row had none, and whether the card was asked for and never came ("pending"
             -- past its second) or was never there: the host's trace says why it did not open.

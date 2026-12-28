@@ -546,6 +546,13 @@ check(entry(snapshot, snapshot.focusKey).label == "Armour Class, 14", "a stat ro
 examinePad.props.FocusedElement = strengthRow.children[1]
 snapshot = assert(Host.snapshot())
 check(entry(snapshot, snapshot.focusKey).label == "STR, 10", "an ability inside a list is found by the row that holds it")
+-- The portrait draws its hit points as "7/7" alone (CharacterPortraitTemplate).
+local portrait = node("ContentControl", { Name = "PortraitHP" }, { node("Control", { Name = "HealthText" }, { text("7/7") }) })
+viewer.children[#viewer.children + 1] = portrait
+examinePad.props.FocusedElement = portrait
+snapshot = assert(Host.snapshot())
+check(entry(snapshot, snapshot.focusKey).label == "tr:hc410bc67g130dg4ccdgbb36g42bb0a72c08e: 7/7",
+    "the portrait's hit points are named: " .. entry(snapshot, snapshot.focusKey).label)
 -- Examine_c's FeaturesListItemTemplate: the ManagedTooltip is on the ContentControl inside the item.
 local feature = node("ContentControl", { ToolTip = "Attack a creature that leaves your reach." }, { text("Opportunity Attack") })
 viewer.children[#viewer.children + 1] = node("ItemsControl", { Name = "FeaturesHolder", DataContext = target },
