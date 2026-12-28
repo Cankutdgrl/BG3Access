@@ -112,6 +112,12 @@ local function read(object, name)
     -- These reflected types are unsupported by Graph.Read. Labels are rendered
     -- in the visual tree; MessageBox toggles have a readable model binding.
     if name == "Content" and (kind == "ls.LSButton" or kind == "ls.LSToggleButton") then return nil end
+    -- A password box's Text is the password itself, in plain letters (SignUp.xaml binds it to
+    -- the model's Password). It is never read: what the layer reads can be spoken, and what is
+    -- spoken is logged ([speech], the tooltip trace, the playtest journal). Review of the
+    -- multiplayer branch, 2026-12-20: Space on the sign-up's password field said the password
+    -- as the card's title, and the log kept it.
+    if (name == "Text" or name == "Password") and kind:find("PasswordBox", 1, true) then return nil end
     local cached = inspectionCache and inspectionCache.properties[object]
     if cached and cached[name] then return cached[name][1] end
     local found, value = api().Read(object, name)
@@ -439,6 +445,8 @@ local function readingOrder(panel, list)
 end
 local function children(object)
     if inspectionCache and inspectionCache.children[object] then return inspectionCache.children[object] end
+    -- Nor is what a password box draws inside it: no reader descends into one (see read).
+    if class(object):find("PasswordBox", 1, true) then return {} end
     local out, seen = {}, {}
     -- A screen being closed can hand over an object that is no longer a visual (live
     -- 2026-11-30, closing the journal: "Trying to get visual child count of type
@@ -472,7 +480,9 @@ end
 -- A rendered card's lines, as the reader opens them (TooltipSource.capture): what a row says
 -- and what Back opens are then one text, never a second walk that splits it otherwise.
 local function documentLines(object)
-    local source = _G.TooltipSource.new({ read = read, text = text, visible = visible, children = children }, _G.Tooltips)
+    local source = _G.TooltipSource.new({ read = read, text = text, visible = visible, children = children,
+        format = function(key, fallback, ...) return H.format(key, fallback, ...) end,
+        recordGap = function(what, example) pcall(H.recordGap, what, example) end }, _G.Tooltips)
     local page = object and source.capture(object, "", nil, true)
     local out = {}
     for _, line in ipairs(page and page.lines or {}) do out[#out + 1] = line.text end
@@ -596,9 +606,19 @@ local function worldMenuOpen(widget)
     return opened
 end
 local scanned = {}
+-- What the last scan found, for the cursor memory (GraphNav): the widgets the game shows, by
+-- identity, and whether one of them is a screen the graph reads.
+local openWidgets, screenShown = {}, false
+local imguiAdapter
+function H.stillOpen(id)
+    return id ~= nil and (openWidgets[id] == true or imguiAdapter ~= nil and imguiAdapter.isOpen(id))
+end
+function H.screenUp() return screenShown end
 local function current()
     local all = widgets()
     scanned = all
+    openWidgets, screenShown = {}, false
+    for _, widget in ipairs(all) do openWidgets[tostring(widget.object)] = true end
     local candidate, priority = nil, 0
     local function rank(widget)
         -- An open world menu is in front of everything; the game drives it, the graph follows.
@@ -649,6 +669,7 @@ local function current()
         if weight > 0 and weight >= priority then candidate, priority = widget, weight end
     end
     if not candidate then return nil, "no supported screen" end
+    screenShown = true
     -- The action radial is modal in the game's own state machine (Controller.xaml): the HUD
     -- around it stays visible and interactive, but none of it takes the pad while it is open.
     if combatWidget(candidate) and followedBy(candidate) == "CombatGraph" then return candidate end
@@ -791,13 +812,14 @@ panelFor = function(name, widget)
     if not _G.PanelsGraph then return nil end
     if not panelsAdapter then
         panelsAdapter = _G.PanelsGraph.new({ read = read, text = text, walk = walk, named = H.named, class = class, characterName = characterName, statsId = statsId,
-            renderedText = renderedText, documentLines = documentLines, api = api, label = label,
+            renderedText = renderedText, documentLines = documentLines, api = api, label = label, widgets = widgets,
             buttonName = padButton, promptValue = H.promptValue, promptLine = H.promptLine, twinClaim = H.twinClaim,
             sentences = H.sentences, time = function() return H.time() end,
             resourceLines = function(previews) return combatAdapterFor().resourceLines(previews) end,
             contextText = contextText,
             translate = function(key, fallback) return H.translate(key, fallback) end,
-            format = function(key, fallback, ...) return H.format(key, fallback, ...) end })
+            format = function(key, fallback, ...) return H.format(key, fallback, ...) end,
+            keepOutOfLog = function(value) if _G.A11y and _G.A11y.keepOutOfLog then _G.A11y.keepOutOfLog(value) end end })
     end
     local panel = panelsAdapter.find(name, widget)
     -- A twin another adapter follows (Trade_c, RewardPanel_c, the camp) shares the keyboard
@@ -864,7 +886,6 @@ local function tutorialAdapterFor()
 end
 tutorialPresent = function(widget) return tutorialAdapterFor().present(widget) end
 -- Mod windows drawn with the extender's IMGUI (Trials of Tav, the Mod Configuration Menu).
-local imguiAdapter
 local function imguiAdapterFor()
     if not _G.ImguiGraph or not Ext.IMGUI or not (Ext.Types and Ext.Types.GetObjectType) then return nil end
     if not imguiAdapter then
@@ -1427,8 +1448,20 @@ local function inspectUncached(widget)
             if not settings and not snapshot.initialKey and button.enabled then snapshot.initialKey = button.key end
         end
     end
+    -- The account panel's two lines ("Log in", and the line about creating an account) say what
+    -- its one button does: read with the button, not as stops of their own that sound like
+    -- choices (heard 2026-12-19: three entries, and only one of them could be pressed).
+    local accountButton
+    for _, button in ipairs(buttons) do if button.stop == "account" then accountButton = accountButton or button end end
+    if accountButton then
+        local lines = {}
+        for _, entry in ipairs(menuText) do if entry.stop == "account" then lines[#lines + 1] = entry.label end end
+        if #lines > 0 then accountButton.label = accountButton.label .. ". " .. table.concat(lines, ". ") end
+    end
     for _, button in ipairs(buttons) do if button.stop == "account" then add(button) end end
-    for _, entry in ipairs(menuText) do if entry.stop == "account" then add(entry) end end
+    if not accountButton then
+        for _, entry in ipairs(menuText) do if entry.stop == "account" then add(entry) end end
+    end
     for _, entry in ipairs(menuText) do if entry.stop == "multiplayer" then add(entry) end end
     for _, button in ipairs(buttons) do if button.stop == "multiplayer" then add(button) end end
     for _, entry in ipairs(menuText) do if entry.stop == "information" then add(entry) end end
@@ -1851,6 +1884,7 @@ function H.snapshot()
                 span(focused, placed), finished - started, walked))
         end
         if not snapshot then return nil, details end
+        snapshot.widgetId = tostring(widget.object)
         snapshot.follow = true
         remember(widget, snapshot, now, pressed, finished - started)
         tallied(widget, why, finished - started, now)
@@ -1882,6 +1916,7 @@ function H.snapshot()
             tostring(widget.name), listed - started, finished - listed, finished - started, walked))
     end
     if not snapshot then return nil, details end
+    snapshot.widgetId = tostring(widget.object)
     snapshot.awaitingKeys = awaitingKeys
     remember(widget, snapshot, now, pressed, finished - started)
     tallied(widget, why, finished - started, now)
@@ -1942,14 +1977,66 @@ local function tooltipOrigin(binding, kind, preview)
     if kind == "control" then return binding.tooltipControl or binding.control end
     return preview
 end
+-- The item card lent to an action drawn inside another card (TooltipSource, lentPage): its row and
+-- its identity, never the card itself. A row's card is bound to the row's item (invCellBase,
+-- CharacterSheetTemplates_k.xaml), so that is what it is given back.
+local lentCard
+local function cardOf(binding)
+    if not binding then return nil end
+    local owner = binding.tooltipControl
+    if not owner and binding.findTooltip then
+        local ok, found = pcall(binding.findTooltip)
+        owner = ok and found or nil
+    end
+    local tip = owner and read(owner, "ToolTip")
+    if tip and type(tip) ~= "string" then return tip, owner end
+end
+local function giveCardBack(bindings)
+    if not lentCard or not bindings[lentCard.key] then return end
+    local tip, owner = cardOf(bindings[lentCard.key])
+    if tip and tostring(tip) == lentCard.tip then
+        api().SetControlValue(tip, "IsOpen", false)
+        api().SetControlValue(tip, "Content", read(owner, "DataContext"))
+    end
+    lentCard = nil
+end
+-- Lends another row's closed item card to this model, or hands out the one already lent to it.
+local function lendCard(widgetId, snapshot, bindings, key, model)
+    if lentCard and lentCard.context == snapshot.context and lentCard.model == tostring(model) then
+        local tip = cardOf(bindings[lentCard.key])
+        if tip and tostring(tip) == lentCard.tip then return tip end
+    end
+    giveCardBack(bindings)
+    for _, entry in ipairs(snapshot.entries) do
+        local tip, owner
+        if entry.key ~= key then tip, owner = cardOf(bindings[entry.key]) end
+        local content = tip and read(tip, "Content")
+        if content and type(content) ~= "string" and class(content):find("VMItem$") and read(tip, "IsOpen") ~= true
+            and tostring(content) == tostring(read(owner, "DataContext")) and api().SetControlValue(tip, "Content", model) then
+            lentCard = { key = entry.key, tip = tostring(tip), model = tostring(model), context = snapshot.context,
+                widget = widgetId }
+            if openNativeTooltip(owner, tip) then return tip end
+            giveCardBack(bindings)
+            return nil
+        end
+    end
+end
 function H.clearTooltips()
     local sessions = openedTooltips
     openedTooltips = {}
-    if #sessions == 0 then return end
+    if #sessions == 0 and not lentCard then return end
     local widget = current()
-    if not widget then return end
-    local snapshot, bindings = inspect(widget)
+    local snapshot, bindings
+    if widget then snapshot, bindings = inspect(widget) end
+    -- A lent card under another screen (a message box, the item's menu) goes back once its row is
+    -- read again; its own screen closed, it is gone.
+    if lentCard then
+        local shown = false
+        for _, one in ipairs(scanned) do shown = shown or tostring(one.object) == lentCard.widget end
+        if not shown then lentCard = nil end
+    end
     if not snapshot then return end
+    giveCardBack(bindings)
     for i = #sessions, 1, -1 do
         local item = sessions[i]
         local binding = bindings[item.key]
@@ -2026,6 +2113,10 @@ function H.tooltip(context, key, target)
     end
     local source = _G.TooltipSource.new({ read = read, text = text, visible = visible, children = children,
         label = binding.tooltipLabel, openTooltip = openTooltip, glossary = glossaryTerm,
+        lend = function(model) return lendCard(tostring(widget.object), snapshot, bindings, key, model) end,
+        giveBack = function() giveCardBack(bindings) end,
+        recordGap = function(what, example) pcall(H.recordGap, what, example) end,
+        format = function(key, fallback, ...) return H.format(key, fallback, ...) end,
         opened = function(path, tip)
             for i = #openedTooltips, 1, -1 do
                 if openedTooltips[i].tip == tip then table.remove(openedTooltips, i) end

@@ -375,6 +375,43 @@
   <content contentuid="BG3AccessNotSelected" version="1">не выбрано</content>
   <content contentuid="BG3AccessNotStoppingPressAgain" version="1">Не останавливается, нажмите ещё раз</content>
   <content contentuid="BG3AccessStopUnsupported" version="1">Не останавливается. Сборка без очистки очереди — стоп невозможен</content>
+  <content contentuid="BG3AccessStopRefusedNotYours" version="1">Не останавливается: этим персонажем управляете не вы</content>
+  <content contentuid="BG3AccessKnowledgeImported" version="1">Память до обновления перенесена в это сохранение</content>
+  <content contentuid="BG3AccessSlotClosed" version="1">закрыто</content>
+  <content contentuid="BG3AccessSlotOpen" version="1">свободно</content>
+  <content contentuid="BG3AccessHost" version="1">хост</content>
+  <content contentuid="BG3AccessLobbyReady" version="1">готов</content>
+  <content contentuid="BG3AccessLobbyNotReady" version="1">не готов</content>
+  <content contentuid="BG3AccessPlayerSlot" version="1">Игрок [1]: [2]</content>
+  <content contentuid="BG3AccessInvite" version="1">Пригласить</content>
+  <content contentuid="BG3AccessLobbyKick" version="1">Исключить: [1]</content>
+  <content contentuid="BG3AccessLobby" version="1">Лобби</content>
+  <content contentuid="BG3AccessLobbyPlayers" version="1">Игроки</content>
+  <content contentuid="BG3AccessLobbySettings" version="1">Настройки сессии</content>
+  <content contentuid="BG3AccessDirectCode" version="1">Код прямого подключения</content>
+  <content contentuid="BG3AccessCharacterAssign" version="1">Распределение персонажей</content>
+  <content contentuid="BG3AccessCharacterNumber" version="1">Персонаж [1]</content>
+  <content contentuid="BG3AccessAssignMoveLeft" version="1">Передать: [1] предыдущему игроку</content>
+  <content contentuid="BG3AccessAssignMoveRight" version="1">Передать: [1] следующему игроку</content>
+  <content contentuid="BG3AccessMultiplayerGames" version="1">Сетевые игры</content>
+  <content contentuid="BG3AccessDirectConnectAddress" version="1">Адрес или код прямого подключения</content>
+  <content contentuid="BG3AccessRefresh" version="1">Обновить</content>
+  <content contentuid="BG3AccessSessionSettings" version="1">Настройки сессии</content>
+  <content contentuid="BG3AccessCrossplayFriends" version="1">Друзья кроссплея</content>
+  <content contentuid="BG3AccessCrossplayProfile" version="1">Профиль игрока</content>
+  <content contentuid="BG3AccessLarianAccount" version="1">Учётная запись Larian</content>
+  <content contentuid="BG3AccessReportPlayer" version="1">Пожаловаться на игрока</content>
+  <content contentuid="BG3AccessReportSummary" version="1">Что произошло</content>
+  <content contentuid="BG3AccessAccessibilityOff" version="1">Доступность выключена. Control Shift F11 включает её снова.</content>
+  <content contentuid="BG3AccessAccessibilityCannotStart" version="1">Доступность не удалось запустить: часть мода не загрузилась.</content>
+  <content contentuid="BG3AccessWorldBindinglistenIn" version="1">Слушать разговор другого игрока</content>
+  <content contentuid="BG3AccessListenInAvailable" version="1">[1] с кем-то разговаривает. [2] — слушать.</content>
+  <content contentuid="BG3AccessAnotherPlayer" version="1">Другой игрок</content>
+  <content contentuid="BG3AccessNoConversationToJoin" version="1">Другие игроки ни с кем не разговаривают</content>
+  <content contentuid="BG3AccessListenInRefused" version="1">Игра не разрешила слушать</content>
+  <content contentuid="BG3AccessListeningIn" version="1">Слушаете: [1]</content>
+  <content contentuid="BG3AccessListeningInPlain" version="1">Слушаете</content>
+  <content contentuid="BG3AccessListenInUnread" version="1">Не удалось прочитать портреты игроков</content>
   <content contentuid="BG3AccessNotTrained" version="1">без владения</content>
   <content contentuid="BG3AccessNotWalkable" version="1">Непроходимо</content>
   <content contentuid="BG3AccessNotWalkingSelected" version="1">Не идём. Выбрано: </content>
@@ -1100,6 +1137,8 @@
   <content contentuid="BG3AccessPickpocket" version="1">Карманная кража</content>
   <content contentuid="BG3AccessExamine" version="1">Осмотр</content>
   <content contentuid="BG3AccessCombine" version="1">Соединение предметов</content>
+  <content contentuid="BG3AccessCombineSlot" version="1">Ячейка [1] из [2], [3]</content>
+  <content contentuid="BG3AccessCombineReady" version="1">Доступно действие «[1]»</content>
   <content contentuid="BG3AccessTadpolePowers" version="1">Силы иллитида</content>
   <content contentuid="BG3AccessAmount" version="1">Количество</content>
   <content contentuid="BG3AccessModsInstalled" version="1">Установленные моды</content>
@@ -1177,6 +1216,24 @@
   <content contentuid="BG3AccessCombatThreatRanged" version="1">Дальний бой: [1]</content>
   <content contentuid="BG3AccessWorldBindingcombatThreat" version="1">Кто достанет до точки</content>
   <content contentuid="BG3AccessWorldBindingkeyHelp" version="1">Назвать клавиши</content>
+  <content contentuid="BG3AccessWorldBindingminigameHelp" version="1">Объяснить мини-игру</content>
+  <content contentuid="BG3AccessMinigameNone" version="1">Здесь нет мини-игры, которая ждёт или идёт</content>
+  <content contentuid="BG3AccessMinigameAgain" version="1">[1] повторяет это объяснение</content>
+  <content contentuid="BG3AccessMinigameOnlyPlayer" version="1">Играть может только [1]</content>
+  <content contentuid="BG3AccessMinigameChaseWaits" version="1">Игра ждёт, когда вы её начнёте: погоня за курицей</content>
+  <content contentuid="BG3AccessMinigameChaseWaitsAgain" version="1">Погоня за курицей ждёт, когда вы её начнёте. [1] объясняет её</content>
+  <content contentuid="BG3AccessMinigameChaseGoalCub" version="1">Прогоните совомедвежонка между двумя столбами за 60 секунд</content>
+  <content contentuid="BG3AccessMinigameChaseGoalBird" version="1">Прогоните курицу между двумя столбами за 60 секунд</content>
+  <content contentuid="BG3AccessMinigameChaseBlocked" version="1">Сейчас игра не может начаться: на площадке стоит кто-то ещё из вашего отряда</content>
+  <content contentuid="BG3AccessMinigameChaseAlone" version="1">Играть нужно без остальных. Отделите своего персонажа клавишей группы самой игры, G, если вы её не меняли, и оставьте остальных подальше от площадки</content>
+  <content contentuid="BG3AccessMinigameChaseAlonePad" version="1">Играть нужно без остальных. Отделите своего персонажа: левый триггер открывает строку отряда, затем Y на персонаже. Оставьте остальных подальше от площадки</content>
+  <content contentuid="BG3AccessMinigameChaseBeginCub" version="1">Затем подойдите к совомедвежонку с северо-востока. Там игра начнётся</content>
+  <content contentuid="BG3AccessMinigameChaseBeginBird" version="1">Затем встаньте чуть южнее гоблинки, которая ведёт игру. Там игра начнётся</content>
+  <content contentuid="BG3AccessMinigameChaseSounds" version="1">Во время игры животное быстро тикает, а проход между столбами звучит медленно</content>
+  <content contentuid="BG3AccessMinigameChasePush" version="1">Когда вы подходите близко, животное отбегает на несколько шагов прямо от вас и останавливается. Подходите со стороны, противоположной столбам, и сразу идите за ним</content>
+  <content contentuid="BG3AccessMinigameChaseTipCub" version="1">Совет: [1] ставит курсор на совомедвежонка. Затем переведите своего персонажа на сторону, противоположную столбам</content>
+  <content contentuid="BG3AccessMinigameChaseTipBird" version="1">Совет: [1] ставит курсор на курицу. Затем переведите своего персонажа на сторону, противоположную столбам</content>
+  <content contentuid="BG3AccessMinigameChaseTipPad" version="1">Совет: ведите левым стиком так, чтобы животное оставалось между вами и столбами</content>
   <content contentuid="BG3AccessPadChord" version="1">[1] + [2]</content>
   <content contentuid="BG3AccessPadBothTriggers" version="1">оба триггера</content>
   <content contentuid="BG3AccessKeysCursor" version="1">[1], двигать курсор</content>

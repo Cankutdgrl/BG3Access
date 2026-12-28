@@ -618,6 +618,52 @@ party.key("PAGEDOWN",1)
 check(party.spoken[#party.spoken]:find("Upper",1,true)~=nil and party.spoken[#party.spoken]:find("Upper, enemies",1,true)==nil,
     "the enemies subcategory does not repeat enemies: "..tostring(party.spoken[#party.spoken]))
 -- The change-only radar is the fourth wall-tone mode (a11y-world-radar, tests/world-radar.lua).
+-- A running minigame's sounds play by themselves, from the cursor like everything else, the
+-- sonar's crowd is quiet, and all of it ends with the game.
+do
+    local c=fixture(); local running=nil
+    c.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=false,id="me"})
+    c.nav.minigames={tick=function() end,stop=function() end,sounds=function()
+        return running and {{id="runner",sound="units-neutral",at=running.runner,every=0.4},{id="goal",sound="buff-zone",at=running.goal,every=1.6}}
+    end}
+    c.nav.config.sonar="continuous"; c.nav.facing=0
+    local function play(seconds)
+        local from,out=#c.cues,{}
+        for _=1,math.floor(seconds/0.04+0.5) do c.tick(0.04) end
+        for i=from+1,#c.cues do local q=c.cues[i]; out[q.name]=out[q.name] or {}; table.insert(out[q.name],q) end
+        return out
+    end
+    check(play(4)["buff-zone"]==nil,"without a chase nothing stands for the posts")
+    running={runner={-4,0,0},goal={-30,0,16}}
+    play(0.6); c.nav.cursor={-30,0,0}
+    local got=play(4)
+    local runner,goal=got["units-neutral"] or {},got["buff-zone"] or {}
+    check(#runner>=8 and #goal>=2 and #runner>#goal*2,"the runner ticks faster than the posts: "..#runner..", "..#goal)
+    check(runner[1].pan>0.9,"the runner is heard from the cursor, not the character: "..tostring(runner[1].pan))
+    check(math.abs(goal[1].pan)<0.1 and goal[1].pitch==1,"the posts straight ahead are in the middle")
+    check(goal[1].gain>0.2,"the posts are heard across the course: "..goal[1].gain)
+    check(got["units-enemy"]==nil,"the sonar is quiet during the chase")
+    running={goal={-30,0,-16}}
+    play(0.6); got=play(4)
+    check(got["units-neutral"]==nil and got["buff-zone"][1].pitch<1,"no runner found: the posts alone, lower behind")
+    running=nil; play(0.6); c.nav.cursor={0,0,0}; got=play(4)
+    check(got["buff-zone"]==nil and got["units-enemy"]~=nil,"after the chase the posts are silent and the sonar is back")
+end
+-- The minigame key, on the keyboard and the pad, and the names it gives.
+do
+    local c=fixture(); local asked
+    c.nav.minigames={tick=function() end,stop=function() end,sounds=function() end,
+        explain=function(actor,key) asked=key("reviewToCursor").."; "..key("stepForward","stepLeft").."; "..key("minigameHelp") end}
+    c.key("F2",2)
+    check(asked=="HOME; Shift+W, Shift+A; Ctrl+F2","Ctrl+F2 explains, with the keys as bound: "..tostring(asked))
+    c.key("F1",2)
+    check(not c.spoken[#c.spoken]:find("Explain the minigame",1,true),"the key list leaves it out without a game")
+    c.nav.minigames.current={}; c.key("F1",2)
+    check(c.spoken[#c.spoken]:find("Explain the minigame, Ctrl+F2",1,true)~=nil,"and names it with one: "..c.spoken[#c.spoken])
+    c.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=false,keyboard=false})
+    asked=nil; c.button("DPAD_UP","BACK")
+    check(asked and asked:find("B + Left stick press",1,true)~=nil and asked:find("View button + ",1,true)~=nil,"the pad's buttons on the pad: "..tostring(asked))
+end
 local modes=fixture(); local heard={}
 for _=1,4 do modes.key("F1",3); heard[#heard+1]=modes.nav.config.walls end
 check(table.concat(heard,",")=="off,moving,changes,continuous","Ctrl+Shift+F1 turns continuous off in one press and passes changes on the way back")
@@ -1522,7 +1568,7 @@ do
                 layers[modifier]=(layers[modifier] or 0)+1
             end
         end
-        check(layers[Keys.padButtons.BACK]==11,layout..": eleven information chords (markers, the quest guide and how far among them)")
+        check(layers[Keys.padButtons.BACK]==12,layout..": twelve information chords (markers, the quest guide, how far and the minigame among them)")
         if layout=="chords" then
             check(next(bare)==nil and layers[Keys.padButtons.B]==24,"chords only: sixteen navigation chords (walk to the cursor on the right trigger) (the threat on the left trigger, the list on both), eight flicks and no bare button")
         else

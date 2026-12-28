@@ -375,6 +375,43 @@
   <content contentuid="BG3AccessNotSelected" version="1">non sélectionné</content>
   <content contentuid="BG3AccessNotStoppingPressAgain" version="1">Toujours en marche, appuyez à nouveau</content>
   <content contentuid="BG3AccessStopUnsupported" version="1">Toujours en marche. Cette version ne peut pas vider la file d'attente, l'arrêt est donc impossible</content>
+  <content contentuid="BG3AccessStopRefusedNotYours" version="1">Toujours en marche : vous ne dirigez pas ce personnage</content>
+  <content contentuid="BG3AccessKnowledgeImported" version="1">Mémoire d'avant la mise à jour copiée dans cette sauvegarde</content>
+  <content contentuid="BG3AccessSlotClosed" version="1">fermé</content>
+  <content contentuid="BG3AccessSlotOpen" version="1">libre</content>
+  <content contentuid="BG3AccessHost" version="1">hôte</content>
+  <content contentuid="BG3AccessLobbyReady" version="1">prêt</content>
+  <content contentuid="BG3AccessLobbyNotReady" version="1">pas prêt</content>
+  <content contentuid="BG3AccessPlayerSlot" version="1">Joueur [1] : [2]</content>
+  <content contentuid="BG3AccessInvite" version="1">Inviter</content>
+  <content contentuid="BG3AccessLobbyKick" version="1">Expulser [1]</content>
+  <content contentuid="BG3AccessLobby" version="1">Salon</content>
+  <content contentuid="BG3AccessLobbyPlayers" version="1">Joueurs</content>
+  <content contentuid="BG3AccessLobbySettings" version="1">Paramètres de la session</content>
+  <content contentuid="BG3AccessDirectCode" version="1">Code de connexion directe</content>
+  <content contentuid="BG3AccessCharacterAssign" version="1">Attribuer les personnages</content>
+  <content contentuid="BG3AccessCharacterNumber" version="1">Personnage [1]</content>
+  <content contentuid="BG3AccessAssignMoveLeft" version="1">Donner [1] au joueur précédent</content>
+  <content contentuid="BG3AccessAssignMoveRight" version="1">Donner [1] au joueur suivant</content>
+  <content contentuid="BG3AccessMultiplayerGames" version="1">Parties multijoueur</content>
+  <content contentuid="BG3AccessDirectConnectAddress" version="1">Adresse ou code de connexion directe</content>
+  <content contentuid="BG3AccessRefresh" version="1">Actualiser</content>
+  <content contentuid="BG3AccessSessionSettings" version="1">Paramètres de la session</content>
+  <content contentuid="BG3AccessCrossplayFriends" version="1">Amis cross-play</content>
+  <content contentuid="BG3AccessCrossplayProfile" version="1">Profil du joueur</content>
+  <content contentuid="BG3AccessLarianAccount" version="1">Compte Larian</content>
+  <content contentuid="BG3AccessReportPlayer" version="1">Signaler un joueur</content>
+  <content contentuid="BG3AccessReportSummary" version="1">Ce qui s'est passé</content>
+  <content contentuid="BG3AccessAccessibilityOff" version="1">Accessibilité désactivée. Contrôle Maj F11 la réactive.</content>
+  <content contentuid="BG3AccessAccessibilityCannotStart" version="1">L'accessibilité n'a pas pu démarrer : une partie du mod ne s'est pas chargée.</content>
+  <content contentuid="BG3AccessWorldBindinglistenIn" version="1">Écouter la conversation d'un autre joueur</content>
+  <content contentuid="BG3AccessListenInAvailable" version="1">[1] parle à quelqu'un. [2] pour écouter.</content>
+  <content contentuid="BG3AccessAnotherPlayer" version="1">Un autre joueur</content>
+  <content contentuid="BG3AccessNoConversationToJoin" version="1">Aucun autre joueur ne parle à quelqu'un</content>
+  <content contentuid="BG3AccessListenInRefused" version="1">Le jeu n'a pas permis d'écouter</content>
+  <content contentuid="BG3AccessListeningIn" version="1">Écoute : [1]</content>
+  <content contentuid="BG3AccessListeningInPlain" version="1">Écoute</content>
+  <content contentuid="BG3AccessListenInUnread" version="1">Les portraits des joueurs n'ont pas pu être lus</content>
   <content contentuid="BG3AccessNotTrained" version="1">non maîtrisé</content>
   <content contentuid="BG3AccessNotWalkable" version="1">Non praticable</content>
   <content contentuid="BG3AccessNotWalkingSelected" version="1">Marche non lancée. Sélection : </content>
@@ -1090,6 +1127,8 @@
   <content contentuid="BG3AccessPickpocket" version="1">Vol à la tire</content>
   <content contentuid="BG3AccessExamine" version="1">Examiner</content>
   <content contentuid="BG3AccessCombine" version="1">Combiner des objets</content>
+  <content contentuid="BG3AccessCombineSlot" version="1">Emplacement [1] sur [2], [3]</content>
+  <content contentuid="BG3AccessCombineReady" version="1">Action disponible, [1]</content>
   <content contentuid="BG3AccessTadpolePowers" version="1">Pouvoirs illithides</content>
   <content contentuid="BG3AccessAmount" version="1">Quantité</content>
   <content contentuid="BG3AccessModsInstalled" version="1">Mods installés</content>
@@ -1159,6 +1198,24 @@
   <content contentuid="BG3AccessCombatThreatRanged" version="1">À distance : [1]</content>
   <content contentuid="BG3AccessWorldBindingcombatThreat" version="1">Qui peut atteindre la position</content>
   <content contentuid="BG3AccessWorldBindingkeyHelp" version="1">Annoncer les touches</content>
+  <content contentuid="BG3AccessWorldBindingminigameHelp" version="1">Expliquer le mini-jeu</content>
+  <content contentuid="BG3AccessMinigameNone" version="1">Aucun mini-jeu n'attend ni n'est en cours ici</content>
+  <content contentuid="BG3AccessMinigameAgain" version="1">[1] répète cette explication</content>
+  <content contentuid="BG3AccessMinigameOnlyPlayer" version="1">Seul ce personnage peut y jouer : [1]</content>
+  <content contentuid="BG3AccessMinigameChaseWaits" version="1">Un jeu attend que vous le commenciez : la course au poulet</content>
+  <content contentuid="BG3AccessMinigameChaseWaitsAgain" version="1">La course au poulet attend que vous la commenciez. [1] l'explique</content>
+  <content contentuid="BG3AccessMinigameChaseGoalCub" version="1">Poussez le petit de l'ours-hibou entre les deux poteaux en moins de 60 secondes</content>
+  <content contentuid="BG3AccessMinigameChaseGoalBird" version="1">Poussez le poulet entre les deux poteaux en moins de 60 secondes</content>
+  <content contentuid="BG3AccessMinigameChaseBlocked" version="1">Le jeu ne peut pas commencer : quelqu'un d'autre de votre groupe est sur le parcours</content>
+  <content contentuid="BG3AccessMinigameChaseAlone" version="1">Vous devez jouer sans les autres. Séparez votre personnage du groupe avec la touche de groupe du jeu, G si vous ne l'avez pas changée, et laissez les autres loin du parcours</content>
+  <content contentuid="BG3AccessMinigameChaseAlonePad" version="1">Vous devez jouer sans les autres. Séparez votre personnage du groupe : gâchette gauche pour la ligne du groupe, puis Y sur le personnage. Laissez les autres loin du parcours</content>
+  <content contentuid="BG3AccessMinigameChaseBeginCub" version="1">Allez ensuite près du petit de l'ours-hibou, de son côté nord-est. Le jeu commence là</content>
+  <content contentuid="BG3AccessMinigameChaseBeginBird" version="1">Allez ensuite juste au sud de la gobeline qui dirige le jeu. Le jeu commence là</content>
+  <content contentuid="BG3AccessMinigameChaseSounds" version="1">Pendant le jeu, l'animal fait un tic-tac rapide et l'espace entre les poteaux sonne lentement</content>
+  <content contentuid="BG3AccessMinigameChasePush" version="1">Quand vous approchez, l'animal court quelques pas droit à l'opposé de vous, puis s'arrête. Venez du côté opposé aux poteaux, et suivez-le aussitôt</content>
+  <content contentuid="BG3AccessMinigameChaseTipCub" version="1">Astuce : [1] met le curseur sur le petit de l'ours-hibou. Amenez ensuite votre personnage du côté opposé aux poteaux</content>
+  <content contentuid="BG3AccessMinigameChaseTipBird" version="1">Astuce : [1] met le curseur sur le poulet. Amenez ensuite votre personnage du côté opposé aux poteaux</content>
+  <content contentuid="BG3AccessMinigameChaseTipPad" version="1">Astuce : dirigez-vous avec le stick gauche pour que l'animal reste entre vous et les poteaux</content>
   <content contentuid="BG3AccessPadChord" version="1">[1] + [2]</content>
   <content contentuid="BG3AccessPadBothTriggers" version="1">les deux gâchettes</content>
   <content contentuid="BG3AccessKeysCursor" version="1">[1], déplacer le curseur</content>
