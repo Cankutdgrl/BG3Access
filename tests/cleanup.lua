@@ -72,4 +72,38 @@ do
     M.stop(); last({ Time = { DeltaTime = 0.016 } })
     check(errors == 1, "stopped within a frame, its last call is no fault")
 end
+-- The optional bootstrap can ignore a failed start. Other mods still need Lua's collector.
+do
+    local attempts, active = 0, nil
+    Ext.Events.Tick = {
+        Subscribe = function(_, fn)
+            attempts = attempts + 1
+            if attempts == 1 then error("subscription failed") end
+            if attempts == 2 then return nil end
+            active = fn
+            return attempts
+        end,
+        Unsubscribe = function(_, id) if id == attempts then active = nil end end
+    }
+    for i = 1, 2 do
+        local ok, started = pcall(M.start)
+        check((not ok or not started) and attempts == i and collectgarbage("isrunning"),
+            "a rejected subscription leaves Lua running and allows retry " .. i)
+    end
+    check(M.start() and attempts == 3 and active and not collectgarbage("isrunning"), "the retry really subscribed")
+    M.stop()
+    check(not active and collectgarbage("isrunning"), "stopping after a retry releases the handler and collector")
+    local gc = collectgarbage
+    collectgarbage = function(op, ...)
+        if op == "stop" then gc("stop"); error("startup interrupted") end
+        return gc(op, ...)
+    end
+    local ok = pcall(M.start)
+    collectgarbage = gc
+    check(not ok and not active and gc("isrunning"), "a failure after subscription restores both resources")
+    collectgarbage("stop")
+    M.start(); M.stop()
+    check(not collectgarbage("isrunning") and not active, "leave a collector stopped by another mod alone")
+    collectgarbage("restart")
+end
 print(checks .. " cleanup checks passed")

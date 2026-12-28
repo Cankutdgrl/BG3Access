@@ -59,28 +59,40 @@ end
 local running, subscription
 function M.start()
     if running then return true end
+    -- This state is shared. Leave a collector already stopped by someone else alone.
+    if not collectgarbage("isrunning") then return false end
     local micro = Ext.Utils.MicrosecTime
     local function clock() return micro and micro() / 1000 or Ext.Utils.MonotonicTime() end
     local channel = _G.Log and _G.Log.channel("cleanup", {})
-    running = M.new(collectgarbage, clock, channel and channel.line)
-    running.start()
-    -- After every other handler of the frame.
-    subscription = Ext.Events.Tick:Subscribe(function(event)
+    local worker = M.new(collectgarbage, clock, channel and channel.line)
+    -- Register first. Subscribe can throw or return no ID for a missing event.
+    -- Neither failure may stop collection or leave a retry thinking it succeeded.
+    local tick = Ext.Events.Tick
+    local subscribed, id = pcall(tick.Subscribe, tick, function(event)
         -- Stopped by an earlier handler of this very frame (the layer reloading): the extender
         -- still calls this one once more.
-        if not running then return end
-        local ok, err = pcall(function() running.frame((event.Time and event.Time.DeltaTime or 0.016) * 1000) end)
+        if running ~= worker then return end
+        local ok, err = pcall(function() worker.frame((event.Time and event.Time.DeltaTime or 0.016) * 1000) end)
         if not ok then
-            Ext.Utils.PrintError("[a11y] cleanup: " .. tostring(err) .. " - Lua's own collector takes over")
             M.stop()
+            Ext.Utils.PrintError("[a11y] cleanup: " .. tostring(err) .. " - Lua's own collector takes over")
         end
     end, { Priority = -100000 })
+    if not subscribed or not id then return false end
+    local ok, err = pcall(worker.start)
+    if not ok then
+        pcall(tick.Unsubscribe, tick, id)
+        worker.stop()
+        error(err, 0)
+    end
+    running, subscription = worker, id
     return true
 end
 function M.stop()
     if not running then return end
-    pcall(function() Ext.Events.Tick:Unsubscribe(subscription) end)
-    running.stop()
+    local worker, id = running, subscription
     running, subscription = nil, nil
+    worker.stop()
+    pcall(function() Ext.Events.Tick:Unsubscribe(id) end)
 end
 return M
