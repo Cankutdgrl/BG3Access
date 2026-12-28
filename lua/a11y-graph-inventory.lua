@@ -548,7 +548,11 @@ function M.new(host)
             menuRequest.opened = true
             return menuSnapshot(widget, menu, title, key)
         end
-        if menuRequest.opened or now() > menuRequest.deadline then menuRequest = nil end
+        if menuRequest.opened or now() > menuRequest.deadline then
+            -- One that never came was silence (2026-12-26, Backspace on a slot).
+            if not menuRequest.opened then host.speak(host.translate("Unavailableba691ba0", "unavailable")) end
+            menuRequest = nil
+        end
     end
 
     -- A reaction's price in words (ls:VMInterrupt Costs, ls:VMActionResource each): the

@@ -305,6 +305,20 @@ menu.props.IsOpen = true
 check(perform(snap().context, "menu/1", "focus") and menu.props.IsOpen, "walking the menu does not close it")
 canvas.children = { panel }
 
+-- Backspace on an item whose menu the game never opens (2026-12-26, on a slot: silence).
+nav = Nav.new(Host, K)
+nav.start(); tick(nav); key(nav, "HOME")
+local openMenu = Ext.Graph.OpenContextMenu
+Ext.Graph.OpenContextMenu = function() return true end
+said = #spoken
+key(nav, "BACKSPACE")
+for _ = 1, 8 do tick(nav) end
+check(#spoken == said, "the menu is given its second: " .. last())
+for _ = 1, 6 do tick(nav) end
+check(#spoken == said + 1 and last() == "unavailable", "then it is said that none came, once: " .. last())
+Ext.Graph.OpenContextMenu = openMenu
+nav.stop()
+
 -- Alchemy: an ingredient's kind, name and count are one line (CraftingSlot: Title, Name, Count); a
 -- count after a button is not the ingredient's.
 panel.children[1].props.Visibility = "Collapsed"
