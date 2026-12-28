@@ -630,9 +630,10 @@ do
     _G.WorldUI=savedUI
     check(Server.combatMove==nil and Server.combatUse==nil,"the server has no fight move and no cast")
     -- The walk leg below is walked by the story's own command out of a fight.
-    local moved
+    local moved,purged
     Osi.GetPosition=function() return 0,0,0 end
-    Osi.CharacterMoveToPosition=function(id,x,y,z,kind) moved={id=id,x=x,z=z,kind=kind} end
+    Osi.PurgeOsirisQueue=function(id) purged=id end
+    Osi.CharacterMoveToPosition=function(id,x,y,z,kind,event,move) moved={id=id,x=x,z=z,kind=kind,event=event,move=move,purged=purged} end
     player.TurnBased={IsActiveCombatTurn=false}
     -- A walk leg out of a fight (live 2026-11-30: the controller refused every point): only a
     -- short complete route the server finds again itself, and a stop by PurgeOsirisQueue.
@@ -652,9 +653,39 @@ do
     path.Nodes={{Position={0,0,30}},{Position={0,0,0}},{Position={0,0,30}},{Position={0,0,2}}}
     check(not Server.walkMove(player,65536,{0,0,2}) and not moved,"no walk leg longer than 45 m of walking")
     path.Nodes=nodes
-    check(Server.walkMove(player,65536,{0,0,2}) and moved and moved.z==2 and moved.kind=="Run","a short checked leg is walked")
-    local purged
-    Osi.PurgeOsirisQueue=function(id) purged=id end
+    check(purged==nil,"a refused leg leaves the walk under way alone")
+    check(Server.walkMove(player,65536,{0,0,2},11) and moved and moved.z==2 and moved.kind=="Run","a short checked leg is walked")
+    check(moved.purged=="player" and moved.event=="A11yGuideMove11" and moved.move==11,"in place of the one before, under its own name and number")
+    -- The end of a leg, from the story's events: EntityEvent(object, event), CharacterMoveToCancelled
+    -- (character, id). The character comes as name and uuid in one, as the Osiris log writes it.
+    do
+        local sent={}
+        local post=Ext.Net.PostMessageToUser
+        Ext.Net.PostMessageToUser=function(user,_,text) local m=Ext.Json.Parse(text); m.user=user; sent[#sent+1]=m end
+        local id="2032b5e9-0000-4000-8000-000000000001"
+        local named="Elves_Female_Drow_Seldarine_Player_"..id
+        local uuid=player.Uuid; player.Uuid={EntityUuid=id}
+        Osi.GetPosition=function() return 0,0,-15 end
+        check(Server.walkMove(player,65536,{0,0,2},12),"a leg of the logged character")
+        Server.onEvent(named,"A11yGuideMove11"); Server.onEvent("Someone_"..id:gsub("1$","2"),"A11yGuideMove12"); Server.onEvent(named,"SHA_GolemSummoned")
+        Server.onMoveCancelled(named,10)
+        check(#sent==0,"an older leg's event, another's and the game's own end nothing")
+        Server.onEvent(named,"A11yGuideMove12")
+        check(#sent==1 and sent[1].legEnded and sent[1].number==12 and sent[1].how=="over" and sent[1].position[3]==-15 and sent[1].user==65536,
+            "the leg's event goes to the player who asked, with where the character is")
+        Server.onEvent(named,"A11yGuideMove12"); check(#sent==1,"once")
+        Server.walkMove(player,65536,{0,0,2},13); Server.onMoveCancelled(named,13)
+        check(#sent==2 and sent[2].how=="cancelled" and sent[2].number==13,"a leg taken away says that")
+        h.accept(sent[1]); check(h.legEnded(12) and h.legEnded(12).position[3]==-15 and h.legEnded(13)==nil,"the client keeps the end by its number")
+        -- Answers find their own question.
+        local got={}
+        h.walkMove(actor,{0,0,2},function(ok,number) got[#got+1]={ok,number} end); local first=requests[#requests].number
+        h.walkMove(actor,{0,0,3},function(ok,number) got[#got+1]={ok,number} end); local second=requests[#requests].number
+        h.accept({moveResult=true,ok=false,why="route ends away from the point",number=first}); check(#got==0,"an older request's answer is dropped")
+        h.accept({moveResult=true,ok=true,number=second}); check(#got==1 and got[1][1]==true and got[1][2]==second,"the newest one's is handed on")
+        player.Uuid=uuid; Ext.Net.PostMessageToUser=post; Osi.GetPosition=function() return 0,0,0 end
+        Server.walkMove(player,65536,{0,0,2},14); purged=nil
+    end
     Osi.GetPosition=function() return 0,0,1 end
     player.CombatParticipant={CombatHandle={}}
     for _,fn in ipairs(ticks) do if fn then fn() end end

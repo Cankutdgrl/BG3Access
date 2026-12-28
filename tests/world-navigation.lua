@@ -1534,13 +1534,52 @@ do
     end
     g.host.act=function() return false end
     local legs={}
-    g.host.walkMove=function(_,p) legs[#legs+1]=p; return true end
+    -- The answer as the host's accept gets it: moveResult with ok, why and the request's number
+    -- (log line "combat-move-result"). The leg's end is what host.legEnded keeps.
+    local answers={}
+    g.host.walkMove=function(_,p,done) legs[#legs+1]=p; answers[#answers+1]=done; return true end
+    local ended
+    g.host.legEnded=function(number) return ended and ended.number==number and ended or nil end
     local stops=0
-    g.host.walkStop=function() stops=stops+1; return true end
-    g.tick(1); g.key("PAGEDOWN",2); g.key("BACKSPACE")
+    g.host.walkStop=function(_,done) stops=stops+1; answers[#answers+1]=done; return true end
+    local function last() return g.spoken[#g.spoken] or "" end
+    local function at(z) g.actor({context="A/player",position={0,0,z},entity="player",name="Player",combat=false}) end
+    g.tick(1); g.key("PAGEDOWN",2)
+    local quiet=#g.spoken; g.key("BACKSPACE")
     check(#legs==1 and legs[1][3]==40,"the server leg is the farthest route point within 40 m: "..tostring(legs[1] and legs[1][3]))
-    g.key("BACKSPACE",1)
-    check(stops==1 and (g.spoken[#g.spoken] or ""):find("Stopped",1,true),"Shift+Delete stops a server leg on the server")
+    check(#g.spoken==quiet and g.nav.walkWatch==nil,"nothing is said before the server has taken the walk: "..last())
+    answers[1](true,1); check(#g.spoken==quiet,"nor in the network event, where the game takes no order")
+    g.tick(0.1); check(last():find("Moving",1,true) and g.nav.walkWatch and g.nav.walkWatch.server==1,"then it moves: "..last())
+    -- Near the leg's end is not its end: a leg ordered then would wait behind it (2026-12-26).
+    at(39); g.tick(0.1); check(#legs==1,"no next leg while the server still walks this one")
+    ended={number=7,how="over",position={0,0,40}}; g.tick(0.1); check(#legs==1,"the end of an older leg is not this one's")
+    ended={number=1,how="over",position={0,0,40}}; g.tick(0.1)
+    check(#legs==2,"the game's word ends the leg, and the next is asked for")
+    answers[2](true,2); g.tick(0.1)
+    check(g.nav.walkWatch.legs==2 and g.nav.walkWatch.server==2,"the next leg is watched by its own number")
+    -- The event is no arrival: 2026-12-11, 17 m short of the leg's end in a web.
+    ended={number=2,how="over",position={0,0,56}}; at(56); g.tick(0.1)
+    check(g.nav.walkWatch==nil and last():find("The walk stopped",1,true),"a leg over short of its end says so at once: "..last())
+    at(0); g.tick(0.1); g.key("BACKSPACE"); answers[3](true,3); g.tick(0.1)
+    g.key("BACKSPACE",1); check(stops==1 and not last():find("Stopped",1,true),"a stop waits for the server's word: "..last())
+    answers[4](true,4); g.tick(0.1); check(last():find("Stopped",1,true),"Shift+Delete stops a server leg on the server")
+    -- Refused: the shorter legs are tried, and only then is it said, once (2026-12-27: "Moving",
+    -- then "Movement unavailable", four times).
+    at(0); g.tick(0.1); g.key("BACKSPACE")
+    local before=#g.spoken; local tried={}
+    g.host.act=function(_,p) tried[#tried+1]=p[3]; return p[3]==30 end
+    answers[5](false,5); g.tick(0.1)
+    check(#g.spoken==before+1 and last():find("Moving",1,true) and g.nav.walkWatch.position[3]==30 and g.nav.walkWatch.server==nil,
+        "a refused server leg goes on to the shorter ones: "..last())
+    g.host.act=function() return false,"Movement unavailable" end
+    g.key("BACKSPACE",1); answers[6](true,6); g.tick(0.1); g.key("BACKSPACE"); before=#g.spoken
+    answers[7](false,7); g.tick(0.1)
+    check(#g.spoken==before+1 and last()=="Movement unavailable" and g.nav.walkWatch==nil,"refused altogether, it is said once: "..last())
+    -- An answer of a request the player has replaced, and one that never comes.
+    g.key("BACKSPACE"); g.key("BACKSPACE"); before=#g.spoken
+    answers[8](true,8); g.tick(0.1); check(#g.spoken==before and g.nav.walkWatch==nil,"an older request's answer starts nothing")
+    g.tick(1.1); check(#g.spoken==before+1 and last()=="Movement unavailable" and g.nav.walkWatch==nil,"no answer is no walk: "..last())
+    answers[9](true,9); g.tick(0.1); check(#g.spoken==before+1,"and one that comes after that changes nothing")
 end
 -- The live test's journal: a walk, and how it ended (2026-11-30).
 do

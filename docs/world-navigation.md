@@ -1195,8 +1195,13 @@ heard: a passage actually crossed by the walk and the walk on from the far side.
 (`InputController.RunningTask`, `h.walkEnded`). A watched walk standing still short of its goal ends a
 second after that, and says "The walk stopped, 12 metres to go" (outside a fight, where the plan has
 said what is left). While the task still runs, a character held up by a door or an autosave is waited
-for, 10 s at most; a leg the server walks has no task on the client and counts as over after 4 s of
-standing. A walk that gets on has no time limit. Until 2026-12-28 any walk ended after 4 s of
+for, 10 s at most. A walk that gets on has no time limit.
+A leg the server walks has no task on the client. Each has an event name and a move id of its own, and
+the story's `EntityEvent` with that name says when the game is done with it, `CharacterMoveToCancelled`
+when it was taken away. The event is no arrival (a leg whose way fails raises it too: 17 m short in a web
+on 2026-12-11), so the server sends its place of the character along and the walk compares it with the
+goal. 4 s of standing are the exit for an event that never comes. "Moving" is said only once the server
+has taken the leg; when it refuses, the shorter legs are tried before the refusal is said. Until 2026-12-28 any walk ended after 4 s of
 standing or 90 s in all, and said nothing: one stood still with 43 m of 49 to go.
 
 ## The way to a target on another level (2026-11-30, goal 4)

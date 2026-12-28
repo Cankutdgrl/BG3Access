@@ -302,9 +302,29 @@ end
 -- game's own route, and the server routes to it again from where the character stands now and
 -- refuses unless the route is complete, ends at the point and is at most 45 m of walking.
 -- While the leg lasts, a jump of more than 4 m in one tick is reported, never repeated.
+-- Its end is the game's own: each leg has an event name and a move id of its own (the client's
+-- number for it), the event comes when the game is done with the order and CharacterMoveToCancelled
+-- when it was taken away. The event is no arrival: a leg whose way fails raises it too (2026-12-11,
+-- 17 m short in a web), so the place goes along and the client judges. A purged leg raises neither.
 local LEG_MAX=45
+local function guidOf(name) return type(name)=="string" and name:sub(-36) or nil end
+local function legOver(how)
+    local leg=M.leg
+    M.leg=nil
+    if M.legTick then Ext.Events.Tick:Unsubscribe(M.legTick); M.legTick=nil end
+    if not leg then return end
+    local x,y,z=Osi.GetPosition(leg.id)
+    soft(function() Ext.Net.PostMessageToUser(leg.user,M.channel,Ext.Json.Stringify({legEnded=true,number=leg.number,how=how,
+        position=x and {x,y,z} or nil})) end)
+end
+function M.onEvent(object,event)
+    if M.leg and event==M.leg.event and guidOf(object)==guidOf(M.leg.id) then legOver("over") end
+end
+function M.onMoveCancelled(character,move)
+    if M.leg and move==M.leg.number and guidOf(character)==guidOf(M.leg.id) then legOver("cancelled") end
+end
 local function dist(a,b) return math.sqrt((a[1]-b[1])^2+(a[2]-b[2])^2+(a[3]-b[3])^2) end
-function M.walkMove(actor,user,point)
+function M.walkMove(actor,user,point,number)
     if not actor or type(point)~="table" then return false,"no actor" end
     local owner=soft(function() return actor.ServerCharacter.UserID end)
     local partyUser=soft(function() return actor.PartyMember.UserId end)
@@ -329,8 +349,15 @@ function M.walkMove(actor,user,point)
     Ext.Level.ReleasePath(path)
     if not okPath then return false,tostring(why) end
     if why then return false,why end
-    local ok,err=pcall(function() Osi.CharacterMoveToPosition(id,x,y,z,"Run","A11yGuideMove") end)
-    if ok then M.watchLeg(id,{px,py,pz},actor) end
+    -- An order waits behind the one before it, so that one goes first, as in the game's scripts.
+    number=math.tointeger(tonumber(number)) or 0
+    local leg={number=number,id=id,user=user,event="A11yGuideMove"..number}
+    M.leg=nil
+    local ok,err=pcall(function()
+        Osi.PurgeOsirisQueue(id)
+        Osi.CharacterMoveToPosition(id,x,y,z,"Run",leg.event,number)
+    end)
+    if ok then M.watchLeg(id,{px,py,pz},actor); M.leg=leg end
     return ok,ok and nil or tostring(err)
 end
 -- Shift+Delete: stop a server leg the way the game's own scripts stop a scripted walk
@@ -341,6 +368,7 @@ function M.walkStop(actor,user)
     local partyUser=soft(function() return actor.PartyMember.UserId end)
     if not owns(owner,user) and not owns(partyUser,user) then return false,"not the sender's character" end
     if M.legTick then Ext.Events.Tick:Unsubscribe(M.legTick); M.legTick=nil end
+    M.leg=nil
     local ok,err=pcall(function() Osi.PurgeOsirisQueue(uuid(actor)) end)
     return ok,ok and nil or tostring(err)
 end
@@ -355,7 +383,7 @@ function M.watchLeg(id,from,actor)
         if actor and soft(function() return actor.CombatParticipant.CombatHandle end) then
             pcall(function() Osi.PurgeOsirisQueue(id) end)
             M.legCombat=true
-            if M.legTick then Ext.Events.Tick:Unsubscribe(M.legTick); M.legTick=nil end
+            legOver("combat")
             return
         end
         local x,y,z=Osi.GetPosition(id)
@@ -554,7 +582,23 @@ function M.hotkey(actor,user,request,reply)
     end)
     if actorId then hotkeyWatch[actorId]=sub end
 end
+-- The story's events the layer waits for. A listener stays for the session, so it is set up once and
+-- asks for the module of the moment, which a reload replaces.
+function M.hearStory()
+    if _G.A11Y_WORLD_OSI then return end
+    _G.A11Y_WORLD_OSI=true
+    for _,heard in ipairs({{"EntityEvent",2,"onEvent"},{"CharacterMoveToCancelled",2,"onMoveCancelled"}}) do
+        local ok,err=pcall(function()
+            Ext.Osiris.RegisterListener(heard[1],heard[2],"after",function(...)
+                local server=_G.WorldServer
+                if server and server[heard[3]] then server[heard[3]](...) end
+            end)
+        end)
+        if not ok then Ext.Utils.PrintWarning("[a11y] "..heard[1].." listener failed: "..tostring(err)) end
+    end
+end
 function M.listen()
+    M.hearStory()
     if _G.A11Y_WORLD_SERVER then Ext.Events.NetMessage:Unsubscribe(_G.A11Y_WORLD_SERVER) end
     _G.A11Y_WORLD_SERVER=Ext.Events.NetMessage:Subscribe(function(event)
         if event.Channel~=M.channel then return end
@@ -563,11 +607,11 @@ function M.listen()
             and (type(request.walk)=="table" or request.stop==true) then
             local actor=Ext.Entity.Get(request.actor)
             local ok,why
-            if request.walk then ok,why=M.walkMove(actor,event.UserID,request.walk)
+            if request.walk then ok,why=M.walkMove(actor,event.UserID,request.walk,request.number)
             else ok,why=M.walkStop(actor,event.UserID) end
             M.lastMove={ok=ok,why=why,point=request.walk,walk=true}
             if not ok then Ext.Utils.PrintWarning("[a11y] walk refused: "..tostring(why)) end
-            soft(function() Ext.Net.PostMessageToUser(event.UserID,M.channel,Ext.Json.Stringify({moveResult=true,ok=ok,why=why})) end)
+            soft(function() Ext.Net.PostMessageToUser(event.UserID,M.channel,Ext.Json.Stringify({moveResult=true,ok=ok,why=why,number=request.number})) end)
             return
         end
         if type(request)=="table" and type(request.actor)=="string" and type(request.hotkey)=="table" then

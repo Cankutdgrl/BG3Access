@@ -324,14 +324,26 @@ function M.new()
     end
     -- A walk leg the controller refused, walked by the server (a11y-world-server, M.walkMove),
     -- which routes to the point again and refuses anything but a short complete route.
-    function h.walkMove(actor,point)
+    -- done(ok,number) gets its answer, from the network event. The number goes with the request, so
+    -- a late answer or the end of an older leg cannot be taken for this one's.
+    h.walkCount=0
+    local function askWalk(request,done)
+        h.walkCount=h.walkCount+1
+        request.number=h.walkCount
+        h.walkAsked={number=h.walkCount,done=done}
+        return soft(function() Ext.Net.PostMessageToServer(M.channel,Ext.Json.Stringify(request)); return true end)==true
+    end
+    function h.walkMove(actor,point,done)
         if not actor or not actor.id or type(point)~="table" then return false end
-        h.diagnostic("walk-move",{actor=actor.id,from=copy(actor.position),to=copy(point)})
+        h.diagnostic("walk-move",{actor=actor.id,from=copy(actor.position),to=copy(point),number=h.walkCount+1})
         h.walkSentAt=h.time()
-        return soft(function()
-            Ext.Net.PostMessageToServer(M.channel,Ext.Json.Stringify({actor=actor.id,walk={point[1],point[2],point[3]}}))
-            return true
-        end)==true
+        return askWalk({actor=actor.id,walk={point[1],point[2],point[3]}},done)
+    end
+    -- How the server's leg of this number ended, nil while it lasts: how is "over" (the game is
+    -- done with it, arrived or not), "cancelled" or "combat"; position is the server's.
+    function h.legEnded(number)
+        local over=h.legOver
+        return over and over.number==number and over or nil
     end
     -- An action of the bar put on a number key (1 to 12) or taken off every number key (0),
     -- for the character whose bar it is (character, the bar's EntityUUID; h.actor is not read
@@ -366,12 +378,9 @@ function M.new()
             return true
         end)==true
     end
-    function h.walkStop(actor)
+    function h.walkStop(actor,done)
         if not actor or not actor.id then return false end
-        return soft(function()
-            Ext.Net.PostMessageToServer(M.channel,Ext.Json.Stringify({actor=actor.id,stop=true}))
-            return true
-        end)==true
+        return askWalk({actor=actor.id,stop=true},done)
     end
     -- The people on the game's minimap join what the party sees (h.readMinimapPeople): the
     -- minimap's rule, not line of sight, is what a sighted player has of the people around.
@@ -481,8 +490,17 @@ function M.new()
             return false
         end
         if type(snapshot)=="table" and snapshot.moveResult then
-            h.diagnostic("combat-move-result",{ok=snapshot.ok,why=snapshot.why})
-            if not snapshot.ok then h.speak(h.translate("MovementUnavailable","Movement unavailable"),true) end
+            h.diagnostic("combat-move-result",{ok=snapshot.ok,why=snapshot.why,number=snapshot.number})
+            local asked=h.walkAsked
+            if asked and asked.number==snapshot.number then
+                h.walkAsked=nil
+                if asked.done then asked.done(snapshot.ok==true,snapshot.number) end
+            end
+            return false
+        end
+        if type(snapshot)=="table" and snapshot.legEnded then
+            h.diagnostic("walk-leg-ended",{number=snapshot.number,how=snapshot.how,position=snapshot.position})
+            h.legOver={number=snapshot.number,how=snapshot.how,position=type(snapshot.position)=="table" and snapshot.position or nil}
             return false
         end
         -- What the server read of a usable object (item flags, switch variables), sent when it
