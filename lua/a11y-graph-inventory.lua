@@ -125,6 +125,7 @@ local SLOT_ORDER = {}
 for i, slot in ipairs({ "Helmet", "Cloak", "Breast", "Gloves", "Boots", "Max", "LightSource", "VanityBody",
     "VanityBoots", "Underwear", "Amulet", "Ring", "Ring2", "MusicalInstrument", "MeleeMainHand", "MeleeOffHand",
     "RangedMainHand", "RangedOffHand" }) do SLOT_ORDER[slot] = i end
+local TWO_HANDED = "h71bfc5dcg7f7dg4f57gbae4g047a4a7f6fc2"
 local EQUIPPED, EQUIPPED_BY = "ha1ff7c28g1ddcg41d2g92e4g3b15371c596d", "h7660812bg5518g4b67g8fbdg835faf6ef636"
 local INVENTORY = "h283ce3cbg6733g4d4fgb15ag88eaac9d99fa"
 local EQUIPMENT = "h091222a8ga54fg4ac6g862dg4b260b2c37f0"
@@ -354,6 +355,15 @@ function M.new(host)
         if read(item, "IsNew") == true then states[#states + 1] = host.translate("InventoryNew", "new") end
         if read(item, "IsStolen") == true then states[#states + 1] = host.translate("Stolen", "stolen") end
         return #states > 0 and table.concat(states, ", ") or nil
+    end
+    -- What a slot of the paperdoll holds. The second hand of a two-handed weapon has the weapon as
+    -- its Item again, drawn grey (EquipmentSlotBaseStyle, EquippedType FromTwoHanded): the hand is
+    -- taken, by the game's word for it, and holds nothing of its own.
+    local function slotContent(slot, item)
+        if not item then return text(EMPTY) or "Empty" end
+        if enum(read(slot, "EquippedType")) ~= "FromTwoHanded" then return itemLabel(item), itemStates(item) end
+        local word = text(TWO_HANDED) or "Two-Handed"
+        return (word:gsub("<[^>]*>", ""))
     end
     local function itemDetails(item)
         local details = {}
@@ -793,9 +803,9 @@ function M.new(host)
             if slotType then
                 local item = read(slot, "Item")
                 local slotName = text(SLOTS[slotType]) or slotType
-                add({ key = "slot/" .. slotType, label = host.format("InventorySlotItem", "%s: %s", slotName,
-                    item and itemLabel(item) or text(EMPTY) or "Empty"), stop = "equipment", region = region,
-                    reason = item and itemStates(item) or nil },
+                local held, states = slotContent(slot, item)
+                add({ key = "slot/" .. slotType, label = host.format("InventorySlotItem", "%s: %s", slotName, held),
+                    stop = "equipment", region = region, reason = states },
                     { control = control, model = slot, description = item and detailsOnDemand(item) or nil,
                       findTooltip = tooltipFinder(control) })
             end
@@ -1355,13 +1365,13 @@ function M.new(host)
                 local slotType = row.slotType
                 local item = read(row.slot, "Item")
                 local slotName = text(SLOTS[slotType]) or slotType
-                local label = item and host.format("InventorySlotItem", "%s: %s", slotName, itemLabel(item))
-                    or host.format("InventorySlotItem", "%s: %s", slotName, text(EMPTY) or "Empty")
+                local held, states = slotContent(row.slot, item)
+                local label = host.format("InventorySlotItem", "%s: %s", slotName, held)
                 local key = "slot/" .. slotType
                 local menu, menuBindings
                 if item then menu, menuBindings = menuFor(widget, key, row.button, itemName(item)) end
                 if menu then return menu, menuBindings end
-                add({ key = key, label = label, stop = "equipment", reason = item and itemStates(item) or nil,
+                add({ key = key, label = label, stop = "equipment", reason = states,
                     marks = true, enabled = read(row.button, "IsEnabled") ~= false and read(row.slot, "IsEnabled") ~= false,
                     activate = true, secondary = item ~= nil },
                     { control = row.button, slot = true, description = item and itemDetails(item) or nil,

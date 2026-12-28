@@ -378,6 +378,14 @@ tav.props.Equipment.props.ShowAvailableEquipment = false
 panelPad.props.FocusedElement = helmetRoot
 tick()
 check(has(last(), "tr:h58b71a66g5678g4147g937cg48c99e07c2d5"), "closing the selector returns to the slot")
+-- The second hand of a two-handed weapon holds the weapon again (PreloadedCharacterPanel_c.xaml, FromTwoHanded).
+local helmetSlot = helmetRoot.props.DataContext.props
+helmetSlot.Item, helmetSlot.EquippedType = item("Longbow"), "gui::VMEquipmentSlot::EEquippedType::FromTwoHanded"
+tick()
+check(has(entry(assert(Host.snapshot()), "slot/Helmet").label, "tr:h71bfc5dcg7f7dg4f57gbae4g047a4a7f6fc2"),
+    "a slot filled from the other hand says so: " .. entry(assert(Host.snapshot()), "slot/Helmet").label)
+helmetSlot.Item, helmetSlot.EquippedType = nil, nil
+tick()
 -- The filter drawer.
 filter.props.Visibility = "Visible"
 panelPad.props.FocusedElement = filterBox

@@ -88,7 +88,9 @@ local function slot(slotType, it, how)
         { node("Grid", { Name = "root" }) })
 end
 local instrument = slot("MusicalInstrument", violin)
-local equipment = node("Control", { Name = "EquipmentHolder" }, { instrument })
+local bow = item("Longbow", { IsStolen = true })
+local equipment = node("Control", { Name = "EquipmentHolder" }, { instrument, slot("RangedMainHand", bow),
+    slot("RangedOffHand", bow, "FromTwoHanded"), slot("MeleeMainHand", item("Mace")), slot("MeleeOffHand") })
 -- The list a slot opens: each cell an LSButton around invCellBase (SingleClickBaseInvContainerItemStyle).
 local function listCell(it)
     return node("ListBoxItem", { DataContext = node("ls.VMInventorySlot", { Object = it }) },
@@ -110,6 +112,14 @@ check(row("available/drum").reason == "Equipped by Gale", "one a companion wears
 popup.props.Visibility = "Collapsed"
 check(row("slot/MusicalInstrument").reason == nil, "the slot itself is not marked, it is the equipment")
 check(row("item/dagger").reason == nil, "nor is an item in the bag")
+
+-- A bow fills both hands' slots with itself; the second one is taken, not a second bow.
+check(row("slot/RangedMainHand").label == "RangedMainHand: Longbow" and row("slot/RangedMainHand").reason == "stolen",
+    "the main hand names the bow")
+check(row("slot/RangedOffHand").label == "RangedOffHand: Two-Handed" and row("slot/RangedOffHand").reason == nil,
+    "the second hand says it is taken: " .. row("slot/RangedOffHand").label)
+check(row("slot/MeleeMainHand").label == "MeleeMainHand: Mace" and row("slot/MeleeOffHand").label == "MeleeOffHand: Empty",
+    "a one-handed weapon leaves the other hand free")
 
 -- Landing on something new takes the mark away, as the pointer does (ClearItemNewFlag(item);
 -- UpdateEquipmentSlotNewFlagCommand(slot) on the paperdoll), after the row was said.
