@@ -238,6 +238,15 @@ canvas.children = { hotbar, map }
 snapshot = assert(Host.snapshot())
 check(snapshot.follow and snapshot.key == "JournalMap" and entry(snapshot, "zone").label == "Druid Grove",
     "the controller map is followed and names the region")
+-- The game's sentence for a refusal (JournalTemplates.xaml, WaypointErrorMessage).
+Reasons = assert(loadfile(root .. "/lua/a11y-reasons.lua"))()
+local translated = Ext.Loca.GetTranslatedString
+Ext.Loca.GetTranslatedString = function(handle)
+    return handle == "ha227a142g2946g47f2g9b98g3903acaafcb2" and "You cannot fast travel in Turn-Based Mode." or translated(handle)
+end
+mapModel.props.CurrentPlayer.props.TravelError = "FTB"
+check(entry(assert(Host.snapshot()), "travelError").label == "You cannot fast travel in Turn-Based Mode.", "a refused travel is a row in the game's words")
+mapModel.props.CurrentPlayer.props.TravelError, Ext.Loca.GetTranslatedString = "None", translated
 check(not entry(snapshot, "waypoints/none") and entry(snapshot, "button/WaypointBtn").value == "Y",
     "a shut list is not no waypoints, and Y opens it")
 fresh(); Nav.start(); tick()

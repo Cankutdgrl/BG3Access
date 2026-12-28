@@ -840,14 +840,12 @@ function M.new(ui)
         local travelError = player and read(player, "TravelError")
         local refused = travelError ~= nil and tostring(travelError) ~= "None" and tostring(travelError) or nil
         if refused then
-            local blocked = ui.translate("MapTravelBlocked", "Fast travel is not possible now")
+            local line = _G.Reasons and _G.Reasons.travel(refused) or ui.translate("MapTravelBlocked", "Fast travel is not possible now")
             if follow then
-                add({ key = "travelError", label = blocked, value = refused, stop = "zone", role = "Text" },
-                    { passive = true, control = root })
+                add({ key = "travelError", label = line, stop = "zone", role = "Text" }, { passive = true, control = root })
             else
                 -- Said as the map opens, and heading the waypoints, where it can be heard again;
                 -- a new reason (the fight over, someone left behind) is said whole (titleScope).
-                local line = blocked .. ": " .. refused
                 opening[#opening + 1] = line
                 for _, row in ipairs(snapshot.entries) do
                     if row.stop == "waypoints" then
