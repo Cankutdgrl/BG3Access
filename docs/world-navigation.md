@@ -978,8 +978,10 @@ heard: a walk past a burning patch in calm, with `weighted=true` and its duratio
 GO Mods' finding (docs/ideas-from-go-mods.md, 4): a door the character cannot open on its way
 (their case, the grove's portcullis) fails the game's search, while the same search with
 `CheckLockedDoors` off goes through it. When a route fails, `h.doorOnWay` asks once more that
-way (the long horizon too when the default runs out) and takes the first door the route passes
-within 2 m of (the client's `IsDoor` entities, kept per scene in 4 m cells). A quest target then
+way (the long horizon too when the default runs out) and looks along the route, half a metre at a
+time, for the first tile flagged `DoorItemBlock`, which a shut door sets on its own tiles; the door is
+the nearest one within 2 m of it (the client's `IsDoor` entities, kept per scene in 4 m cells). With no
+such tile it is the first door within 2 m of one of the route's points, which lie up to 21 m apart. A quest target then
 says "route through a shut door, 20 m to it" instead of "no route": named once the party has
 seen the door, and "locked" when it is in sight and the server says so (a door's state is not
 known out of sight). I or Backspace walks up to the door (the game's approach to it as an

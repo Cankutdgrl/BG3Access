@@ -896,6 +896,29 @@ do
     check(not door.name and not door.seen,"a door the party has not seen is not named")
     h.doorOnWay({0,0,0},{0,0,40},player)
     check(#calls==1,"the door answer is kept while the party stands")
+    -- Two route points 21 m apart (2026-12-20, 718828) with the shut gate between them, and an open
+    -- door nearer the way's first point. A tile is what the fork's SampleTile makes: a plain table with
+    -- the flags' names; a shut door's own tile has DoorItemBlock, an open one's only Door.
+    do
+        local wide,sample=h.path,Ext.Navigation.SampleTile
+        local open={Uuid={EntityUuid="open door"},Transform={Transform={Translate={1,0,0.5}}}}
+        local get=Ext.Entity.GetAllEntitiesWithComponent
+        Ext.Entity.GetAllEntitiesWithComponent=function(name) return name=="IsDoor" and {open,far,gate} or {} end
+        h.path=function() return {reached=true,cost=21,nodes={{0,0,1},{0,0,22}},destination={0,0,22}} end
+        local shut=true
+        Ext.Navigation.SampleTile=function(p)
+            local z=p[3]
+            return {Flags=z<1 and {"Door"} or shut and math.abs(z-10)<0.5 and {"Door","DoorItemBlock"} or {},MaxHeight=0,MinHeight=0}
+        end
+        h.doorCells=nil; h.doorRoutes={}
+        local between=h.doorOnWay({0,0,0},{0,0,22},player)
+        check(between and between.id=="gate" and math.abs(between.along-10)<=0.5,
+            "a shut door between two far points is found, and the open one beside the way is not it: "..tostring(between and between.id))
+        shut=false; h.doorRoutes={}; between=h.doorOnWay({0,0,0},{0,0,22},player)
+        check(between and between.id=="open door","with no tile marked shut, the first door near a point of the route, as before")
+        Ext.Navigation.SampleTile,Ext.Entity.GetAllEntitiesWithComponent,h.path=sample,get,wide
+        h.doorCells=nil
+    end
     h.doorRoutes={}; h.visible.gate="visible"; h.states.gate={locked=true}
     door=h.doorOnWay({0,0,0},{0,0,40},player)
     check(door.name=="gate" and door.locked,"a door in sight is named, and said locked when it is")

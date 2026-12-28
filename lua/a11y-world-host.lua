@@ -1371,13 +1371,16 @@ function M.new()
         h.doorsScene,h.doorCells=h.level,cells
         return cells
     end
-    -- The first door the game's route crosses, within DOOR_NEAR metres of one of its nodes,
-    -- and how far along the route it stands.
+    -- The first shut door the game's route crosses, and how far along the route it stands. A shut
+    -- door marks its own tiles (DoorItemBlock, which the radar says doors by), so the route is looked
+    -- at tile by tile: its points can lie 21 m apart, and a door between two of them was missed
+    -- (2026-12-20, 12-21). The door is the nearest one within DOOR_NEAR metres of the tile. Whether
+    -- one far from the party has its tiles marked is not known: with none marked, the first door near
+    -- one of the route's points, as before, which can be an open one beside the way.
+    local DOOR_STEP,DOOR_LOOKS=0.5,600
     function h.firstDoorOn(nodes,from)
         local cells=h.levelDoors()
-        local walked,last=0,from
-        for _,p in ipairs(nodes or {}) do
-            walked=walked+distance(last,p); last=p
+        local function doorAt(p)
             local cx,cz=math.floor(p[1]/DOOR_CELL),math.floor(p[3]/DOOR_CELL)
             local best,bd
             for dx=-1,1 do for dz=-1,1 do
@@ -1386,7 +1389,33 @@ function M.new()
                     if d<=DOOR_NEAR and (not bd or d<bd) then best,bd=door,d end
                 end
             end end
-            if best then return best,walked end
+            return best
+        end
+        local function shutTile(p)
+            local tile=soft(function() return api.SampleTile(p) end)
+            local height=tile and tonumber(tile.MaxHeight)
+            if not height or math.abs(height-p[2])>DOOR_NEAR then return nil end
+            for _,flag in ipairs(soft(function() return tile.Flags end) or {}) do
+                if tostring(flag)=="DoorItemBlock" then return {p[1],height,p[3]} end
+            end
+        end
+        local walked,last,looks=0,from,0
+        for _,p in ipairs(api.SampleTile and nodes or {}) do
+            local stretch=distance(last,p)
+            for at=DOOR_STEP,stretch,DOOR_STEP do
+                looks=looks+1; if looks>DOOR_LOOKS then break end
+                local k=at/stretch
+                local tile=shutTile({last[1]+(p[1]-last[1])*k,last[2]+(p[2]-last[2])*k,last[3]+(p[3]-last[3])*k})
+                local door=tile and doorAt(tile)
+                if door then return door,walked+at,looks end
+            end
+            walked=walked+stretch; last=p
+        end
+        walked,last=0,from
+        for _,p in ipairs(nodes or {}) do
+            walked=walked+distance(last,p); last=p
+            local door=doorAt(p)
+            if door then return door,walked,looks end
         end
     end
     -- When the game finds no way to a point, the way through doors the character cannot open
