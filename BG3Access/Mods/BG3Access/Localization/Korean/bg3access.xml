@@ -1330,4 +1330,31 @@
   <content contentuid="BG3AccessWorldBindingfaceNorth" version="1">북쪽 바라보기</content>
   <content contentuid="BG3AccessCameraReachEdge" version="1">카메라 범위의 끝</content>
   <content contentuid="BG3AccessCursorAtReachEdge" version="1">[1]: 카메라 범위 밖입니다. 커서는 범위의 끝에 있으며 대상까지 [2]</content>
+  <content contentuid="BG3AccessWaypoints" version="1">순간 이동진</content>
+  <content contentuid="BG3AccessMapCursorStop" version="1">지도 커서</content>
+  <content contentuid="BG3AccessMapCursorKept" version="1">마지막 위치</content>
+  <content contentuid="BG3AccessMapCursorAtCharacter" version="1">캐릭터 위치</content>
+  <content contentuid="BG3AccessMapTravelling" version="1">빠른 이동 중: [1]</content>
+  <content contentuid="BG3AccessMapWaypointNotListed" version="1">[1]: 순간 이동진 목록에 없음</content>
+  <content contentuid="BG3AccessMapTravelRefused" version="1">게임이 이동하지 않았습니다</content>
+  <content contentuid="BG3AccessMapWorldCursorThere" version="1">월드 커서 위치: [1]</content>
+  <content contentuid="BG3AccessMapWorldCursorAway" version="1">월드 커서를 그곳에 놓음, 캐릭터로부터 [1]</content>
+  <content contentuid="BG3AccessMapNoGround" version="1">그곳에는 걸을 수 있는 지면이 없습니다</content>
+  <content contentuid="BG3AccessMapBeyondReach" version="1">캐릭터로부터 [1], 카메라 범위 밖입니다. Backspace를 누르면 그곳으로 이동합니다</content>
+  <content contentuid="BG3AccessMapCursorAtCentre" version="1">지도 중앙</content>
+  <content contentuid="BG3AccessMapEdge" version="1">지도 끝</content>
+  <content contentuid="BG3AccessMapCloseFailed" version="1">지도가 닫히지 않았습니다. Esc를 누르면 닫힙니다</content>
+  <content contentuid="BG3AccessMapNorthUp" version="1">지도에서는 위쪽이 북쪽입니다</content>
+  <content contentuid="BG3AccessMapKeyNotHere" version="1">지도에서는 사용할 수 없음</content>
+  <content contentuid="BG3AccessMapKeyEnter" version="1">순간 이동진에서는 그곳으로 빠른 이동, 다른 곳에서는 월드 커서를 그곳에 놓기</content>
+  <content contentuid="BG3AccessMapKeyBackspace" version="1">그곳으로 이동</content>
+  <content contentuid="BG3AccessMapKeyHome" version="1">지도 커서를 방금 들은 대상으로</content>
+  <content contentuid="BG3AccessMapKeyRecenter" version="1">지도 커서를 캐릭터 위치로</content>
+  <content contentuid="BG3AccessMapKeysLead" version="1">지도 커서. Tab을 누르면 지도에서 나가고, Esc를 누르면 지도를 닫습니다</content>
+  <content contentuid="BG3AccessMapKeysPadLead" version="1">게임 지도의 중앙에 있는 지도 커서. 왼쪽 스틱, 지도 이동. Y, 게임의 순간 이동진 목록. A, 목록의 줄이나 중앙의 순간 이동진에서 빠른 이동</content>
+  <content contentuid="BG3AccessMapKeysMove" version="1">[1], 지도 커서 이동, Shift와 함께 누르면 5미터씩</content>
+  <content contentuid="BG3AccessMapPortal" version="1">포털</content>
+  <content contentuid="BG3AccessMapCampChest" version="1">야영지 궤짝</content>
+  <content contentuid="BG3AccessMapSpecialItem" version="1">특별한 아이템</content>
+  <content contentuid="BG3AccessMapPing" version="1">핑</content>
 </contentList>
