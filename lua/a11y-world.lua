@@ -158,6 +158,10 @@ function M.new(host,keys,audio,combat,field,minigames)
     local function E(value) return T("World" .. value, value) end
     local function F(key, fallback, ...) return host.format(key, fallback, ...) end
     local function speak(text,interrupt) if text and text~="" then host.speak(text,interrupt~=false) end end
+    -- Keys named in messages are passed as arguments, so they are said as printed on the player's
+    -- keyboard (a11y-lang keyboard layouts) and, for the mod's own keys, as bound now.
+    -- One of the game's letter keys, which it takes by its QWERTY place as the mod does.
+    local function gameKey(letter) return _G.Lang and _G.Lang.keyName and _G.Lang.keyName(letter) or letter end
     local function length(value)
         return string.format("%.1f %s",n.config.units=="feet" and value/0.3048 or value,E(n.config.units))
     end
@@ -997,7 +1001,7 @@ function M.new(host,keys,audio,combat,field,minigames)
         -- jumps itself with the game's own Jump, readied from its bar and used at the landing
         -- only when the game's preview there says it can be (combat.useAtPoint), then goes on
         -- toward the same target from the landing (watchJump), at most MAX_JUMPS in one walk.
-        -- Off, or when the game will not: the jump is the player's (Ctrl+Z, Enter).
+        -- Off, or when the game will not: the jump is the player's (the game's Ctrl+Z, Enter).
         if (not route or not route.reached) and host.jumpToward and not n.actor.combat and (jumpChain or 0)<MAX_JUMPS then
             local goal=fresh and fresh.position or ground
             local jump=goal and host.jumpToward(n.actor.position,goal,n.actor.entity,near)
@@ -1010,7 +1014,7 @@ function M.new(host,keys,audio,combat,field,minigames)
                     local ahead=length(distance(n.actor.position,jump.landing))
                     local function yours(why)
                         n.jumpWatch=nil; ontoLanding(jump.landing)
-                        local hint=F("JumpAtEdge","At the edge; the landing is under the cursor, %s ahead. Ctrl+Z readies the jump, Enter jumps",ahead)
+                        local hint=F("JumpAtEdge","At the edge; the landing is under the cursor, %s ahead. Ctrl+%s readies the jump, Enter jumps",ahead,gameKey("Z"))
                         why=type(why)=="string" and why:gsub("[%s%.!]+$","") or ""
                         speak(why~="" and F("JumpRefused","The jump is not made: %s. %s",why,hint) or hint)
                     end
@@ -1248,7 +1252,7 @@ function M.new(host,keys,audio,combat,field,minigames)
             if not jw.landed and now-jw.at>JUMP_WAIT then
                 n.jumpWatch=nil; ontoLanding(jw.landing)
                 journal("arrive",{target=jw.item and jw.item.name,result="jumpNotMade"})
-                speak(T("JumpNotMade","The jump was not made; the landing is under the cursor. Ctrl+Z readies the jump, Enter jumps"))
+                speak(F("JumpNotMade","The jump was not made; the landing is under the cursor. Ctrl+%s readies the jump, Enter jumps",gameKey("Z")))
             end
             return
         end
@@ -1367,7 +1371,11 @@ function M.new(host,keys,audio,combat,field,minigames)
             else speak(T("GuideNoRoute", "No route toward the target")) end
             return
         elseif result=="arrived" and w.jump then w.jump()
-        elseif result=="arrived" and w.door then n.useOnArrival=nil; speak(T("AtShutDoor", "At the shut door; M selects it, Enter acts on it"))
+        elseif result=="arrived" and w.door then
+            n.useOnArrival=nil
+            local use=n.keysFor("interactCursor")
+            speak(F("AtShutDoor", "At the shut door; %s selects it, %s acts on it", n.keysFor("objects"),
+                use=="RETURN" and T("KeyEnter", "Enter") or use))
         elseif result=="arrived" and (w.guide or w.marker) and not n.useOnArrival then speak(T("GuideArrived", "Arrived; the target is near")) end
         -- Stood still from the start: the game took the order and did nothing with it. Said, so
         -- a walk never ends in silence (the use waiting for its end goes with it).
@@ -1494,7 +1502,7 @@ function M.new(host,keys,audio,combat,field,minigames)
             item=activeTarget(item)
             if not item then speak(noTargetText(row)); return end
         end
-        if item.travel then speak(T("QuestFastTravelHow", "Open the map with Ctrl+M and travel to this waypoint")); return end
+        if item.travel then speak(F("QuestFastTravelHow", "Open the map with Ctrl+%s and travel to this waypoint", gameKey("M"))); return end
         return walk(item,true)
     end
     -- End: how far is left (the player's wish, 2026-12-13: while walking on, nothing
@@ -1525,7 +1533,7 @@ function M.new(host,keys,audio,combat,field,minigames)
             if not item then speak(noTargetText(row)); return end
         end
         -- A shrine on another level is reached by the map's fast travel, not by walking.
-        if item.travel then speak(T("QuestFastTravelHow", "Open the map with Ctrl+M and travel to this waypoint")); return end
+        if item.travel then speak(F("QuestFastTravelHow", "Open the map with Ctrl+%s and travel to this waypoint", gameKey("M"))); return end
         -- There is nothing to use at an opening or a room exit; acting on it means going there.
         if item.marker then return walk(item) end
         -- Resolve the entity, visibility and position again immediately before acting.
@@ -1585,7 +1593,7 @@ function M.new(host,keys,audio,combat,field,minigames)
             item=activeTarget(item)
             if not item then speak(noTargetText(row)); return end
         end
-        if item.travel then speak(T("QuestFastTravelHow", "Open the map with Ctrl+M and travel to this waypoint")); return end
+        if item.travel then speak(F("QuestFastTravelHow", "Open the map with Ctrl+%s and travel to this waypoint", gameKey("M"))); return end
         n.useOnArrival=nil
         if not fightAsk(item.name,tostring(item.id),item.passageFrom or item.position,not item.marker and item.entity or nil,item.near) then return end
         -- A surface picked in the scanner is gone to: there is nothing on it to use.
@@ -1943,7 +1951,7 @@ function M.new(host,keys,audio,combat,field,minigames)
         {key="sayLit",label="Say which lights are lit",boolean=true},
         {key="marks",label="Own marks",boolean=true},
         -- Keys are said as printed on this keyboard (a11y-lang keyboard layouts); "automatic"
-        -- takes the language's usual one (AZERTY in French, QWERTZ in German).
+        -- goes by the game's language (AZERTY in French, QWERTZ in German, QWERTY otherwise).
         {key="keyboardLayout",label="Keyboard layout",values={"layoutAuto","qwerty","azerty","qwertz"}},
     }
     -- The mod settings: one model for both ways in, Ctrl+Shift+M here and the BG3Access tab the

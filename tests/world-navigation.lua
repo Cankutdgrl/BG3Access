@@ -931,8 +931,8 @@ do
     check(#g.acted==before+1 and not stopped,"with no walk an arrow key only moves the cursor")
 end
 -- No way but through a door the character cannot open (GO Mods' idea): the route is said
--- through it, and I walks up to the door instead of part of the way.
-do
+-- through it, and Enter walks up to the door instead of part of the way.
+for _,keyboard in ipairs({true,false}) do
     local g=fixture()
     local far={id="trigger/gated",name="someone",kind="quests",questMarker=true,marker=true,near=3,act="talk",
         position={0,0,100},visible=true}
@@ -955,9 +955,10 @@ do
     g.key("RETURN")
     local walked=g.acted[#g.acted]; said=g.spoken[#g.spoken] or ""
     check(walked and walked.move and walked.position[3]==19 and said:find("Moving to the shut door on the way",1,true),
-        "I walks up to the door in the way: "..said)
-    g.actor({context="A/player",position={0,0,19},entity="player",name="Player",combat=false}); g.tick(0.1)
-    check((g.spoken[#g.spoken] or ""):find("At the shut door",1,true),"arriving at the door says so and how to open it")
+        "Enter walks up to the door in the way: "..said)
+    g.actor({context="A/player",position={0,0,19},entity="player",name="Player",keyboard=keyboard,combat=false}); g.tick(0.1)
+    local prompt=keyboard and "M selects it, Enter acts on it" or "B + View button selects it, A acts on it"
+    check((g.spoken[#g.spoken] or ""):find(prompt,1,true),"arrival names both current door controls: "..tostring(g.spoken[#g.spoken]))
 end
 -- A walk whose character goes far more than its route without getting there (live 2026-12-14:
 -- a 24 m route to an edge walked round the village for 90 s) is walked again in short legs to
