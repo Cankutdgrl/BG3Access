@@ -94,6 +94,10 @@ table.remove(f.queued, 3); f.state.downed = nil
 f.state.partyTurn = true; f.state.myTurn = false; f.state.acting = { "Shadowheart" }; f.tick()
 check(f.queued[3] == "Your turn: Shadowheart", "after the selected one ends its turn, who is left: " .. tostring(f.queued[3]))
 table.remove(f.queued, 3); f.state.partyTurn = nil
+-- Multiplayer: a turn of other players' characters only is theirs, not "your turn".
+f.state.partyTurn = true; f.state.othersTurn = true; f.state.myTurn = false; f.state.acting = { "Gale" }; f.tick()
+check(f.queued[3] == "Gale's turn", "another player's turn is not said as ours: " .. tostring(f.queued[3]))
+table.remove(f.queued, 3); f.state.partyTurn = nil; f.state.othersTurn = nil
 f.state.acting = { "Imp" }; f.state.myTurn = false; f.state.actingEnemy = true
 f.tick()
 check(f.queued[3] == "Imp's turn, enemy", "another combatant's turn: " .. tostring(f.queued[3]))
@@ -576,6 +580,21 @@ g.tick(0.2); g.tick(0.02)
 check(#g.used == 0 and #approach == 1 and math.abs(approach[1][3] - 8.7) < 0.01
     and g.last() == "Moving 8.7 m toward Imp 3, 6.3 m still to go",
     "the second walks this turn's part toward it and uses nothing: " .. g.last())
+-- Enter and Backspace each take back the other's first press (2026-12-28: a Backspace, Enter's
+-- question, and the next Backspace set off at once).
+do
+    walked, approach = {}, {}
+    far.ground = function(p) return p end
+    g.combat.action("move", far)
+    g.combat.action("interactReview", toImp3); g.tick(0.2); g.tick(0.02)
+    check(#approach == 0 and #walked == 0, "Enter after a Backspace says its own first press: " .. g.last())
+    g.combat.action("move", far)
+    check(#walked == 0 and g.last():find("^Too far, 12 m"), "Backspace after Enter says the way again: " .. g.last())
+    g.combat.action("interactReview", toImp3); g.tick(0.2); g.tick(0.02)
+    check(#approach == 0 and g.last():find("^Too far, 15 m"), "and Enter after that Backspace its own again: " .. g.last())
+    g.combat.action("move", far); g.combat.action("move", far)
+    check(#walked == 1, "two Backspaces in a row walk")
+end
 -- No movement left and the enemy beside: the game's preview says it can attack, so it does,
 -- even though the approach route is a few centimetres long (live 2026-11-30).
 do
@@ -1475,6 +1494,37 @@ do
     p = h.preview()
     check(#p.info == 2 and p.info[1] == "Target cannot be healed" and p.info[2] == "Undead",
         "a target that cannot be healed says so, with the game's cause: " .. table.concat(p.info, " | "))
+    -- The answer for using what is hovered (h.hoverAnswer): taken once the preview task names that
+    -- very thing, whichever field it names it in, and nothing changes any more; the last thing's
+    -- refusal, still shown for longer than the old 0.15 s, is not this one's (2026-12-28).
+    do
+        local kept = { h.hover, h.time, _G.Ext.OnNextTick, me.ClientCharacter, me.SpellCastIsCasting }
+        me.SpellCastIsCasting = nil
+        local clock, ticks, got, times = 10, {}, nil, 0
+        _G.Ext.OnNextTick = function(fn) ticks[#ticks + 1] = fn end
+        h.hover = function() end; h.time = function() return clock end
+        local function look(count)
+            for _ = 1, count do
+                clock = clock + 0.02; h.frame(true); h.frame(false)
+                local q = ticks; ticks = {}; for _, fn in ipairs(q) do fn() end
+            end
+        end
+        local chest, lever = { Uuid = { EntityUuid = "chest" } }, { Uuid = { EntityUuid = "lever" } }
+        local use = { TaskType = "Loot", Target = chest, TaskInfo = { Texts = {} } }
+        me.ClientCharacter = { InputController = { PreviewTask = use } }
+        task.TargetCanBeHealed, task.TargetHealBlockCause = nil, nil
+        task.CanExecute, task.Info = false, { vm({ Text = "Too far" }) }
+        local function ask(what) got, times = nil, 0; h.hoverAnswer(what, function(answer) got, times = answer, times + 1 end) end
+        ask(lever); look(20)
+        check(times == 0, "the last thing's refusal is not this one's")
+        me.ClientCharacter.InputController.PreviewTask = { TaskType = "ItemUse", Item = lever, TaskInfo = { Texts = {} } }
+        task.CanExecute, task.Info = true, {}
+        look(6)
+        check(times == 1 and got and got.canExecute == true, "its own answer is, named under its own field")
+        ask(chest); look(60)
+        check(times == 1 and got == nil, "none within a second is no answer, given once")
+        h.hover, h.time, _G.Ext.OnNextTick, me.ClientCharacter, me.SpellCastIsCasting = kept[1], kept[2], kept[3], kept[4], kept[5]
+    end
     _G.Ext, _G.Nav, _G.WorldUI = saved.Ext, saved.Nav, nil
 end
 
@@ -1517,6 +1567,24 @@ do
     check(state.endTurnRequested == true, "the end-turn request is read from the character")
     check(table.concat(state.actor.conditions, ",") == "Bless,Poisoned",
         "the effects are the portrait's, by name, an unnamed one left out: " .. table.concat(state.actor.conditions, ","))
+    -- Multiplayer: a turn of another player's characters alone is not this player's (OwnerUserID
+    -- against CurrentPlayer.UserId, as the game tints their frame); names stay plain names.
+    local galeTurn = vm({ Name = "Gale", IsCurrentTurn = true, PlayerCharacterProperties = vm({ OwnerUserID = 131072 }) })
+    local tavTurn = vm({ Name = "Tav", EntityUUID = "tav", IsCurrentTurn = true, PlayerCharacterProperties = vm({ OwnerUserID = 65536 }) })
+    local coop = vm({ UserId = 65536, SelectedCharacter = vm({ EntityUUID = "tav", Name = "Tav", PlayerCharacterProperties = vm(pcp) }),
+        UIData = vm({ CurrentPartyCharactersInTurn = { galeTurn } }) })
+    local keep = children[1]
+    children[1] = widget("Minimap", nil, vm({ CurrentPlayer = coop }))
+    local theirs = h.state()
+    check(theirs.othersTurn and not theirs.myTurn and theirs.acting[1] == "Gale",
+        "a turn of another player's character alone is theirs: " .. tostring(theirs.acting[1]))
+    children[1] = widget("Minimap", nil, vm({ CurrentPlayer = vm({ UserId = 65536,
+        SelectedCharacter = vm({ EntityUUID = "tav", Name = "Tav", IsCurrentTurn = true, PlayerCharacterProperties = vm(pcp) }),
+        UIData = vm({ CurrentPartyCharactersInTurn = { tavTurn, galeTurn } }) }) }))
+    local shared = h.state()
+    check(not shared.othersTurn and shared.myTurn and shared.acting[2] == "Gale",
+        "a shared turn is ours, the other player's character said by name: " .. tostring(shared.acting[2]))
+    children[1] = keep
     local armed = h.armed()
     check(armed and armed.name == "Fire Bolt", "the readied action is read without a HotBar")
     local spellSlot = uiData.ActiveSlot
@@ -1581,12 +1649,39 @@ do
     frame(); frame(); frame()
     check(outcome == true and table.concat(fired, " ") == "Action1+ Action1-", "and the caller is told the click went")
     fired = {}
-    -- The menu: the game's ContextMenu event, the same way.
+    -- The menu: the game's ContextMenu event, the same way out of a fight.
     fired = {}
+    local fighting = me.CombatParticipant; me.CombatParticipant = nil
     check(h.contextMenu(me), "the keyboard asks for the menu")
     frame(); frame(); frame()
+    me.CombatParticipant = fighting
     check(table.concat(fired, " ") == "ContextMenu+ ContextMenu-" and #injected == 0,
         "ContextMenu is fired, pressed then released, nothing injected: " .. table.concat(fired, " "))
+    -- In a fight it waits for the game's answer on what is hovered (the barrel of 2026-12-28,
+    -- 527721.835: preview Spell, its target only in the cast's targeting); a second press takes the
+    -- first one's place, and a target the game never answers for is still asked for its menu.
+    do
+        local clock, kept = 1000, { h.answerSettled, h.preview, h.time, me.ClientCharacter, me.CombatParticipant, me.SpellCastIsCasting }
+        local barrel = { Uuid = { EntityUuid = "barrel" } }
+        local target, still = {}, false
+        me.CombatParticipant = { CombatHandle = "fight" }
+        me.ClientCharacter = { InputController = { PreviewTask = { TaskType = "Spell" } } }
+        me.SpellCastIsCasting = { Cast = { ClientSpellCastTargeting = { Target = target } } }
+        h.time = function() clock = clock + 0.001; return clock end
+        h.answerSettled = function() return still end
+        h.preview = function() return { canExecute = true, info = {} } end
+        fired = {}
+        check(h.contextMenu(barrel), "the menu is asked for in a fight"); for _ = 1, 8 do frame() end
+        check(#fired == 0, "not while the game still works out what is hovered: " .. table.concat(fired, " "))
+        target.Target, still = barrel, true
+        check(h.contextMenu(barrel), "pressed again meanwhile"); for _ = 1, 10 do frame() end
+        check(table.concat(fired, " ") == "ContextMenu+ ContextMenu-", "once it stands the event goes, one for both presses: " .. table.concat(fired, " "))
+        fired, still = {}, false
+        h.contextMenu(barrel); frame(); clock = clock + 1.1; for _ = 1, 8 do frame() end
+        check(table.concat(fired, " ") == "ContextMenu+ ContextMenu-", "with no answer in a second it goes as before")
+        h.answerSettled, h.preview, h.time, me.ClientCharacter, me.CombatParticipant, me.SpellCastIsCasting = table.unpack(kept, 1, 6)
+        fired = {}
+    end
     -- A move in a fight: the readied action is cancelled first, then Action1 on the point.
     fired = {}
     local cancelled = 0
@@ -2442,7 +2537,26 @@ do
     playerProps.SelectedCharacter = pick("gale", false, true)
     local galeState = h.state()
     playerProps.SelectedCharacter = pick("tav", true, false)
+    -- Multiplayer: Gale is another player's (OwnerUserID against CurrentPlayer.UserId); this
+    -- player cannot take back the ending of her turn (review of the multiplayer branch, 2026-12-20).
+    local galeOwned = vm({ EntityUUID = "gale", Name = "gale", IsCurrentTurn = false, CanAct = true,
+        PlayerCharacterProperties = vm({ EndTurnRequested = true, OwnerUserID = 131072 }) })
+    local tavOwned = vm({ EntityUUID = "tav", Name = "tav", IsCurrentTurn = true, CanAct = true,
+        PlayerCharacterProperties = vm({ EndTurnRequested = false, OwnerUserID = 65536 }) })
+    local soloTurn = uiData.CurrentPartyCharactersInTurn
+    uiData.CurrentPartyCharactersInTurn = { tavOwned, galeOwned }
+    playerProps.UserId = 65536
+    local coopOrder, coopShared = {}, h.turnShared()
+    for _, who in ipairs(h.order()) do coopOrder[who.name] = who end
+    playerProps.SelectedCharacter = pick("gale", false, true)
+    local coopGale = h.state()
+    playerProps.SelectedCharacter = pick("tav", true, false)
+    local coopState = h.state()
+    uiData.CurrentPartyCharactersInTurn = soloTurn; playerProps.UserId = nil
     _G.Ext, _G.Nav = saved.Ext, saved.Nav
+    check(coopOrder.gale.ended and not coopOrder.gale.undo and not coopShared[2].undo and coopGale.actor.ended and not coopGale.actor.undo,
+        "another player's character's ended turn is not one this player can take back")
+    check(coopState.myTurn and not coopState.othersTurn, "a turn with one of this player's characters is still this player's")
     check(#shared == 4 and shared[2].resources and table.concat(state.acting, ",") == "tav" and not state.actor.ended,
         "the turn's party list is kept whole with what each has left for R, and only those still acting are named in the turn")
     check(galeState.actor.ended and galeState.actor.undo, "a selected one that has ended carries the hourglass and its take-back")

@@ -17,6 +17,10 @@ local NUMBER_KEYS = { NUM_1 = 1, NUM_2 = 2, NUM_3 = 3, NUM_4 = 4, NUM_5 = 5, NUM
 -- A device change tears one twin's widgets down and builds the other's a few frames later.
 -- Within this window the same screen coming back in the other mode is the same screen.
 local TWIN_GRACE = 1500
+-- How long no screen may be up between one and what is opened from it (the main menu and its
+-- difficulty page, an object's menu and Examine): 0.1 to 0.25 s in the logs of December 2026. A
+-- player who closes a screen and opens it again took 0.4 s at the least.
+local EMPTY_GRACE = 300
 -- A screen its back entry closes (Escape on the inventory's Close) is still read for a few frames
 -- while the game takes it down, its controls turned off: the entry under the cursor going
 -- unavailable was said, "unavailable" alone, after every close (heard 2026-12-21, seen in logs
@@ -38,7 +42,7 @@ local READER_KEY = { LEFT = "HOME", RIGHT = "END" }
 local PAD_STEP = { UP = -1, LEFT = -1, DOWN = 1, RIGHT = 1 }
 function M.new(host, K, T, P)
     T = T or _G.Tooltips
-    local n = { active = false, states = {}, stateContexts = {}, passiveSpeech = {}, gapsNoted = {}, serial = 0,
+    local n = { active = false, states = {}, stateContexts = {}, open = {}, widgetOf = {}, passiveSpeech = {}, gapsNoted = {}, serial = 0,
         lastScan = -math.huge }
     local pad = P and P.padChord and P.padMenu
         -- Back alone opens the reader, as Space does on the keyboard: the game binds it to pinning
@@ -305,7 +309,7 @@ function M.new(host, K, T, P)
         end
         if page then
             n.tooltipContext, n.tooltipKey = n.snapshot.context, key
-            if n.reader.push(page) then renewContext(); trace("tooltip open key=" .. key) end
+            if n.reader.push(page) then renewContext(); trace("tooltip open key=" .. key .. (reason and " last=" .. tostring(reason) or "")) end
         else
             -- Which row had none, and whether the card was asked for and never came ("pending"
             -- past its second) or was never there: the host's trace says why it did not open.
@@ -387,6 +391,39 @@ function M.new(host, K, T, P)
         end
     end
 
+    -- Where the cursor stood in a screen is kept while the screen is only covered: n.open lists the
+    -- screens each opened from the one before, so closing a menu, a split or a page of options is a
+    -- return. A screen that was closed is opened anew, on its first entry (the player's wish,
+    -- 2026-12-26: Examine opened on the row left in the last thing examined). Not closed is what
+    -- the game still shows: the action bar left for the world, the steps of one level-up.
+    local function forgetClosed()
+        local covered = {}
+        for _, key in ipairs(n.open) do covered[key] = true end
+        for key in pairs(n.states) do
+            if not covered[key] and not (host.stillOpen and host.stillOpen(n.widgetOf[key])) then
+                n.states[key], n.stateContexts[key], n.widgetOf[key] = nil, nil, nil
+            end
+        end
+    end
+    -- No screen at all is up: past the moment the game takes between two, all of them are closed.
+    local function noteEmpty(reason)
+        local loading = reason:find("startup screen", 1, true) ~= nil
+        local empty = loading or reason == "no supported screen"
+            or (reason == "controller input" and host.screenUp ~= nil and not host.screenUp())
+        if not empty then n.emptySince = nil; return end
+        n.emptySince = n.emptySince or host.time()
+        if loading or host.time() - n.emptySince > EMPTY_GRACE then n.open = {}; forgetClosed() end
+    end
+    local function noteOpen(snapshot)
+        n.emptySince = nil
+        local at
+        for i, key in ipairs(n.open) do if key == snapshot.key then at = i end end
+        for i = #n.open, (at or #n.open) + 1, -1 do n.open[i] = nil end
+        forgetClosed()
+        if not at then n.open[#n.open + 1] = snapshot.key end
+        n.widgetOf[snapshot.key] = snapshot.widgetId
+    end
+
     local function detach(reason)
         reason = reason or "stopped"
         noteIssue(reason)
@@ -401,10 +438,12 @@ function M.new(host, K, T, P)
         -- A search belongs to its screen: one left standing would keep Escape and Backspace.
         n.search = nil
         if n.snapshot then
-            n.lastScreen = { key = n.snapshot.key, follow = n.snapshot.follow == true, focus = n.lastKey, at = host.time() }
             -- A prompt opens where its next press belongs each time it comes up (openFresh).
             if n.snapshot.openFresh then n.states[n.snapshot.key], n.stateContexts[n.snapshot.key] = nil, nil end
+            n.lastScreen = { key = n.snapshot.key, follow = n.snapshot.follow == true, focus = n.lastKey, at = host.time(),
+                state = n.states[n.snapshot.key], context = n.stateContexts[n.snapshot.key] }
         end
+        noteEmpty(reason)
         n.active, n.snapshot, n.graph, n.lastKey, n.lastText = false, nil, nil, nil, nil
         n.waitingFocus = nil
         n.waitingTooltip = nil
@@ -456,6 +495,18 @@ function M.new(host, K, T, P)
             n.states[previous.key], n.stateContexts[previous.key] = nil, nil
         end
         if changed then n.search = nil end
+        -- The other twin of the screen that was just up is the same screen in the other mode:
+        -- no title again, and the entry only if the cursor is somewhere else.
+        local before = changed and (n.snapshot and { key = n.snapshot.key, follow = n.snapshot.follow == true,
+            focus = n.lastKey, at = host.time() } or n.lastScreen)
+        local swap = before and before.key == snapshot.key and before.follow ~= (snapshot.follow == true)
+            and host.time() - before.at <= TWIN_GRACE or false
+        if changed then
+            noteOpen(snapshot)
+            if swap and before.state and not n.states[snapshot.key] then
+                n.states[snapshot.key], n.stateContexts[snapshot.key] = before.state, before.context
+            end
+        end
         local fresh = changed and not n.states[snapshot.key]
         -- The same screen rebuilt in place (one roll with a bonus added): the cursor is kept.
         local rebuilt = changed and n.snapshot ~= nil and snapshot.rebuildScope ~= nil
@@ -470,12 +521,6 @@ function M.new(host, K, T, P)
         local oldKey = n.lastKey
         local oldEntry = n.snapshot and oldKey and entryFor(oldKey)
         local oldEntries = n.snapshot and n.snapshot.entries
-        -- The other twin of the screen that was just up is the same screen in the other mode:
-        -- no title again, and the entry only if the cursor is somewhere else.
-        local before = changed and (n.snapshot and { key = n.snapshot.key, follow = n.snapshot.follow == true,
-            focus = n.lastKey, at = host.time() } or n.lastScreen)
-        local swap = before and before.key == snapshot.key and before.follow ~= (snapshot.follow == true)
-            and host.time() - before.at <= TWIN_GRACE or false
         if changed then
             clearTooltips()
             if not n.skillsOpening or n.skillsOpening.scope ~= snapshot.respecSkillsScope then
@@ -1366,6 +1411,7 @@ function M.new(host, K, T, P)
         detach()
         n.states = {}
         n.stateContexts = {}
+        n.open, n.widgetOf, n.emptySince = {}, {}, nil
     end
     -- The focused entry when it hands the keys to the world (entry.worldKeys), else nil.
     function n.worldKeysEntry()

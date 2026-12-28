@@ -628,6 +628,52 @@ party.key("PAGEDOWN",1)
 check(party.spoken[#party.spoken]:find("Upper",1,true)~=nil and party.spoken[#party.spoken]:find("Upper, enemies",1,true)==nil,
     "the enemies subcategory does not repeat enemies: "..tostring(party.spoken[#party.spoken]))
 -- The change-only radar is the fourth wall-tone mode (a11y-world-radar, tests/world-radar.lua).
+-- A running minigame's sounds play by themselves, from the cursor like everything else, the
+-- sonar's crowd is quiet, and all of it ends with the game.
+do
+    local c=fixture(); local running=nil
+    c.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=false,id="me"})
+    c.nav.minigames={tick=function() end,stop=function() end,sounds=function()
+        return running and {{id="runner",sound="units-neutral",at=running.runner,every=0.4},{id="goal",sound="buff-zone",at=running.goal,every=1.6}}
+    end}
+    c.nav.config.sonar="continuous"; c.nav.facing=0
+    local function play(seconds)
+        local from,out=#c.cues,{}
+        for _=1,math.floor(seconds/0.04+0.5) do c.tick(0.04) end
+        for i=from+1,#c.cues do local q=c.cues[i]; out[q.name]=out[q.name] or {}; table.insert(out[q.name],q) end
+        return out
+    end
+    check(play(4)["buff-zone"]==nil,"without a chase nothing stands for the posts")
+    running={runner={-4,0,0},goal={-30,0,16}}
+    play(0.6); c.nav.cursor={-30,0,0}
+    local got=play(4)
+    local runner,goal=got["units-neutral"] or {},got["buff-zone"] or {}
+    check(#runner>=8 and #goal>=2 and #runner>#goal*2,"the runner ticks faster than the posts: "..#runner..", "..#goal)
+    check(runner[1].pan>0.9,"the runner is heard from the cursor, not the character: "..tostring(runner[1].pan))
+    check(math.abs(goal[1].pan)<0.1 and goal[1].pitch==1,"the posts straight ahead are in the middle")
+    check(goal[1].gain>0.2,"the posts are heard across the course: "..goal[1].gain)
+    check(got["units-enemy"]==nil,"the sonar is quiet during the chase")
+    running={goal={-30,0,-16}}
+    play(0.6); got=play(4)
+    check(got["units-neutral"]==nil and got["buff-zone"][1].pitch<1,"no runner found: the posts alone, lower behind")
+    running=nil; play(0.6); c.nav.cursor={0,0,0}; got=play(4)
+    check(got["buff-zone"]==nil and got["units-enemy"]~=nil,"after the chase the posts are silent and the sonar is back")
+end
+-- The minigame key, on the keyboard and the pad, and the names it gives.
+do
+    local c=fixture(); local asked
+    c.nav.minigames={tick=function() end,stop=function() end,sounds=function() end,
+        explain=function(actor,key) asked=key("reviewToCursor").."; "..key("stepForward","stepLeft").."; "..key("minigameHelp") end}
+    c.key("F2",2)
+    check(asked=="HOME; Shift+W, Shift+A; Ctrl+F2","Ctrl+F2 explains, with the keys as bound: "..tostring(asked))
+    c.key("F1",2)
+    check(not c.spoken[#c.spoken]:find("Explain the minigame",1,true),"the key list leaves it out without a game")
+    c.nav.minigames.current={}; c.key("F1",2)
+    check(c.spoken[#c.spoken]:find("Explain the minigame, Ctrl+F2",1,true)~=nil,"and names it with one: "..c.spoken[#c.spoken])
+    c.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=false,keyboard=false})
+    asked=nil; c.button("DPAD_UP","BACK")
+    check(asked and asked:find("B + Left stick press",1,true)~=nil and asked:find("View button + ",1,true)~=nil,"the pad's buttons on the pad: "..tostring(asked))
+end
 local modes=fixture(); local heard={}
 for _=1,4 do modes.key("F1",3); heard[#heard+1]=modes.nav.config.walls end
 check(table.concat(heard,",")=="off,moving,changes,continuous","Ctrl+Shift+F1 turns continuous off in one press and passes changes on the way back")
@@ -1067,6 +1113,29 @@ for _,use in ipairs({true,false}) do
             "with the setting off the walk stops at the passage and says how to go through: "..said)
     end
 end
+-- The game's own no to a passage (host.actChecked's heard: locked, or the character too big for it,
+-- the narrow crevice of 2026-12-08) ends the wait for the far side at once, not after 15 s.
+for _,case in ipairs({{"locked","it is locked"},{"refused","The passage did not take the party"},{"done",nil}}) do
+    local g=fixture()
+    local hatch={id="hatch",entity="hatch entity",name="Wooden hatch",kind="exits",position={0,0,1},visible=true}
+    g.items[#g.items+1]={id="questrow/shut",questRow=true,questId="DOWN",name="Down Quest",objective="Go down",rank=1,kind="quests",
+        marker=true,visible=true,position={500,0,520},targets={{id="trigger/shut",name="someone",kind="quests",questMarker=true,marker=true,
+            near=3,act="talk",position={500,0,520},visible=true}}}
+    local resolve=g.host.resolve
+    g.host.resolve=function(id) if id=="hatch" then return hatch end return resolve(id) end
+    g.host.passageOnWay=function() return {id="hatch",name="wooden hatch",position={0,0,1}} end
+    g.host.path=function() return {reached=false} end
+    local heard
+    g.host.actChecked=function(_,_,_,done,said) heard=said; done(true) end
+    g.tick(1); g.key("PAGEDOWN",2); g.key("BACKSPACE")
+    local before=#g.spoken
+    check(heard and (g.spoken[before] or ""):find("Going through wooden hatch",1,true),"the passage is used: "..tostring(g.spoken[before]))
+    heard(case[1]); g.tick(0.1)
+    if case[2] then
+        check(#g.spoken==before+1 and g.spoken[#g.spoken]:find(case[2],1,true) and g.nav.passageWatch==nil,
+            "a passage "..case[1].." says so at once: "..tostring(g.spoken[#g.spoken]))
+    else check(#g.spoken==before and g.nav.passageWatch~=nil,"a passage taken is waited for on the far side") end
+end
 -- Enter on a way off this island (host.portalExits) walks to the ground the portal is used from
 -- and goes through there, and walks on to nothing beyond it (live 2026-12-20: a cave exit 1.5 m
 -- below the floor at a rock edge; the walk to its object stopped 5.8 m short and nothing was
@@ -1108,7 +1177,7 @@ for _,case in ipairs({{"RETURN",true},{"RETURN",false},{"BACKSPACE",true},{"BACK
         check(#g.acted==orders,"Backspace only walks to the exit: "..(g.spoken[#g.spoken] or ""))
     end
 end
--- Enter on an exit the world does not give (no entity, asked again once): refused once, not
+-- Enter on an exit the world does not give (no entity, looked for five seconds): refused once, not
 -- "Enter goes through", which only sent the player round again.
 do
     local g=fixture()
@@ -1123,10 +1192,17 @@ do
     g.key("PAGEUP",2)
     while g.nav.status().selected~=exit.id and #g.spoken<40 do g.key("PAGEDOWN") end
     local orders=#g.acted
-    g.key("RETURN"); g.tick(2)
+    g.key("RETURN"); local before=#g.spoken
+    for _=1,8 do g.tick(0.5) end
+    check(#g.acted==orders and #g.spoken==before,"four seconds on it is still looked for: "..(g.spoken[#g.spoken] or ""))
+    for _=1,4 do g.tick(0.5) end
     local said=g.spoken[#g.spoken] or ""
     check(#g.acted==orders and said=="Interaction unavailable",
         "an exit not found in the world is refused, not sent round again: "..said)
+    -- There after three seconds, as the doors after a reload were (2026-12-13): it is gone through.
+    g.key("RETURN"); for _=1,6 do g.tick(0.5) end
+    exit.entity="cave entity"; g.tick(0.5); g.tick(0.5)
+    check(#g.acted==orders+1 and g.acted[#g.acted].target=="cave entity","one that comes late is still used: "..(g.spoken[#g.spoken] or ""))
 end
 -- Unexplored places behind a door are one row under the door's id (host.unexploredPlaces); once
 -- through, each place has its own row under its own id, and the walk goes on to the place it set
@@ -1642,13 +1718,52 @@ do
     end
     g.host.act=function() return false end
     local legs={}
-    g.host.walkMove=function(_,p) legs[#legs+1]=p; return true end
+    -- The answer as the host's accept gets it: moveResult with ok, why and the request's number
+    -- (log line "combat-move-result"). The leg's end is what host.legEnded keeps.
+    local answers={}
+    g.host.walkMove=function(_,p,done) legs[#legs+1]=p; answers[#answers+1]=done; return true end
+    local ended
+    g.host.legEnded=function(number) return ended and ended.number==number and ended or nil end
     local stops=0
-    g.host.walkStop=function() stops=stops+1; return true end
-    g.tick(1); g.key("PAGEDOWN",2); g.key("BACKSPACE")
+    g.host.walkStop=function(_,done) stops=stops+1; answers[#answers+1]=done; return true end
+    local function last() return g.spoken[#g.spoken] or "" end
+    local function at(z) g.actor({context="A/player",position={0,0,z},entity="player",name="Player",combat=false}) end
+    g.tick(1); g.key("PAGEDOWN",2)
+    local quiet=#g.spoken; g.key("BACKSPACE")
     check(#legs==1 and legs[1][3]==40,"the server leg is the farthest route point within 40 m: "..tostring(legs[1] and legs[1][3]))
-    g.key("BACKSPACE",1)
-    check(stops==1 and (g.spoken[#g.spoken] or ""):find("Stopped",1,true),"Shift+Delete stops a server leg on the server")
+    check(#g.spoken==quiet and g.nav.walkWatch==nil,"nothing is said before the server has taken the walk: "..last())
+    answers[1](true,1); check(#g.spoken==quiet,"nor in the network event, where the game takes no order")
+    g.tick(0.1); check(last():find("Moving",1,true) and g.nav.walkWatch and g.nav.walkWatch.server==1,"then it moves: "..last())
+    -- Near the leg's end is not its end: a leg ordered then would wait behind it (2026-12-26).
+    at(39); g.tick(0.1); check(#legs==1,"no next leg while the server still walks this one")
+    ended={number=7,how="over",position={0,0,40}}; g.tick(0.1); check(#legs==1,"the end of an older leg is not this one's")
+    ended={number=1,how="over",position={0,0,40}}; g.tick(0.1)
+    check(#legs==2,"the game's word ends the leg, and the next is asked for")
+    answers[2](true,2); g.tick(0.1)
+    check(g.nav.walkWatch.legs==2 and g.nav.walkWatch.server==2,"the next leg is watched by its own number")
+    -- The event is no arrival: 2026-12-11, 17 m short of the leg's end in a web.
+    ended={number=2,how="over",position={0,0,56}}; at(56); g.tick(0.1)
+    check(g.nav.walkWatch==nil and last():find("The walk stopped",1,true),"a leg over short of its end says so at once: "..last())
+    at(0); g.tick(0.1); g.key("BACKSPACE"); answers[3](true,3); g.tick(0.1)
+    g.key("BACKSPACE",1); check(stops==1 and not last():find("Stopped",1,true),"a stop waits for the server's word: "..last())
+    answers[4](true,4); g.tick(0.1); check(last():find("Stopped",1,true),"Shift+Delete stops a server leg on the server")
+    -- Refused: the shorter legs are tried, and only then is it said, once (2026-12-27: "Moving",
+    -- then "Movement unavailable", four times).
+    at(0); g.tick(0.1); g.key("BACKSPACE")
+    local before=#g.spoken; local tried={}
+    g.host.act=function(_,p) tried[#tried+1]=p[3]; return p[3]==30 end
+    answers[5](false,5); g.tick(0.1)
+    check(#g.spoken==before+1 and last():find("Moving",1,true) and g.nav.walkWatch.position[3]==30 and g.nav.walkWatch.server==nil,
+        "a refused server leg goes on to the shorter ones: "..last())
+    g.host.act=function() return false,"Movement unavailable" end
+    g.key("BACKSPACE",1); answers[6](true,6); g.tick(0.1); g.key("BACKSPACE"); before=#g.spoken
+    answers[7](false,7); g.tick(0.1)
+    check(#g.spoken==before+1 and last()=="Movement unavailable" and g.nav.walkWatch==nil,"refused altogether, it is said once: "..last())
+    -- An answer of a request the player has replaced, and one that never comes.
+    g.key("BACKSPACE"); g.key("BACKSPACE"); before=#g.spoken
+    answers[8](true,8); g.tick(0.1); check(#g.spoken==before and g.nav.walkWatch==nil,"an older request's answer starts nothing")
+    g.tick(1.1); check(#g.spoken==before+1 and last()=="Movement unavailable" and g.nav.walkWatch==nil,"no answer is no walk: "..last())
+    answers[9](true,9); g.tick(0.1); check(#g.spoken==before+1,"and one that comes after that changes nothing")
 end
 -- The live test's journal: a walk, and how it ended (2026-11-30).
 do
@@ -1669,12 +1784,29 @@ do
     for _=1,10 do trip.tick(0.5) end
     ended=nil; for _,e in ipairs(journal) do if e.kind=="arrive" then ended=e.detail end end
     check(ended and ended.result=="stopped" and ended.left>=1,"standing still short of it ends the walk as stopped")
+    check(trip.spoken[#trip.spoken]=="The walk stopped, 4.0 metres to go","and says how far is left: "..tostring(trip.spoken[#trip.spoken]))
     -- A walk the game took but never began is said (the movement trial, 2026-12-19).
     trip.key("BACKSPACE")
     for _=1,10 do trip.tick(0.5) end
     ended=nil; for _,e in ipairs(journal) do if e.kind=="arrive" then ended=e.detail end end
     check(ended and ended.result=="notStarted" and trip.spoken[#trip.spoken]=="The walk did not start",
         "a walk that never moved says so: "..tostring(trip.spoken[#trip.spoken]))
+    -- The game's own word on the walk (2026-12-28): over, it is said after a second; still walking,
+    -- a character held up (a door, an autosave) is waited for; and a walk that gets on is never
+    -- ended by the clock.
+    local over=false
+    trip.host.walkEnded=function() return over end
+    local function arrives() local k=0; for _,e in ipairs(journal) do if e.kind=="arrive" then k=k+1 end end return k end
+    trip.host.path=function() return {reached=true,cost=400,destination={0,0,400}} end
+    trip.key("BACKSPACE"); trip.tick(0.1)
+    local count=arrives()
+    for k=1,200 do trip.actor({context="A/player",position={0,0,5+k},entity="player",name="Player",combat=false}); trip.tick(1) end
+    check(arrives()==count,"a walk of 200 s that gets on goes on being watched")
+    for _=1,12 do trip.tick(0.5) end
+    check(arrives()==count,"six seconds held up, with the game still walking, end nothing")
+    over=true; trip.tick(0.1)
+    check(arrives()==count+1 and trip.spoken[#trip.spoken]:find("The walk stopped, 195",1,true),
+        "over for the game, it is over here: "..tostring(trip.spoken[#trip.spoken]))
 end
 -- A route that ends in a hazard says that, not what it crosses (WH40KRTAccess's path preview).
 do
@@ -1740,7 +1872,7 @@ do
                 layers[modifier]=(layers[modifier] or 0)+1
             end
         end
-        check(layers[Keys.padButtons.BACK]==10,layout..": ten information chords (markers and how far among them; the quest guide's is free)")
+        check(layers[Keys.padButtons.BACK]==11,layout..": eleven information chords (markers, how far and the minigame among them; the quest guide's is free)")
         if layout=="chords" then
             check(next(bare)==nil and layers[Keys.padButtons.B]==23,"chords only: fifteen navigation chords (walk on B + A, the threat on the left trigger, the list on both), eight flicks and no bare button but A")
         else
