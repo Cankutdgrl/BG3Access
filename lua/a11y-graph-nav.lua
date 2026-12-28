@@ -224,6 +224,16 @@ function M.new(host, K, T, P)
         end
     end
 
+    -- Of an item's marks (entry.marks) that changed, those it gained: "new, stolen" with the new
+    -- gone once it was visited says nothing, as what is left was heard.
+    local function gainedMarks(old, marks)
+        local gained = {}
+        for mark in (marks .. ", "):gmatch("(.-), ") do
+            if not (", " .. (old or "") .. ", "):find(", " .. mark .. ", ", 1, true) then gained[#gained + 1] = mark end
+        end
+        return #gained > 0 and table.concat(gained, ", ") or nil
+    end
+
     -- fromStop: the stop the player last heard, when its entry is gone (an item taken).
     local function announce(from, title, fromStop, queued)
         local key = n.state.curKey and n.state.curKey.key
@@ -751,7 +761,10 @@ function M.new(host, K, T, P)
             if (oldEntry.enabled ~= false) ~= (current.enabled ~= false) then
                 parts[#parts + 1] = (current.enabled == false and host.translate("Unavailableba691ba0", "unavailable") or host.translate("h76bfc212gcdd9g4c2ag899eg6bbeaf84f1e5", "available"))
             end
-            if oldEntry.reason ~= current.reason and current.reason then parts[#parts + 1] = current.reason end
+            if oldEntry.reason ~= current.reason and current.reason then
+                parts[#parts + 1] = current.marks and gainedMarks(oldEntry.reason, current.reason)
+                    or not current.marks and current.reason or nil
+            end
             if #parts > 0 then host.speak(table.concat(parts, ", "), true) end
             traceValue(current)
             n.lastKey, n.lastText = key, currentText

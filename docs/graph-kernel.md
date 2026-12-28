@@ -1444,7 +1444,9 @@ header and the `PopOutInventoryHolder` items (Enter presses the item's button, w
 it, or takes it off when it is worn), the worn one marked as its cell is (`Equipped`, `EquippedBy`:
 "Equipped", or "Equipped by" somebody else); Escape presses its Close (`HideAvailableEquipmentCommand`), which is no entry. Space reads an item's native tooltip, found on
 demand (`findTooltip`), else its description, value and weight. Arrows only scroll a row into
-view. Party members switch with the game's own `[`, `]` and F1-F4, which the graph leaves alone.
+view, and landing on something new runs the command the game runs as the pointer enters it
+(`ClearItemNewFlag`, a slot's `UpdateEquipmentSlotNewFlagCommand`), so "new" is said once; on
+the pad the game does that itself. Party members switch with the game's own `[`, `]` and F1-F4, which the graph leaves alone.
 
 **Backspace is the graph's right click.** An entry with `secondary = true` owns Backspace and
 the navigator performs the `secondary` action. On an item or a worn slot it calls the new

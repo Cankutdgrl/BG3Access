@@ -371,6 +371,19 @@ function M.new(host)
         return function() return find(owner, function(object) return read(object, "ToolTip") ~= nil end, 600) end
     end
 
+    -- What the game runs as the pointer enters something new, which takes the mark away; the
+    -- layer's cursor is no pointer, and "new" was said on every landing (2026-12-24).
+    local function visited(model, command, thing)
+        return read(thing, "IsNew") == true and { owner = model, command = command, parameter = thing } or nil
+    end
+    local function run(owner, name, parameter)
+        local command = read(owner, name)
+        if not command then return false end
+        local ok, can = pcall(function() return command:CanExecute(parameter) end)
+        if ok and can == false then return false end
+        return (pcall(function() command:Execute(parameter) end))
+    end
+
     -- The rows of an open context menu: a title per IsTitle entry, then its entries.
     local function menuRows(menu)
         local items, rows = {}, {}
@@ -553,7 +566,7 @@ function M.new(host)
     local function cellRow(cell, item, multi, character)
         local selected = multi and read(cell, "IsSelected") == true or nil
         if item then
-            return { label = itemLabel(item), reason = itemStates(item, character), selected = selected },
+            return { label = itemLabel(item), reason = itemStates(item, character), marks = true, selected = selected },
                 { container = cell, model = item, description = detailsOnDemand(item), findTooltip = tooltipFinder(cell) }
         end
         return { label = text(EMPTY) or "Empty", role = "Text", selected = selected }, { container = cell }
@@ -1097,7 +1110,7 @@ function M.new(host)
                 camp = _G.CampGraph.new(host, {
                     enum = enum, list = list, menuFor = menuFor,
                     name = itemName, label = itemLabel, states = function(item) return itemStates(item) end,
-                    details = detailsOnDemand, tooltipFinder = tooltipFinder,
+                    details = detailsOnDemand, tooltipFinder = tooltipFinder, visited = visited,
                     sectionLabels = function() return text(INVENTORY) or "Inventory", text(EMPTY) or "Empty" end,
                 })
             end
@@ -1249,10 +1262,10 @@ function M.new(host)
                         if menu then return menu, menuBindings end
                         available.entries[#available.entries + 1] = { key = key, label = itemLabel(item),
                             stop = "available", role = "Button", speechRole = false, enabled = button ~= nil,
-                            reason = itemStates(item, character), activate = true, secondary = true }
+                            reason = itemStates(item, character), marks = true, activate = true, secondary = true }
                         availableBindings[key] = { inventory = true, control = button, container = row.container,
                             list = popup.list, model = row.slot, description = itemDetails(item),
-                            findTooltip = tooltipFinder(row.container) }
+                            findTooltip = tooltipFinder(row.container), visited = visited(model, "ClearItemNewFlag", item) }
                         available.initialKey = available.initialKey or key
                     end
                 end
@@ -1303,10 +1316,11 @@ function M.new(host)
                 if item then menu, menuBindings = menuFor(widget, key, row.button, itemName(item)) end
                 if menu then return menu, menuBindings end
                 add({ key = key, label = label, stop = "equipment", reason = item and itemStates(item) or nil,
-                    enabled = read(row.button, "IsEnabled") ~= false and read(row.slot, "IsEnabled") ~= false,
+                    marks = true, enabled = read(row.button, "IsEnabled") ~= false and read(row.slot, "IsEnabled") ~= false,
                     activate = true, secondary = item ~= nil },
                     { control = row.button, slot = true, description = item and itemDetails(item) or nil,
-                      findTooltip = item and tooltipFinder(row.button) or nil })
+                      findTooltip = item and tooltipFinder(row.button) or nil,
+                      visited = visited(model, "UpdateEquipmentSlotNewFlagCommand", row.slot) })
             end
 
             local items = 0
@@ -1318,10 +1332,10 @@ function M.new(host)
                     local menu, menuBindings = menuFor(widget, key, row.container, itemName(item))
                     if menu then return menu, menuBindings end
                     key = add({ key = key, label = itemLabel(item), stop = "items", reason = itemStates(item),
-                        activate = true, secondary = true },
+                        marks = true, activate = true, secondary = true },
                         { item = item, owner = model, container = row.container, list = inventory.list,
                           model = row.slot, description = itemDetails(item),
-                          findTooltip = tooltipFinder(row.container) })
+                          findTooltip = tooltipFinder(row.container), visited = visited(model, "ClearItemNewFlag", item) })
                     snapshot.initialKey = snapshot.initialKey or key
                 end
             end
@@ -1600,6 +1614,9 @@ function M.new(host)
         end
         if action == "focus" then
             if binding.list and binding.model then api.ScrollItemIntoView(binding.list, binding.model) end
+            -- The row says "new" from the read before this, and once.
+            local seen = binding.visited
+            if seen then run(seen.owner, seen.command, seen.parameter) end
             return true
         end
         if action == "secondary" then
@@ -1649,11 +1666,7 @@ function M.new(host)
             return api.SetControlValue(binding.select, "IsSelected", true)
         end
         if binding.item then
-            local command = read(binding.owner, "UseGameObject")
-            if not command then return false end
-            local ok, can = pcall(function() return command:CanExecute(binding.item) end)
-            if ok and can == false then return false end
-            return (pcall(function() command:Execute(binding.item) end))
+            return run(binding.owner, "UseGameObject", binding.item)
         end
         local control = binding.control
         if not control or read(control, "IsEnabled") == false then return false end

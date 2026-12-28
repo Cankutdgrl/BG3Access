@@ -111,4 +111,42 @@ popup.props.Visibility = "Collapsed"
 check(row("slot/MusicalInstrument").reason == nil, "the slot itself is not marked, it is the equipment")
 check(row("item/dagger").reason == nil, "nor is an item in the bag")
 
+-- Landing on something new takes the mark away, as the pointer does (ClearItemNewFlag(item);
+-- UpdateEquipmentSlotNewFlagCommand(slot) on the paperdoll), after the row was said.
+local ran = {}
+local function command(name, act)
+    model.props[name] = node("ls.DelegateCommand")
+    model.props[name].CanExecute = function() return true end
+    model.props[name].Execute = function(_, parameter)
+        ran[#ran + 1] = { name = name, parameter = game.behind(parameter) }
+        act(game.behind(parameter).props)
+    end
+end
+command("ClearItemNewFlag", function(props) props.IsNew = false end)
+command("UpdateEquipmentSlotNewFlagCommand", function(props) props.IsNew = false end)
+dagger.props.IsNew, dagger.props.IsStolen = true, true
+local slotModel = instrument.props.DataContext
+violin.props.IsNew, slotModel.props.IsNew = true, true
+local nav = Nav.new(Host, K)
+nav.start(); tick(nav)
+check(last():find("Dagger", 1, true) and last():find("new, stolen", 1, true), "the first landing says new: " .. last())
+check(#ran == 1 and ran[1].name == "ClearItemNewFlag" and ran[1].parameter == dagger, "and the game is told of the visit, once")
+local said = #spoken
+tick(nav); tick(nav)
+check(#spoken == said and row("item/dagger").reason == "stolen", "the mark going is not said, nor the one that stays: " .. last())
+key(nav, "DOWN")
+check(#ran == 1, "a thing that is not new tells the game nothing")
+key(nav, "UP")
+check(last():find("Dagger, stolen", 1, true) and #ran == 1, "the next landing no longer says new: " .. last())
+check(perform(snap().context, "slot/MusicalInstrument", "focus") and #ran == 2 and ran[2].parameter == slotModel
+    and ran[2].name == "UpdateEquipmentSlotNewFlagCommand", "a slot has its own command")
+dagger.props.IsStolen, violin.props.IsNew = false, false
+tick(nav)
+said = #spoken
+dagger.props.IsStolen = true
+key(nav, "HOME")
+check(#spoken > said and last():find("stolen", 1, true), "a mark an item gains under the cursor is said")
+dagger.props.IsStolen = false
+nav.stop()
+
 print("graph-items: " .. checks .. " checks passed")
