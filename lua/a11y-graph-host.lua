@@ -573,9 +573,19 @@ local function worldMenuOpen(widget)
     return opened
 end
 local scanned = {}
+-- What the last scan found, for the cursor memory (GraphNav): the widgets the game shows, by
+-- identity, and whether one of them is a screen the graph reads.
+local openWidgets, screenShown = {}, false
+local imguiAdapter
+function H.stillOpen(id)
+    return id ~= nil and (openWidgets[id] == true or imguiAdapter ~= nil and imguiAdapter.isOpen(id))
+end
+function H.screenUp() return screenShown end
 local function current()
     local all = widgets()
     scanned = all
+    openWidgets, screenShown = {}, false
+    for _, widget in ipairs(all) do openWidgets[tostring(widget.object)] = true end
     local candidate, priority = nil, 0
     local function rank(widget)
         -- An open world menu is in front of everything; the game drives it, the graph follows.
@@ -626,6 +636,7 @@ local function current()
         if weight > 0 and weight >= priority then candidate, priority = widget, weight end
     end
     if not candidate then return nil, "no supported screen" end
+    screenShown = true
     -- The action radial is modal in the game's own state machine (Controller.xaml): the HUD
     -- around it stays visible and interactive, but none of it takes the pad while it is open.
     if combatWidget(candidate) and followedBy(candidate) == "CombatGraph" then return candidate end
@@ -841,7 +852,6 @@ local function tutorialAdapterFor()
 end
 tutorialPresent = function(widget) return tutorialAdapterFor().present(widget) end
 -- Mod windows drawn with the extender's IMGUI (Trials of Tav, the Mod Configuration Menu).
-local imguiAdapter
 local function imguiAdapterFor()
     if not _G.ImguiGraph or not Ext.IMGUI or not (Ext.Types and Ext.Types.GetObjectType) then return nil end
     if not imguiAdapter then
@@ -1785,6 +1795,7 @@ function H.snapshot()
                 span(focused, placed), finished - started, walked))
         end
         if not snapshot then return nil, details end
+        snapshot.widgetId = tostring(widget.object)
         snapshot.follow = true
         remember(widget, snapshot, now, pressed)
         if marked(widget, snapshot) then tallied(widget, why, finished - started, now) end
@@ -1816,6 +1827,7 @@ function H.snapshot()
             tostring(widget.name), listed - started, finished - listed, finished - started, walked))
     end
     if not snapshot then return nil, details end
+    snapshot.widgetId = tostring(widget.object)
     snapshot.awaitingKeys = awaitingKeys
     remember(widget, snapshot, now, pressed)
     if marked(widget, snapshot) then tallied(widget, why, finished - started, now) end
