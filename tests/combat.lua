@@ -576,6 +576,21 @@ g.tick(0.2); g.tick(0.02)
 check(#g.used == 0 and #approach == 1 and math.abs(approach[1][3] - 8.7) < 0.01
     and g.last() == "Moving 8.7 m toward Imp 3, 6.3 m still to go",
     "the second walks this turn's part toward it and uses nothing: " .. g.last())
+-- Enter and Backspace each take back the other's first press (2026-12-28: a Backspace, Enter's
+-- question, and the next Backspace set off at once).
+do
+    walked, approach = {}, {}
+    far.ground = function(p) return p end
+    g.combat.action("move", far)
+    g.combat.action("interactReview", toImp3); g.tick(0.2); g.tick(0.02)
+    check(#approach == 0 and #walked == 0, "Enter after a Backspace says its own first press: " .. g.last())
+    g.combat.action("move", far)
+    check(#walked == 0 and g.last():find("^Too far, 12 m"), "Backspace after Enter says the way again: " .. g.last())
+    g.combat.action("interactReview", toImp3); g.tick(0.2); g.tick(0.02)
+    check(#approach == 0 and g.last():find("^Too far, 15 m"), "and Enter after that Backspace its own again: " .. g.last())
+    g.combat.action("move", far); g.combat.action("move", far)
+    check(#walked == 1, "two Backspaces in a row walk")
+end
 -- No movement left and the enemy beside: the game's preview says it can attack, so it does,
 -- even though the approach route is a few centimetres long (live 2026-11-30).
 do

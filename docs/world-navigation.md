@@ -60,7 +60,8 @@ announce and add the game's preview; Enter after such a step uses the action on 
 Enter after a move of the cursor uses it at the cursor, and Backspace cancels it. In
 combat with nothing readied, Enter on an enemy picked in the scanner attacks it with
 the main hand. In a fight every Enter and Backspace asks first and the same press again
-acts ("Movement keys ask for confirmation in battle", `confirmBattle`, on by default;
+acts, unless the other of the two came in between, which asks anew
+("Movement keys ask for confirmation in battle", `confirmBattle`, on by default;
 `docs/combat.md`). With it off, Backspace on a spot the cursor came to rest on walks at
 once, since its path and cost were said on settling (as the pad's selector shows them
 before the game's A), while the character, turn and movement are still the same; on a
