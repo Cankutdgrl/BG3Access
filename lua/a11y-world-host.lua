@@ -874,7 +874,79 @@ function M.new()
         local graph=_G.GraphHost
         if graph and graph.padNavPress then return graph.padNavPress() end
     end
+    -- SummonPortrait uses the same SelectCharacter command as a party portrait.
+    -- Only the local player's summons can join the cycle, in linked then unlinked order.
+    local function summonTarget(widget,id)
+        local model=widget.DataContext
+        local player=model.CurrentPlayer
+        local selected=player.SelectedCharacter
+        if selected.EntityUUID~=id then return end
+        local owner=selected
+        if selected.CharacterType=="Summon" then owner=selected.Owner end
+        if owner.OwnerPlayerId~=player.PlayerId or selected.PlayerCharacterProperties.IsCasting then return end
+        local command=model.SelectCharacter
+        local properties=owner.PlayerCharacterProperties
+        local nextOne=owner.EntityUUID==id
+        for _,list in ipairs({properties.Followers,properties.FollowersUnlinked}) do
+            for i=1,#list do
+                local follower=list[i]
+                if follower.EntityUUID==id then
+                    nextOne=true
+                elseif nextOne and follower.CharacterType=="Summon" and command:CanExecute(follower) then
+                    return owner.EntityUUID,follower,command
+                end
+            end
+        end
+        if nextOne and owner.EntityUUID~=id and command:CanExecute(owner) then
+            return owner.EntityUUID,owner,command
+        end
+    end
+    -- The game binds UISelectChar1..4 to OrderIndex on the portrait, which can
+    -- change when the player drags a portrait. Never walk inside the portraits.
+    local function portraitSlot(widget,ownerId)
+        local ui=_G.GraphHost.ui()
+        local slot
+        ui.walk(widget,function(o)
+            if slot then return true end
+            if ui.class(o):find("LSPortraitListItem",1,true) then
+                local character=ui.read(o,"DataContext")
+                if ui.read(character,"EntityUUID")==ownerId then
+                    local index=ui.read(o,"OrderIndex")
+                    if type(index)=="number" and index>=0 and index<4 then slot=index+1 end
+                end
+                return true
+            end
+        end,400,48)
+        return slot
+    end
+    local function summonSlot(id,pressed)
+        local widget=h.portraits
+        if not widget then return end
+        local ownerId,target,command=summonTarget(widget,id)
+        if not ownerId then return end
+        local slot=portraitSlot(widget,ownerId)
+        if not pressed then return slot end
+        if slot==pressed then
+            command:Execute(target)
+            return target.EntityUUID
+        end
+    end
+    -- Cache only the key, never the UI objects. On a press read the live list
+    -- and order again, since a summon can disappear between input and the tick.
+    local lastSlot
+    function h.summonSlot(actor)
+        local now=h.time()
+        if not lastSlot or lastSlot.id~=actor.id or now>=lastSlot.untilTime then
+            lastSlot={id=actor.id,untilTime=now+0.25,slot=soft(function() return summonSlot(actor.id) end)}
+        end
+        return lastSlot.slot
+    end
+    function h.cycleSummon(actor,slot)
+        lastSlot=nil
+        return soft(function() return summonSlot(actor.id,slot) end)
+    end
     function h.context()
+        h.portraits=nil
         -- An A counts only if it came while the world was read: one pressed on a screen or in
         -- dialogue is taken here, before any of them returns.
         local confirmSerial=_G.Pad and _G.Pad.confirmSerial
@@ -929,6 +1001,7 @@ function M.new()
         if _G.Pad.contextPopup(widgets) then return blocked("context menu open") end
         for _,widget in ipairs(widgets) do
             if widget.visible~=false and (widget.name=="Dialogue" or widget.name=="Dialogue_c") then return blocked("dialogue screen") end
+            if widget.visible~=false and widget.name=="PlayerPortraits" then h.portraits=widget.node end
         end
         local mapWidget,mapLookat
         if mapMode then

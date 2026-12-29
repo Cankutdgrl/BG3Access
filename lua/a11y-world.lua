@@ -2836,8 +2836,12 @@ function M.new(host,keys,audio,combat,field,minigames)
         if not same(from,n.cursor) then n.followWalk=nil; touch("spot") end
         return not same(from,n.cursor)
     end
+    -- Let the game select other party members and center the camera. Take only
+    -- the current group's key when it can switch to or from a summon.
+    local summonKey
     local function publish()
         local chords={}
+        summonKey=nil
         if n.menu then
             if n.menu.capture then
                 chords=captureChords
@@ -2845,6 +2849,14 @@ function M.new(host,keys,audio,combat,field,minigames)
         else
             for _,binding in ipairs(n.bindings) do
                 if n.enabled or binding.id=="toggle" then for _,chord in ipairs(binding.chords) do chords[#chords+1]=chord end end
+            end
+            if n.enabled and n.actor.keyboard~=false and n.actor.plain and not n.map and host.summonSlot then
+                local slot=host.summonSlot(n.actor)
+                local key=slot and keys.scan["F"..slot]
+                if key and not n.keymap[key] then
+                    summonKey=key
+                    chords[#chords+1]=key
+                end
             end
         end
         n.context="world/"..n.actor.context.."/"..n.serial
@@ -3208,6 +3220,14 @@ function M.new(host,keys,audio,combat,field,minigames)
             if not eventContext then break end
             if eventContext==context then
                 if n.menu then menuKey(chord,repeated)
+                elseif chord==summonKey and not repeated then
+                    local target=host.cycleSummon(n.actor,chord-keys.scan.F1+1)
+                    diagnose("summon-switch",{chord=chord,target=target})
+                    if target then
+                        -- The next tick reads the new actor. Do not move or finish a route for the old one.
+                        dropSearch()
+                        return
+                    end
                 else
                     local binding=n.keymap[chord]
                     if binding then n.lastKey=binding.id end

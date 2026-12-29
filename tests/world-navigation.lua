@@ -16,14 +16,15 @@ local function fixture(combat,savedConfig)
         {id="hidden",name="Hidden",kind="items",position={0,0,1},visible=false},
     }
     local route={reached=true,cost=2,straight=true}; local blocked=false; local saved
-    local host={time=function() return clock end,context=function() return actor end,
+    local host
+    host={time=function() return clock end,context=function() return actor end,
         diagnostic=function(kind,data) diagnostics[#diagnostics+1]={kind=kind,data=data} end,
         translate=function(key, fallback) return fallback or key end,format=function(_, fallback, ...) return string.format(fallback, ...) end,speak=function(s) spoken[#spoken+1]=s end,
         plural=function(count,_,word) return count.." "..word..(count==1 and "" or "s") end,
         addMark=function(position,label) marks[#marks+1]={id="mark/"..(#marks+1),name="Mark "..(#marks+1)..(label and ", "..label or ""),position=position}; return marks[#marks] end,
         removeMark=function(id) for i,m in ipairs(marks) do if m.id==id then return table.remove(marks,i) end end end,
         loadConfig=function() return savedConfig or {} end,saveConfig=function(c) saved=c end,
-        publish=function(c) context=c end,release=function() context=nil;queue={};held={} end,
+        publish=function(c,chords) context=c;host.chords=chords end,release=function() context=nil;queue={};held={} end,
         padPublish=function(c,chords) pad.context=c; pad.chords=chords end,
         padRelease=function() pad.context=nil; pad.queue={}; pad.released=pad.released+1 end,
         padPoll=function() local e=table.remove(pad.queue,1); if e then return table.unpack(e) end end,
@@ -61,6 +62,37 @@ local function fixture(combat,savedConfig)
     function f.actor(value) actor=value end
     function f.saved() return saved end
     f.tick(); return f
+end
+do
+    local f=fixture()
+    local slot,calls=2,0
+    f.host.summonSlot=function() return slot end
+    f.host.cycleSummon=function(_,pressed) calls=calls+1; return pressed==slot and "raven" end
+    local function owns(key,mods)
+        for _,chord in ipairs(f.host.chords) do if chord==Keys.chord(key,mods) then return true end end
+    end
+    f.nav.actor.plain=true
+    f.tick()
+    check(owns("F2") and not owns("F1") and not owns("F3") and not owns("F4"),"only the current group gets its key")
+    f.key("F2")
+    f.key("F2",0,true)
+    check(calls==1,"a held key switches only once")
+    f.nav.actor.combat=true
+    f.key("F2")
+    check(calls==2,"the same key works in combat")
+    f.nav.actor.plain=false
+    f.tick()
+    check(not owns("F2"),"leave the key to the game when aiming")
+    f.nav.actor.plain=true
+    slot=nil
+    f.tick()
+    check(not owns("F2"),"the camera key is free without summons")
+    slot=1
+    f.tick()
+    check(owns("F1") and owns("F1",2),"Ctrl+F1 remains key help")
+    f.nav.keymap[Keys.chord("F1")]=f.nav.keymap[Keys.chord("F1",2)]
+    f.key("F1")
+    check(calls==2,"a custom binding takes priority")
 end
 do
     local f=fixture()
@@ -1062,6 +1094,18 @@ do
     check(#g.acted==1 and g.acted[1].position[3]==0,"stopping ends the search: only the order to stand is given")
     g=slow(); g.actor({context="A/other",position={0,0,0},entity="other",name="Other",combat=false}); g.tick(); g.tick()
     check(#g.acted==0 and not g.nav.walking(),"another character does not walk for the one who asked")
+    g=slow()
+    g.nav.actor.plain=true
+    g.host.summonSlot=function() return 1 end
+    g.host.cycleSummon=function()
+        g.actor({context="A/raven",position={2,0,0},entity="raven",id="raven",name="Raven",plain=true})
+        return "raven"
+    end
+    g.tick() -- The next step would give the order to walk to the jump.
+    g.key("F1")
+    check(#g.acted==0 and not g.nav.walking(),"switching to a summon cancels the owner's search before it can order a walk")
+    g.tick()
+    check(#g.acted==0 and g.nav.actor.id=="raven" and g.nav.cursor[1]==2,"the next frame starts at the summon")
     g=slow(); g.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=true}); before=#g.spoken; g.tick(); g.tick()
     check(#g.acted==0 and #g.spoken>before,"a fight beginning ends it, and says so")
     g=slow(); before=#g.spoken; g.actor(nil); g.tick(); g.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=false}); g.tick(); g.tick()
