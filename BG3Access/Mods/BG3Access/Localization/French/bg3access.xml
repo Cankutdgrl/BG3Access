@@ -795,6 +795,8 @@
   <content contentuid="BG3AccessLootItemCount" version="1">[1], quantité [2]</content>
   <content contentuid="BG3AccessLootValue" version="1">Valeur en or : [1]</content>
   <content contentuid="BG3AccessLootWeight" version="1">Poids : [1] kg</content>
+  <content contentuid="BG3AccessItemHolds" version="1">contient [1]</content>
+  <content contentuid="BG3AccessItemHoldsNew" version="1">contient [1], dont du nouveau</content>
   <content contentuid="BG3AccessLootEmpty" version="1">Vide</content>
   <content contentuid="BG3AccessLootActions" version="1">Actions</content>
   <content contentuid="BG3AccessLootContainerOf" version="1">[1], [2]</content>
@@ -829,6 +831,7 @@
   <content contentuid="BG3AccessJournalUpdated" version="1">mise à jour</content>
   <content contentuid="BG3AccessJournalEmpty" version="1">Aucune quête</content>
   <content contentuid="BG3AccessInventoryNew" version="1">nouveau</content>
+  <content contentuid="BG3AccessInventoryTakenOff" version="1">retiré</content>
   <content contentuid="BG3AccessInventoryGold" version="1">[1] : [2]</content>
   <content contentuid="BG3AccessInventoryWeight" version="1">Poids : [1] sur [2]</content>
   <content contentuid="BG3AccessInventorySlotItem" version="1">[1] : [2]</content>
