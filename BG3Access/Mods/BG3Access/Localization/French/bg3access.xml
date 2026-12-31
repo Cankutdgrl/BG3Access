@@ -1034,6 +1034,8 @@
   <content contentuid="BG3AccessCombatAttackOn" version="1">Attaque sur [1]</content>
   <content contentuid="BG3AccessKeyBackToDefault" version="1">La touche pour « [1] » était déjà prise et revient à sa valeur par défaut, [2]</content>
   <content contentuid="BG3AccessJumpingAcross" version="1">Saut en cours, [1]</content>
+  <content contentuid="BG3AccessJumpApproachStopped" version="1">Arrêt à [1] du point de départ du saut</content>
+  <content contentuid="BG3AccessJumpSearchLimit" version="1">Limite de recherche de sauts atteinte</content>
   <content contentuid="BG3AccessJumpRefused" version="1">Le saut n'est pas effectué : [1]. [2]</content>
   <content contentuid="BG3AccessJumpNotMade" version="2">Le saut n'a pas eu lieu ; le point d'atterrissage est sous le curseur. Ctrl+[1] prépare le saut, Entrée saute</content>
   <content contentuid="BG3AccessWalkStoppedShort" version="1">La marche s’est arrêtée, encore [1]</content>
