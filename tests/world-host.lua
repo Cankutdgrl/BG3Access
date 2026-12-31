@@ -304,6 +304,48 @@ do
 end
 local Host=module("a11y-world-host"); local h=Host.new(); local actor=h.context()
 do
+    local graph=_G.GraphHost
+    local ui={
+        read=function(o,key) return o.props[key] end,
+        class=function(o) return o.Type end,
+        walk=function(widget,visit) for _,item in ipairs(widget.children) do visit(item) end end
+    }
+    _G.GraphHost={ui=function() return ui end}
+    local owner={EntityUUID="player",OwnerPlayerId=1,PlayerCharacterProperties={}}
+    local function summon(id)
+        return {EntityUUID=id,CharacterType="Summon",Owner=owner,PlayerCharacterProperties={}}
+    end
+    local raven,hand,weapon=summon("raven"),summon("hand"),summon("weapon")
+    local props=owner.PlayerCharacterProperties
+    props.Followers={raven,{CharacterType="Follower"},hand}
+    props.FollowersUnlinked={weapon}
+    local current={PlayerId=1,SelectedCharacter=owner}
+    local command={
+        CanExecute=function(_,target) return target~=hand end,
+        Execute=function(_,target) current.SelectedCharacter=target end
+    }
+    local portrait=node("ls.LSPortraitListItem",{OrderIndex=0,DataContext=node("ls.Character",owner)})
+    local host=Host.new()
+    host.portraits={DataContext={CurrentPlayer=current,SelectCharacter=command},children={portrait}}
+    local function selected() return {id=current.SelectedCharacter.EntityUUID} end
+    check(host.summonSlot(selected())==1 and host.cycleSummon(selected(),1)=="raven","F1 selects the first summon")
+    check(host.cycleSummon(selected(),1)=="weapon","skip followers and unavailable summons, include unlinked summons")
+    check(host.cycleSummon(selected(),1)=="player","the last summon returns to its owner")
+    check(host.summonSlot(selected())==1,"the original portrait is first")
+    portrait.props.OrderIndex=3
+    check(not host.cycleSummon(selected(),1) and current.SelectedCharacter==owner,"a queued key cannot act on a reordered portrait")
+    check(host.summonSlot(selected())==4,"the new order uses F4")
+    props.Followers,props.FollowersUnlinked={},{}
+    check(not host.cycleSummon(selected(),4) and not host.summonSlot(selected()),"dismissal gives the key back to the game")
+    props.Followers={raven}
+    current.PlayerId=2
+    check(not host.cycleSummon(selected(),4),"another player's portrait cannot be selected")
+    current.PlayerId=1
+    props.IsCasting=true
+    check(not host.cycleSummon(selected(),4),"a cast blocks switching")
+    _G.GraphHost=graph
+end
+do
     local getResource=Ext.StaticData.Get
     Ext.StaticData.Get=function(id,kind)
         if id=="wolf" and kind=="Race" then return {DisplayName={Get=function() return "Loup" end}} end
