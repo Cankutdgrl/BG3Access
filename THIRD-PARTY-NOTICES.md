@@ -11,6 +11,12 @@ BG3 adapters, native input ownership and the native stereo mixer were written fo
 this project. The altered port uses BG3's sight data, navigation surfaces and
 client input controller in place of WotR's Unity/game APIs.
 
+# miniaudio
+
+Navigation playback uses [miniaudio 0.11.26](https://github.com/mackron/miniaudio/tree/0.11.26)
+by David Reid under the [MIT No Attribution license](https://github.com/mackron/miniaudio/blob/0.11.26/LICENSE).
+It is compiled into the BG3Access Script Extender.
+
 # Radar, after poe2-access and d2r-access
 
 The radar's way of working comes from Ali-Bueno's radars in

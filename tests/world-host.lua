@@ -2238,6 +2238,26 @@ Ext.Graph=nil
 keyboard=true; player.Level.LevelName="B"; h.context(); check(not h.surface({0,0,0}),"scene change forgets old terrain")
 check(not h.accept(snapshot),"delayed reply cannot cross a scene even for the same actor")
 check(h.status().audio.running==true,"native audio status is exposed for diagnosis")
+do
+    local api=Ext.Navigation
+    local active,loop,status=api.SetAudioActive,api.SetLoopCue,api.GetAudioStatus
+    local generation,calls=1,0
+    api.SetAudioActive=function() return generation end
+    api.SetLoopCue=function() calls=calls+1; return true end
+    api.GetAudioStatus=function() return true,0,{backend="WASAPI",expiries=1} end
+    local audioHost=Host.new()
+    local function refresh()
+        audioHost.audioActive(true)
+        check(audioHost.loop(0,"walltones/1/north",0.15,0,1),"wall loop accepted")
+    end
+    refresh(); refresh()
+    check(calls==1,"unchanged loop stays cached")
+    generation=2
+    refresh(); refresh()
+    check(calls==2,"native reset resends unchanged wall immediately and only once")
+    check(audioHost.status().audio.output.expiries==1,"audio device diagnostics reach the world log")
+    api.SetAudioActive,api.SetLoopCue,api.GetAudioStatus=active,loop,status
+end
 local fallback=Host.new(); fallback.context()
 local fresh=snap(player,65536,1)
 check(not fallback.surface({0,0,0}),"physics fallback does not probe ground before a fresh sight reply")
