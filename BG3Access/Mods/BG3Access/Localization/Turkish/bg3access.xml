@@ -1439,4 +1439,5 @@
   <content contentuid="BG3AccessSpokenKeyAPOSTROPHE" version="1">Kesme işareti</content>
   <content contentuid="BG3AccessSpokenKeyLEFTBRACKET" version="1">Sol köşeli ayraç</content>
   <content contentuid="BG3AccessSpokenKeyRIGHTBRACKET" version="1">Sağ köşeli ayraç</content>
+  <content contentuid="BG3AccessWorldtrLocalized" version="1">Türkçe Q</content>
 </contentList>

@@ -1439,4 +1439,5 @@
   <content contentuid="BG3AccessSpokenKeyAPOSTROPHE" version="1">Апостроф</content>
   <content contentuid="BG3AccessSpokenKeyLEFTBRACKET" version="1">Левая квадратная скобка</content>
   <content contentuid="BG3AccessSpokenKeyRIGHTBRACKET" version="1">Правая квадратная скобка</content>
+  <content contentuid="BG3AccessWorldtrLocalized" version="1">Турецкая Q</content>
 </contentList>

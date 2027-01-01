@@ -4,7 +4,7 @@
 
 Modun kullandığı tüm tuşlar, oyunda bulunduğun yere göre gruplandırılmıştır. Her bölümün bir başlığı var. NVDA ile H tuşuna basarak başlıklar arasında gezebilirsin. Her kısayol ayrı bir liste ögesidir.
 
-Burada varsayılan atamalar anlatılıyor. Tuş adları QWERTY düzenindeki konumları izler. Türkçe Q’da düşman için Ç, müttefik için Ö, rota sesi için Ş, inceleme için İ kullanılır. Oyun dünyasında kullanılan tuşları [mod ayarlarından](#mod-ayarları) değiştirebilirsin. Ctrl+Shift+M ile veya oyunun Seçenekler ekranındaki BG3Access sekmesinden ayarlara ulaşabilirsin. Mod Insert, Caps Lock ve sayısal tuş takımını kullanmaz. Bu tuşları ekran okuyucunla kullanmaya devam edebilirsin.
+Burada varsayılan atamalar anlatılıyor. Oyun dünyasında kullanılan tuşları [mod ayarlarından](#mod-ayarları) değiştirebilirsin. Ctrl+Shift+M ile veya oyunun Seçenekler ekranındaki BG3Access sekmesinden ayarlara ulaşabilirsin. Mod Insert, Caps Lock ve sayısal tuş takımını kullanmaz. Bu tuşları ekran okuyucunla kullanmaya devam edebilirsin.
 
 ## İçindekiler
 
@@ -170,8 +170,8 @@ Kamera imleci izlerken imleç nerede olursa olsun karakterinin 50 metre çevresi
 - Ctrl+Page Down sonraki, Ctrl+Page Up önceki kategoriye geçer.
 - Shift+Page Down sonraki, Shift+Page Up önceki alt kategoriye geçer. Örneğin Karakterler altında düşmanlar, müttefikler, tarafsızlar ve ölüler arasında dolaşırsın. Görev hedeflerinde aynı görevin sonraki veya önceki hedefine geçersin.
 - X seçilen nesneyi tarif eder.
-- Home veya eğik çizgi keşif imlecini seçilen nesneye taşır.
-- Noktalı virgül seçilen nesneye giden rota boyunca ses çalar.
+- Home keşif imlecini seçilen nesneye taşır. Standart ABD düzeninde eğik çizgi de kullanılabilir.
+- Türkçe Q’da Ş, standart ABD düzeninde noktalı virgül, seçilen nesneye giden rota boyunca ses çalar.
 
 Yerler listesi bu kayıtta ziyaret ettiğin bölgeleri gösterir. İmleçten tarayıcı menzili içindeki keşfedilmiş en yakın sınıra kadar olan mesafeyi ölçer. Varsayılan menzil 40 metredir. İmleç bölgenin içindeyse “burada” der. Enter, I veya Delete seni o bölgede keşfedilmiş bir noktaya yönlendirir. Keşfedilmemiş yerlerin adları ayarı bu listeyi etkilemez.
 
@@ -200,7 +200,7 @@ Enter, I (noktasız), Backspace ve Delete en son üzerinde işlem yaptığın he
 - Enter veya Delete ile yürürken tek yol bir boşluktan sıçrayarak geçmekse mod seni kenara götürür. Yoldaki boşluklardan sıçrama ayarı varsayılan olarak açıktır. Oyun izin verirse mod Sıçra aksiyonuyla karşıya geçip yürümeye devam eder. Ayar kapalıysa veya oyun izin vermezse imleci iniş noktasına koyup ne yapacağını söyler. Ctrl+Z ile Sıçra’yı hazırla, Enter ile sıçra. Yolu kapalı bir kapı keserse mod seni kapıya kadar götürür.
 - Yoldaki geçitler bir kapak, taş kapı veya bölgenin başka kısmına açılan bir oyuk olabilir. Oyun rotayı geçitten geçiriyorsa oraya tıklamışsın gibi geçersin. İlk başta “geçit üzerinden”, gördükten sonra örneğin “kapak üzerinden” duyarsın. Oyun rota çizemese de mod geçidin yolun devamına bağlandığını biliyorsa Enter ve Delete seni geçide götürür, geçidi kullanır ve öteki taraftan yürütür. Bir yürüyüşte en fazla dört geçit aşılır. Yoldaki geçitlerden geçme ayarı kapalıysa yürüyüş orada durur ve bunu duyarsın. V ile çıkışlardan geçidi bulup Enter ile geçebilirsin. Yalnızca küçük bir karakterin sığdığı dar bir çatlak veya kilitli bir geçit varsa mod ne gerektiğini söyler ve geçidi kullanmaz.
 - Y seçilen nesneyi oyunun İncele komutuyla inceler.
-- Kesme işareti imlecin altındakini inceler.
+- Türkçe Q’da İ (noktalı), standart ABD düzeninde kesme işareti, imlecin altındakini inceler.
 
 ## Oyun dünyasında konum
 
@@ -234,7 +234,7 @@ Ctrl+M haritayı harita imlecinde açar. Tab ile geçiş noktalarına geçip ger
 - Page Down, Page Up, Ctrl ile kategori değiştirme ve hızlı listeler yalnızca haritada görünenleri içerir. M ile kullanılabilen nesneler arasında geçiş noktalarını, V ile çıkışları, N ile tarafsızlar arasında tüccarları, B ile adı olan yerleri ve sırları bulursun.
 - Enter geçiş noktası üzerinde oraya seyahat eder. Başka bir yerde dünya imlecini oraya koyup haritayı kapatır. Kamera imleci izlerken karakterden 50 metreden uzak bir nokta kabul edilmez. Oraya yürümek için Delete kullan.
 - Delete haritayı açık tutarak hedefe yürür. Dövüşte dövüşün kendi hareket komutunu kullanır.
-- Home veya eğik çizgi harita imlecini son duyduğun hedefe götürür. C karakterine döner.
+- Home harita imlecini son duyduğun hedefe götürür. Standart ABD düzeninde eğik çizgi de çalışır. C karakterine döner.
 - K harita imlecinin konumunu, Z bulunduğu yeri, X açıklamayı, End mesafeyi okur. Ctrl+Shift+B işaret koyar veya kaldırır.
 - Ctrl+F1 harita tuşlarını okur.
 - Geçiş noktaları listesindeyken Ctrl+Yukarı ve Ctrl+Aşağı bölgeler arasında geçiş yapar. Enter ile seçilen noktaya seyahat edersin.
@@ -259,7 +259,7 @@ Araç çubuğunda şu tuşları kullanabilirsin.
 - Enter aksiyonu hazırlar. Kullanamıyorsan nedenini söyler.
 - Açılıp kapatılabilen bir pasif üzerinde Enter durumunu değiştirir. Çubuk açık kalır ve yeni durum okunur.
 - Backspace daha yüksek seviyede yapılabilen bir büyünün üst seviyelerini gösterir veya gizler.
-- Ters eğik çizgi tuşuna, ardından sayı tuşuna basarak aksiyonu o tuşa ata. İlk tuş ABD düzeninde ters eğik çizgi, Almancada #, Fransızcada yıldızdır. Atama sırası 1’den 0’a kadar sayı tuşları ve ardından ABD düzeninde eksi ve eşittir, Türkçe Q’da yıldız ve eksi tuşlarıdır. Başka bir sayı tuşuna atanmış aksiyon yeni tuşa taşınır. Dünyada sayı tuşuna bastığında oyun o aksiyonu kullanır. Ters eğik çizgi ve ardından Backspace aksiyonun sayı tuşu atamalarını kaldırır. Escape ile iptal edebilirsin. On saniye içinde bir sayı tuşuna basmazsan işlem iptal edilir ve bunu duyarsın. Atanmış aksiyon okunurken tuşu da söylenir.
+- Türkçe Q’da Enter’ın solundaki Virgül tuşuna, ardından sayı tuşuna basarak aksiyonu o tuşa ata. İlk tuş ABD düzeninde ters eğik çizgi, Almancada #, Fransızcada yıldızdır. Atama sırası 1’den 0’a kadar sayı tuşları ve ardından ABD düzeninde eksi ve eşittir, Türkçe Q’da yıldız ve eksi tuşlarıdır. Başka bir sayı tuşuna atanmış aksiyon yeni tuşa taşınır. Dünyada sayı tuşuna bastığında oyun o aksiyonu kullanır. Virgül ve ardından Backspace aksiyonun sayı tuşu atamalarını kaldırır. Escape ile iptal edebilirsin. On saniye içinde bir sayı tuşuna basmazsan işlem iptal edilir ve bunu duyarsın. Atanmış aksiyon okunurken tuşu da söylenir.
 - Boşluk aksiyonun araç ipucunu açar.
 
 Bir aksiyon hazırlayıp hedef seçerken şu tuşları kullanabilirsin.
@@ -308,7 +308,8 @@ Gezinme sayfasında şu ayarlar bulunur.
 - Duvar sesleri, duvar sesi menzili, eğim sesi, duvar boyunca kayma, sonar, sonar menzili ve gezinme ses düzeyi.
 - Kamerayı kuzeye dönük tutma varsayılan olarak açıktır.
 - Kamera varsayılan olarak imleci izler. Bkz. [Keşif imleci](#oyun-dünyasında-keşif-imleci).
-- Klavye düzeni için Otomatik, QWERTY, AZERTY ve QWERTZ seçenekleri vardır. Otomatik ayarında oyunun dili Fransızcaysa AZERTY, Almancaysa QWERTZ, diğer dillerde QWERTY kullanılır. Tuşlar klavyede yazıldığı gibi, simgeler “virgül” ve “yıldız” gibi adlarıyla okunur. Oyun tuşları QWERTY konumuna göre adlandırır. Örneğin sıçrama için Ctrl+Z, AZERTY’de Ctrl+W olarak okunur ve kullanılır. Almanca otomatik düzende mod tuşları QWERTZ’ye göre, oyunun tuş etiketleri oyunda yazıldığı gibi okunur. Fransızca oynarken Kanada QWERTY klavyesi kullanıyorsan burada düzeni seçebilirsin.
+- Klavye düzeni için Otomatik, QWERTY, AZERTY, QWERTZ ve Türkçe Q seçenekleri vardır. Otomatik ayarında oyunun dili Fransızcaysa AZERTY, Almancaysa QWERTZ, Türkçeyse Türkçe Q, diğer dillerde QWERTY kullanılır. Tuşlar klavyede yazıldığı gibi, simgeler “virgül” ve “yıldız” gibi adlarıyla okunur. Oyun tuşları QWERTY konumuna göre adlandırır. Örneğin sıçrama için Ctrl+Z, AZERTY’de Ctrl+W olarak okunur ve kullanılır. Almanca otomatik düzende mod tuşları QWERTZ’ye göre, oyunun tuş etiketleri oyunda yazıldığı gibi okunur. Fransızca oynarken Kanada QWERTY klavyesi kullanıyorsan burada düzeni seçebilirsin.
+- Türkçe Q’da Nokta düşmanları, Virgül müttefikleri seçer. Home imleci seçili hedefe taşır. Shift ile geriye gidersin. Ctrl+Virgül üst kata, Ctrl+Nokta alt kata geçer. Ş rota sesini çalar, Shift+Ş tehditleri kontrol eder, İ imleçteki hedefi inceler. Araç çubuğunda sayı atamak için Virgül kullanılır. Türkçe Q ilk kullanımda uyumlu kişisel atamaları devralır. Sonraki değişiklikleri ayrı saklar. Varsayılan tuşlara dönmek yalnızca seçili düzeni etkiler. Bkz. [Türkçe Q tuşları](keyboard.tr.md).
 - Kontrol cihazı tuş kombinasyonları ve kontrol cihazı düzeni için [Kontrolcü](#kontrolcü) bölümüne bak.
 - Varsayılan gezinme ayarlarına dönme tuş atamalarını değiştirmez.
 

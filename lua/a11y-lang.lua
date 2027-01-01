@@ -541,6 +541,12 @@ function M.stemTail() return M.STEM_TAIL[M.lang] or 2 end
 -- printed W (heard 2026-12-16: jump is Ctrl+W there). Key names are said as printed on the
 -- player's keyboard: `names` maps the mod's own key names, `printed` a key as the game writes it.
 M.LAYOUTS = {
+    trq = {
+        names = { SEMICOLON="Ş", APOSTROPHE="İ", COMMA="Ö", PERIOD="Ç", SLASH=".",
+            BACKSLASH=",", NONUSHASH=",", LEFTBRACKET="Ğ", RIGHTBRACKET="Ü", MINUS="*", EQUALS="-" },
+        printed = { [";"]="Ş", ["'"]="İ", [","]="Ö", ["."]="Ç", ["/"]=".",
+            ["\\"]=",", ["["]="Ğ", ["]"]="Ü", ["-"]="*", ["="]="-" },
+    },
     azerty = {
         names = { A = "Q", Q = "A", W = "Z", Z = "W", M = ",", SEMICOLON = "M", COMMA = ";",
             PERIOD = ":", SLASH = "!", APOSTROPHE = "ù", LEFTBRACKET = "^", RIGHTBRACKET = "$", MINUS = ")",
@@ -560,6 +566,7 @@ M.LAYOUTS = {
 M.layout = _G.Lang and _G.Lang.layout or "auto"
 function M.keyboardLayout()
     if M.LAYOUTS[M.layout] or M.layout == "qwerty" then return M.layout end
+    if M.lang == "tr" then return "trq" end
     if M.lang == "fr" then return "azerty" elseif M.lang == "de" then return "qwertz" end
     return "qwerty"
 end
@@ -580,6 +587,8 @@ M.SIGN_WORDS = {
     [")"] = { "KeySignRightParen", "right parenthesis" }, ["*"] = { "KeySignAsterisk", "asterisk" },
 }
 local function signWord(sign)
+    if sign == "." then return M.t("SpokenKeyPERIOD", "Period") end
+    if sign == "-" then return M.t("NumberKeyMinus", "Minus") end
     local word = sign and M.SIGN_WORDS[sign]
     return word and M.t(word[1], word[2]) or sign
 end

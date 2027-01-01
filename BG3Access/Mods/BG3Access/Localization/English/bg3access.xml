@@ -1439,4 +1439,5 @@
   <content contentuid="BG3AccessSpokenKeyAPOSTROPHE" version="1">Apostrophe</content>
   <content contentuid="BG3AccessSpokenKeyLEFTBRACKET" version="1">Left bracket</content>
   <content contentuid="BG3AccessSpokenKeyRIGHTBRACKET" version="1">Right bracket</content>
+  <content contentuid="BG3AccessWorldtrLocalized" version="1">Turkish Q</content>
 </contentList>

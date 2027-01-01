@@ -149,7 +149,7 @@ end
 check(keys.label(keys.chord("PAGEDOWN", 2)) == "Ctrl+Sayfa aşağı", "Turkish scanner chord")
 check(language.keyLabel("Shift+Page Up") == "Shift+Sayfa yukarı", "Turkish game chord")
 check(language.keyLabel("Num -") == "Num -", "Turkish keypad unchanged")
-check(language.keyName("SEMICOLON") == "noktalı virgül", "Turkish punctuation")
+check(language.keyboardLayout()=="trq" and language.keyName("SEMICOLON")=="Ş", "automatic Turkish Q")
 check(language.keyName("W") == "W", "Turkish letter unchanged")
 check(language.keyLabel("Shift+Backspace") == "Shift+Backspace", "Turkish Backspace chord")
 check(language.keyLabel("Home") == "Home" and language.keyLabel("End") == "End", "Turkish navigation key names")

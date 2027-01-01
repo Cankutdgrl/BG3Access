@@ -3228,4 +3228,49 @@ do
         "Turkish map help: "..help)
     Lang,Ext=oldLang,oldExt
 end
+do
+    local oldLang,oldExt=Lang,Ext
+    Ext={}
+    local lang=assert(loadfile(root.."/tests/localization-fixture.lua"))().install(root,"Turkish")
+    local q=fixture(nil,{bindings={where={Keys.chord("F8")}}})
+    local s=q.nav.settings
+    local layout
+    for _,row in ipairs(s.rows("navigation")) do if row.key=="keyboardLayout" then layout=row end end
+    local function action(k,mods) return q.nav.keymap[Keys.chord(k,mods)].id end
+    check(lang.keyboardLayout()=="trq" and action("SLASH")=="enemies" and action("BACKSLASH")=="allies",
+        "automatic Turkish Q defaults")
+    check(Keys.label(55)=="Ç" and Keys.label(54)=="Ö" and Keys.label(51)=="Ş" and Keys.label(52)=="İ",
+        "Turkish Q spoken keys")
+    check(lang.keyLabel("Ctrl+;")=="Ctrl+Ş" and lang.keyLabel("Ctrl+.")=="Ctrl+Ç","game keys keep their positions")
+    check(s.change(layout,-1) and q.nav.config.keyboardLayout=="trLocalized","select Turkish Q")
+    check(action("HOME")=="reviewToCursor" and action("SLASH")=="enemies" and action("SLASH",1)=="enemiesPrevious"
+        and action("SLASH",2)=="downFloor" and action("F8")=="where","localized period and inherited overrides")
+    for _,k in ipairs({"BACKSLASH","NONUSHASH"}) do
+        check(action(k)=="allies" and action(k,1)=="alliesPrevious" and action(k,2)=="upFloor","comma "..k)
+        check(s.capture("where",Keys.chord(k))=="conflict","reject a comma clash")
+    end
+    check(Keys.label(56)=="Nokta" and Keys.label(49)=="virgül" and Keys.label(50)=="virgül","spoken punctuation")
+    check(s.capture("where",Keys.chord("F9"))=="bound","localized assignment")
+    q.tick()
+    local published={}
+    for _,k in ipairs(q.host.chords) do published[k]=true end
+    check(published[49] and published[50] and published[56] and not published[55],"published Turkish Q keys")
+    local restored=fixture(nil,q.saved())
+    check(restored.nav.keymap[Keys.chord("F9")].id=="where" and restored.nav.keymap[56].id=="enemies",
+        "reload localized assignments")
+    s.change(layout,1)
+    check(action("F9")=="where" and action("SLASH")=="enemies","automatic and manual share Turkish assignments")
+    s.change(layout,1)
+    check(action("F8")=="where" and action("PERIOD")=="enemies","retain original assignments on QWERTY")
+    s.change(layout,-1)
+    check(action("F9")=="where","restore localized assignments")
+    s.reset({resetKeys=true})
+    check(action("Z")=="where" and action("SLASH")=="enemies","reset only localized assignments")
+    s.reset({reset=true})
+    check(action("Z")=="where" and lang.keyboardLayout()=="trq","navigation reset keeps Turkish Q")
+    local conflict=fixture(nil,{bindings={where={Keys.chord("BACKSLASH")}}})
+    check(conflict.nav.keymap[49].id=="allies" and conflict.nav.config.bindings.where[1]==49,
+        "Turkish Q resolves a collision without losing the original binding")
+    Lang,Ext=oldLang,oldExt
+end
 print("World navigation: "..checks.." cursor, floor, scanner, action, audio and binding checks passed")
