@@ -47,6 +47,7 @@ if (-not $SkipSetup) {
     Clone-Dependency glm https://github.com/g-truc/glm 1.0.3
     Pin-Dependency imgui https://github.com/Norbyte/imgui 0c44880d5f783e83d0e086a9dfc5d8caf055051a
     Clone-Dependency lua https://github.com/Norbyte/lua-dos
+    Clone-Dependency miniaudio https://github.com/mackron/miniaudio.git 0.11.26
     Clone-Dependency optick https://github.com/Norbyte/optick
     Clone-Dependency protobuf https://github.com/protocolbuffers/protobuf v36.1
     Clone-Dependency tinycrypt https://github.com/intel/tinycrypt

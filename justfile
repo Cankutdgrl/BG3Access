@@ -92,6 +92,7 @@ boot:
 
 [private]
 _prepared:
+    @if (-not (Test-Path 'external/bg3se/External/miniaudio/miniaudio.h')) { throw "Missing miniaudio. Run 'just setup' first." }
     @foreach ($path in @('external/bg3se/External/protobuf-build/Release/protobuf-with-deps.lib', 'external/bg3se/External/lua/src/lua.h', 'external/bg3se/External/lz4/lib/lz4.h','build/native/prism/generated/include/prism_version.h', 'build/native/prism/prism.dll')) { \
       if (-not (Test-Path -LiteralPath $path)) { throw "Missing $path. Run 'just setup' first." } }
 

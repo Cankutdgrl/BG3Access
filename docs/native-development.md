@@ -39,6 +39,7 @@ responsibilities, provenance, and first integration milestone.
 | Path | Upstream | Baseline |
 | --- | --- | --- |
 | `external/bg3se` | glos-access/bg3se (fork of Norbyte/bg3se) | `main` |
+| `external/bg3se/External/miniaudio` | mackron/miniaudio | `0.11.26`, fetched by `just setup` |
 | `external/prism` | ethindp/prism | `v0.18.2`, `f237af67d0460a6dad312cc446623856ad823c50` |
 
 Submodule updates use the parent repository's recorded commits. Prism's optional

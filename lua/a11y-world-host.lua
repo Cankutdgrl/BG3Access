@@ -296,7 +296,14 @@ function M.new()
         if extraData[key]==nil then extraData[key]=tonumber((soft(function() return Ext.Stats.ExtraData[key] end))) or false end
         return extraData[key] or fallback
     end
-    function h.audioActive(active) api.SetAudioActive(active) end
+    function h.audioActive(active)
+        local generation=api.SetAudioActive(active)
+        -- The native watchdog and focus changes can clear voices between two Lua ticks.
+        if generation~=h.audioGeneration then
+            h.loopState={}
+            h.audioGeneration=generation
+        end
+    end
     function h.stopAudio() h.loopState={}; api.StopAudio() end
     function h.tone(slot,hz,gain,pan) return api.SetTone(slot,hz,gain,pan) end
     local function sound(name)
@@ -4980,7 +4987,7 @@ function M.new()
     end
     function h.status()
         local count=0; for _ in pairs(h.visible) do count=count+1 end
-        local running,err=api.GetAudioStatus()
+        local running,err,output=api.GetAudioStatus()
         local controller=soft(function() return h.actor.entity.ClientCharacter.InputController end)
         local task=controller and soft(function() return controller.RunningTask end)
         local action=controller and {runningTask=task and soft(function() return tostring(task.TaskType) end),
@@ -4990,7 +4997,7 @@ function M.new()
         return {plainHud=h.plain,hud=h.hud,pan=h.pan,camera=h.camera,sightReady=h.time()-h.sightAt<=1.2,visibleEntities=count,knownTiles=h.knownCount,scene=h.scene,reason=h.reason,
             terrainMode=h.shroudCache and h.shroudCache.shroud and "game map fog" or "bounded physics visibility",sightRange=h.sightRange,
             rooms=h.roomMap and {count=h.roomMap.count,error=h.roomMap.error,building=h.roomJob~=nil} or {building=h.roomJob~=nil},
-            audio={running=running,error=err},action=action,radar=h.radarState and h.radarState.lastPoll
+            audio={running=running,error=err,output=output},action=action,radar=h.radarState and h.radarState.lastPoll
                 and {at=h.radarState.lastPoll.at,ms=h.radarState.lastPoll.ms,routes=h.radarState.lastPoll.routes,
                     readings=h.radarState.radar.describe()}}
     end

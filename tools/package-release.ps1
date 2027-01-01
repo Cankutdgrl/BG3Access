@@ -42,6 +42,7 @@ $sources = [ordered]@{
     'meta.lsx'                  = Join-Path $root 'BG3Access\Mods\BG3Access\meta.lsx'
     'licenses\BG3Access.txt'    = Join-Path $root 'LICENSE'
     'licenses\bg3se.txt'        = Join-Path $root 'external\bg3se\LICENSE'
+    'licenses\miniaudio.txt'    = Join-Path $root 'external\bg3se\External\miniaudio\LICENSE'
     'licenses\prism.txt'        = Join-Path $root 'external\prism\LICENSE'
     'licenses\sounds.txt'       = Join-Path $root 'assets\world-navigation\LICENSE-wotr.txt'
 }

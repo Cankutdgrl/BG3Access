@@ -199,10 +199,22 @@ attack from that much above gains +2, from below loses 2; the tooltip says
 cursor follows the camera's spot or the walking character, and only a jump of
 over 3 m does. Turning changes this navigation audio
 listener. BG3's ambient/audio listener stays game-controlled. These cues use a
-native WinMM stereo mixer rather than WotR's Unity/OpenAL backend.
+native 24 kHz stereo mixer with miniaudio playback. Shared WASAPI is tried
+first, with miniaudio's WinMM backend as a fallback if opening or starting
+WASAPI fails. The callback mixes the requested number of frames. A loss of
+focus or a 500 ms gap in the world's audio updates silences playback. The
+next active update republishes the current loops and discards stale cues.
 
 `WorldUI.status()` and the bootstrap report include cursor, selected identity,
 scanner availability, sight readiness, known tile count and native audio status.
+In world-nav snapshots, `game.audio.output` records the backend, output device,
+internal rate and period, callback count, maximum interval between callbacks
+in milliseconds, reroutes, restarts, expired audio updates, dropped commands
+and last device error. The counters cover the process lifetime. The callback
+interval is a timing clue and does not establish that the driver dropped audio.
+An error of zero describes the current device state. Check `lastError` too
+when diagnosing fallback or recovery.
+
 The client action adapter scopes a temporary 3D picking target while calling the
 game's task target preparation and activation functions. It does not use Osiris
 coordinate movement or placement. Aiming a spell prevents the movement-only
